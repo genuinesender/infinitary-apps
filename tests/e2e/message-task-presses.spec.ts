@@ -38,6 +38,7 @@ import {
   laneKeys,
   pressInBoard,
 } from "./taskBoard";
+import { taskTabs } from "./taskBrowser";
 import { distantHome, drawnAfter, HOME, inReach, outOfReach, timesBack } from "./twoComputers";
 import { PICK, RUNNING, seedTwoModels } from "./twoModels";
 import { focusOn, pressKey, pressWindowKey, typeInto } from "./windowKeys";
@@ -118,7 +119,8 @@ async function harbour(
     link,
   );
   await two.home.page.evaluate(async (name) => {
-    const [project] = (await window.infinitary.tasks.board()).projects;
+    const { projects } = await window.infinitary.tasks.board();
+    const project = projects.find((one) => one.name === "harbour");
     if (!project) throw new Error("The seeded project is not on the board.");
     await window.infinitary.projects.tags({
       op: "add",
@@ -129,7 +131,9 @@ async function harbour(
   }, TAG);
   const tagId = () =>
     two.page.evaluate(
-      async () => (await window.infinitary.tasks.board()).projects[0]?.tags?.[0]?.id ?? "",
+      async () =>
+        (await window.infinitary.tasks.board()).projects.flatMap((one) => one.tags ?? [])[0]?.id ??
+        "",
     );
   await expect.poll(tagId).not.toBe("");
   await resizeWindow(two.view.app, two.page, { width: 1440, height: 900 });
@@ -165,6 +169,12 @@ async function pressInPanel(control: ReturnType<typeof pin>): Promise<void> {
 async function openTags(page: Page): Promise<void> {
   await recordTags(page).locator("[data-record-tags]").getByRole("button").click();
   await expect(tagItem(page)).toBeVisible();
+}
+
+/** From the Crewmate tab, whose strip is not the record's own, to Info. */
+async function showInfo(page: Page): Promise<void> {
+  await pressKey(taskTabs(page).strip.locator('[data-task-tab="info"]'), "Enter");
+  await expect(modelMenu(page)).toBeVisible();
 }
 
 /** Opens the model menu at the other model, which one press then picks. */
@@ -264,7 +274,7 @@ test("a line to a crewmate, its stop and its model are drawn before the link car
   try {
     const view = await underway(two, "survey");
     await test.step("another model waits for the running turn at the press, and Keep takes it back", async () => {
-      await pressKey(recordTab(page, "info"), "Enter");
+      await showInfo(page);
       await openPick(page);
       link.hold("to the home");
       await menuItem(page, `model:medium:${PICK.key}`).click();
@@ -665,7 +675,7 @@ test("a message or task press is drawn within a tenth of a second on a distant l
 
     for (const [index, id] of ["crew", "crew-2"].entries()) {
       const crew = await underway(two, id);
-      await pressKey(recordTab(page, "info"), "Enter");
+      await showInfo(page);
       await openPick(page);
       const line = { selector: `[data-task-record="${id}"] [data-record-switch]` };
       const pick = menuItem(page, `model:medium:${PICK.key}`);
