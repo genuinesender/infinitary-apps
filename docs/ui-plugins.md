@@ -861,6 +861,7 @@ Nothing was written."
 It lands on the task's record as the captain's, naming the panel: `inf:task:run` carries `{ panel: <title> }`, every history entry the move writes records it (`data.panel`), the record's Activity line says so ("From the Task desk panel.", `condenseActivity`), and the first mate's context names it ("from the Task desk panel").
 The app's own panels name none, as they carry no maker's name: their moves read as the record's own buttons' do (`panelTasks`'s `own`).
 The same grant gives `PanelProps.tasks.pin(taskId, pinned)` (INF-3127): it pins or unpins the task at the top of the Tasks panel through `inf:task:pin`, a fact on the task rather than a move, gated as a move is and naming the panel on the task's timeline line (`data.panel`) the same way.
+A move and a pin made there show at the press in every view of the task, as the app's own do (`primitives/predicted-changes.md`), and answer the panel with the home's words when it refuses.
 `tasks.detail` joins the panel reads with its `{ id }` argument (`reads.subscribe("tasks.detail", { id }, listener)`), so a never-started Drop task can send the `review` its `dropEffects` list.
 `tasks.search` joins them too,
 with its `{ query }` argument:

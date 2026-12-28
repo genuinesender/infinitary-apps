@@ -230,7 +230,14 @@ A round is one thing the captain did and what came back: a message and the reply
   A round from a core without the change carries no `askId` or `sentAt`, and draws no revert icon.
   The iPhone and iPad app offers the same take back and replacement: the revert icon beside the newest bubble, and a long press on it for Revert your last message and Edit your last message, which recalls the words as Up does (`docs/ios.md`, "Talk and tasks").
 - **What stays.**
-  A message sent becomes the newest round at once (`user_turn`, which carries its `askId` and `sentAt`, so a message sent from a card, the command or the phone can be taken back too), the round it follows becomes the older one, and the round before that leaves; one sent while the first mate is busy keeps the spinning mark.
+  A message sent becomes the newest round at the press,
+  marked Sending… until the home has it (`primitives/predicted-changes.md`;
+  the home's `user_turn` carries its `askId` and `sentAt`,
+  so a message sent from a card,
+  the command or the phone can be taken back too),
+  the round it follows becomes the older one,
+  and the round before that leaves;
+  one sent while the first mate is busy keeps the spinning mark.
   After a spoken message the window reads the last turn again, since a call's request may have replaced the round it follows (`docs/live-voice.md`, "The bridge").
   A new card round does the same once the strip reads it.
   The older round comes back as the older round on a new round even after it dissolved.

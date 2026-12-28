@@ -28,6 +28,7 @@ import { type Card, onStage } from "./cards";
  * update, so a refusal or a lost result takes it back quietly, with no words,
  * and the card reads as the home says again.
  */
+// i18n-exempt: notes for whoever adds a kind, never drawn for a person
 export const INTENT_TABLE = {
   close: {
     shows: "The card leaves; the next card is up.",

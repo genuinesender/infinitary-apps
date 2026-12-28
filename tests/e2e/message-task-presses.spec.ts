@@ -466,12 +466,18 @@ test("a message or task press that was not made goes back with the reason, and n
         (tagId) => window.infinitary.projects.tags({ op: "remove", tagId }),
         tag,
       );
+      const refusal = await two.home.page.evaluate(
+        async ([id, tagId]) => {
+          const answer = await window.infinitary.task.tags(id, [tagId]);
+          return answer.ok ? "" : answer.text;
+        },
+        ["tagged", tag] as const,
+      );
+      expect(refusal).not.toBe("");
       await tagItem(page).click();
       await expect(recordTags(page)).toContainText(TAG);
       link.release();
-      await expect(recordTags(page).getByRole("alert")).toContainText(
-        `${key("tagged")} has no tag`,
-      );
+      await expect(recordTags(page).getByRole("alert")).toContainText(refusal);
       await expect(recordTags(page)).toContainText(m.recordTagsNone());
       expect((await detail(two.home, "tagged")).tags).toBeUndefined();
     });

@@ -8,6 +8,8 @@ import { starterFor } from "./starters";
 /**
  * One xAI key and two of its models the quota reading offers, so started work
  * can switch from one to the other.
+ *
+ * @journey-area src/core/orchestrator/switchOptions.ts
  */
 
 const GROK = starterFor("xai", "medium");

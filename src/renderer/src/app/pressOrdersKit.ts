@@ -51,8 +51,9 @@ type Answer<Move> =
   | { ask: Ask<Move>; no: boolean; value: unknown }
   | { ask: Ask<Move>; never: true };
 
-export const state = () => useShellStore.getState();
+export const shell = () => useShellStore.getState();
 export const copy = <T>(value: T): T => structuredClone(value);
+// i18n-exempt: the name of a step in a failed check
 export const said = (step: Step) =>
   step.do === "answer lands" ? `answer ${step.ask} lands` : step.do;
 
@@ -93,6 +94,7 @@ export class SlowHome<Move extends string, List> {
   /** The window's request, on its way there. */
   request(answer: () => unknown, make?: () => void): Promise<never> {
     if (!this.linked) {
+      // i18n-exempt: a failed check's own words
       if (make) expect.fail("A change was sent while the link was down");
       return Promise.reject(new Error("out of reach"));
     }
@@ -118,11 +120,12 @@ export class SlowHome<Move extends string, List> {
       if (one.heard === "refused" && clears(one.move)) one.past = true;
     this.pressed.push(pressed);
     this.pressing = pressed;
-    const before = state().presses.map(({ id }) => id);
+    const before = shell().presses.map(({ id }) => id);
     press();
     await settle();
     // Read once it has settled: a reply is sent only after the pictures in its words are.
-    pressed.id = state().presses.find(({ id }) => !before.includes(id))?.id;
+    pressed.id = shell().presses.find(({ id }) => !before.includes(id))?.id;
+    // i18n-exempt: a failed check's own words
     if (pressed.id === undefined) expect.fail(`${move} joined no ledger`);
     this.pressing = undefined;
   }
@@ -133,8 +136,10 @@ export class SlowHome<Move extends string, List> {
   }
 
   steps(): Step[] {
+    // i18n-exempt: the names of steps, never drawn for a person
     if (!this.linked) return [{ do: "link back" }];
     const [first] = this.going;
+    // i18n-exempt: the names of steps, never drawn for a person
     return [
       ...(first ? [{ do: "take" as const }] : []),
       ...(first?.change ? [{ do: "refuse" as const }] : []),
@@ -203,7 +208,7 @@ export class SlowHome<Move extends string, List> {
     } else if (step.do === "link back") {
       this.linked = true;
       this.answers.push(...this.unsure.splice(0));
-      state().confirmLost();
+      shell().confirmLost();
     }
     await settle();
   }
@@ -221,7 +226,7 @@ export class SlowHome<Move extends string, List> {
 
   /** The first lost press the home never made that only the timer could end, none accepted ahead of it on its place. */
   leftToTimer(): Pressed<Move> | undefined {
-    const { presses } = state();
+    const { presses } = shell();
     return this.pressed.find((one, at) => {
       if (one.heard !== "lost" || one.made || !presses.some(({ id }) => id === one.id))
         return false;

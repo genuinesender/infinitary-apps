@@ -11,7 +11,7 @@ import {
   SlowHome,
   type Step,
   said,
-  state,
+  shell,
 } from "./pressOrdersKit";
 import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 
@@ -99,8 +99,8 @@ class Home extends SlowHome<Move, List> {
       place: (move) => PLACE[move],
       askedAbout: (move) => ASKED_ABOUT.includes(move),
       land: (list) => {
-        if (list.of === "cards") state().applyCards(list.cards);
-        else state().applyThread(list.thread.cardId, list.thread.messages);
+        if (list.of === "cards") shell().applyCards(list.cards);
+        else shell().applyThread(list.thread.cardId, list.thread.messages);
       },
       replaceable: (list) => list.of === "cards",
       // The home words a refusal both ways: a choice's in its answer, any other's by an error.
@@ -131,18 +131,18 @@ class Home extends SlowHome<Move, List> {
 }
 
 function press(move: Move): void {
-  if (move === "put a aside") state().closeCard("a");
-  else if (move === "put b aside") state().closeCard("b");
-  else if (move === "bring a back") state().focusCard("a");
-  else if (move === "got it on a") void state().pressNote("a");
-  else if (move === "choose on a") void state().actOnCard("a", "go");
+  if (move === "put a aside") shell().closeCard("a");
+  else if (move === "put b aside") shell().closeCard("b");
+  else if (move === "bring a back") shell().focusCard("a");
+  else if (move === "got it on a") void shell().pressNote("a");
+  else if (move === "choose on a") void shell().actOnCard("a", "go");
   else if (move === "see a")
     void window.infinitary.cards
       .seenUpdate("a", "life-a", drawn("a")?.currentUpdateId ?? "")
       .catch(() => {});
   else {
-    state().setReplyDraft("a", WORDS);
-    void state().sendReply("a");
+    shell().setReplyDraft("a", WORDS);
+    void shell().sendReply("a");
   }
 }
 
@@ -180,21 +180,21 @@ function connect(startsAside: boolean): Home {
       app: { firstRun: async () => null },
     }),
   });
-  state().applyCards(copy(home.has.cards));
-  state().applyThread("a", copy(home.has.threads.a ?? []));
+  shell().applyCards(copy(home.has.cards));
+  shell().applyThread("a", copy(home.has.threads.a ?? []));
   // The window's first read of the cards has landed: an accepted press waits out one that has not.
   useShellStore.setState({ cardsSnapshotLoaded: true });
   return home;
 }
 
 type Shown = { cards: readonly Card[]; thread: readonly CardMessage[] };
-const drawing = (): Shown => ({ cards: state().cards, thread: state().threads.a ?? [] });
+const drawing = (): Shown => ({ cards: shell().cards, thread: shell().threads.a ?? [] });
 /** The home's own lists, as they last reached the window. */
 const landed = (): Shown => ({
-  cards: homeCardsOf(state()),
-  thread: homeThreadOf(state(), "a") ?? [],
+  cards: homeCardsOf(shell()),
+  thread: homeThreadOf(shell(), "a") ?? [],
 });
-const drawn = (id: string) => state().cards.find((entry) => entry.id === id);
+const drawn = (id: string) => shell().cards.find((entry) => entry.id === id);
 const lines = (thread: readonly CardMessage[]) =>
   thread.filter((line) => line.text === WORDS).length;
 
@@ -205,8 +205,8 @@ function canMake(move: Move): boolean {
   if (move === "put b aside") return drawn("b") !== undefined && !drawn("b")?.minimized;
   if (move === "bring a back") return a?.minimized === true;
   if (move === "see a") return a !== undefined && !a.minimized && !a.currentUpdateSeen;
-  if (move === "reply on a") return a !== undefined && !a.minimized && !state().sendingReplies.a;
-  return a !== undefined && !a.minimized && !state().pendingCardActions.a;
+  if (move === "reply on a") return a !== undefined && !a.minimized && !shell().sendingReplies.a;
+  return a !== undefined && !a.minimized && !shell().pendingCardActions.a;
 }
 
 /** Whether these lists show what the press did, with `replies` lines of the captain's for a reply. */
@@ -222,7 +222,7 @@ function shows(move: Move, { cards, thread }: Shown, replies = 1): boolean {
 
 /** What the window says of the presses at a move's place. */
 function wordsAt(move: Move): string | undefined {
-  const { cardActionErrors, pressNotice, replyErrors } = state();
+  const { cardActionErrors, pressNotice, replyErrors } = shell();
   if (move === "reply on a") return replyErrors.a;
   // Its card is off the stage, so the line above the message box says it.
   if (move === "bring a back") return pressNotice?.words;
@@ -238,7 +238,7 @@ async function run(script: readonly Move[], path: readonly Step[], reached: Reac
   const wrong = (what: string) =>
     expect.fail(`${what}\n${script.join(" + ")}: ${path.map(said).join(", ")}`);
   const check = () => {
-    const s = state();
+    const s = shell();
     if (s.presses.length === 0 && s.cards !== homeCardsOf(s)) wrong("Drawn over with none pending");
     for (const one of home.pressed) {
       if (one.sent > 1) wrong(`${one.move} was sent ${one.sent} times`);
@@ -300,13 +300,13 @@ async function run(script: readonly Move[], path: readonly Step[], reached: Reac
   const late = home.leftToTimer();
   if (late) wrong(`${late.move} was lost, and is left to the timer`);
   // Everything has landed: what still waits goes by itself, and the window then holds the home's own.
-  for (let round = 0; round < 4 && state().presses.length > 0; round++) {
+  for (let round = 0; round < 4 && shell().presses.length > 0; round++) {
     await vi.advanceTimersByTimeAsync(PRESS_WAIT_MS);
     while (home.steps().length > 0) await home.step(home.steps()[0] as Step);
   }
-  if (state().presses.length > 0) wrong(`Never ended: ${JSON.stringify(state().presses)}`);
-  expect(state().cards).toEqual(home.has.cards);
-  expect(state().threads.a).toEqual(home.has.threads.a);
+  if (shell().presses.length > 0) wrong(`Never ended: ${JSON.stringify(shell().presses)}`);
+  expect(shell().cards).toEqual(home.has.cards);
+  expect(shell().threads.a).toEqual(home.has.threads.a);
   checkWords();
   reached.orders += 1;
   for (const one of home.pressed) reached.ends.add(`${one.move}: ${one.heard}`);
@@ -316,7 +316,7 @@ async function run(script: readonly Move[], path: readonly Step[], reached: Reac
 /** Ends what a cut-short run left under way, so the next one starts clean. */
 async function finish(home: Home): Promise<void> {
   await home.end();
-  state().forgetCards();
+  shell().forgetCards();
   await settle();
   vi.clearAllTimers();
   resetShell();

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { heldCrew, heldTasks, holdReading, noteSwitchOptions, releaseReading } from "./homeTasks";
 import { drawnSteers, drawnTaskPresses, homeTurnOf, sendChange, sendPress } from "./predictedCards";
 import { PRESS_WAIT_MS } from "./pressLedger";
-import { copy, exploreOrders, REFUSAL, SlowHome, type Step, said, state } from "./pressOrdersKit";
+import { copy, exploreOrders, REFUSAL, SlowHome, type Step, said, shell } from "./pressOrdersKit";
 import { resetShell, settle, throughDoor } from "./storeTestKit";
 
 // The rules pressLedger.bounded.test.ts holds for cards, for messages and tasks
@@ -167,17 +167,17 @@ class Home extends SlowHome<Move, List> {
     if (record) this.hears({ of: "record", task: copy(this.tasks[record]) });
     for (const id of ["r", "i"])
       this.hears({ of: "crew", transcript: copy(this.crew[id] as CrewTranscript) });
-    state().applyTurn(copy(this.turn));
+    shell().applyTurn(copy(this.turn));
   }
 
   private hears(list: List): void {
     if (list.of === "turn") {
-      state().applyEvent({
+      shell().applyEvent({
         type: "user_turn",
         text: list.words,
         askId: list.ask,
         sentAt: list.at,
-      } as Parameters<ReturnType<typeof state>["applyEvent"]>[0]);
+      } as Parameters<ReturnType<typeof shell>["applyEvent"]>[0]);
       return;
     }
     if (list.of === "board") holdReading(this.reads.board, "tasks.board", boardOf(list.tasks));
@@ -186,7 +186,7 @@ class Home extends SlowHome<Move, List> {
       const { transcript } = list;
       holdReading(this.reads[transcript.taskId as "r" | "i"], "tasks.crewmate", transcript);
     }
-    state().heardTasks();
+    shell().heardTasks();
   }
 
   change(id: TaskId, more: Partial<TaskView>): void {
@@ -268,9 +268,9 @@ function press(move: Move): void {
     );
   const change = (send: () => Promise<{ ok: boolean; text: string }>) => hear(sendChange(send));
   if (move === "send") {
-    state().setInputText(MESSAGE);
-    state().submit();
-  } else if (move === "take back") void state().takeBackLast();
+    shell().setInputText(MESSAGE);
+    shell().submit();
+  } else if (move === "take back") void shell().takeBackLast();
   else if (move === "steer r" || move === "steer i") {
     const id = move === "steer r" ? "r" : "i";
     const unconfirmed = () => {
@@ -359,12 +359,12 @@ const TASKS = ["t", "r", "i"] as const;
 const landed = (): Shown => ({
   tasks: heldTasks(TASKS) as Shown["tasks"],
   crew: heldCrew(["r", "i"]),
-  turn: homeTurnOf(state()).turn,
+  turn: homeTurnOf(shell()).turn,
 });
 /** The same with the presses the window draws over them (../plugins/reads/appExecutor.ts). */
 const drawing = (): Shown => {
   const { tasks, crew } = landed();
-  const draw = (one: ShownTask) => foldTask(one, drawnTaskPresses(state()));
+  const draw = (one: ShownTask) => foldTask(one, drawnTaskPresses(shell()));
   return {
     tasks: {
       t: tasks.t.map(draw),
@@ -372,9 +372,9 @@ const drawing = (): Shown => {
       i: tasks.i.map(draw),
     },
     crew: Object.fromEntries(
-      Object.entries(crew).map(([id, one]) => [id, foldTranscript(one, drawnSteers(state()))]),
+      Object.entries(crew).map(([id, one]) => [id, foldTranscript(one, drawnSteers(shell()))]),
     ),
-    turn: state().lastTurn,
+    turn: shell().lastTurn,
   };
 };
 const row = (id: TaskId) => drawing().tasks[id][0] as ShownTask;
@@ -411,7 +411,7 @@ function canMake(move: Move): boolean {
     case "steer i":
       return row("i").status === "active";
     case "take back":
-      return state().lastTurn?.askId !== undefined && !state().lastTurn?.takenBack;
+      return shell().lastTurn?.askId !== undefined && !shell().lastTurn?.takenBack;
     default:
       return true;
   }
@@ -461,7 +461,7 @@ const REPEATS: readonly Move[] = ["send", "steer r", "steer i"];
 
 /** What the window says of a press that was not made: its own control, or the line above the message box. */
 function wordsOf(move: Move): string | undefined {
-  const { composerNotice, pressNotice } = state();
+  const { composerNotice, pressNotice } = shell();
   if (move === "send" && composerNotice === "not-sent") return REFUSAL;
   return told[move] ?? pressNotice?.words;
 }
@@ -487,7 +487,7 @@ async function run(
   const check = () => {
     const own = landed();
     const now = drawing();
-    if (state().presses.length === 0) {
+    if (shell().presses.length === 0) {
       const same =
         now.turn === own.turn &&
         TASKS.every((id) => now.tasks[id].every((one, at) => one === own.tasks[id][at])) &&
@@ -552,11 +552,11 @@ async function run(
   const late = home.leftToTimer();
   if (late) wrong(`${late.move} was lost, and is left to the timer`);
   // Everything has landed: what still waits goes by itself, and the window then holds the home's own.
-  for (let round = 0; round < 4 && state().presses.length > 0; round++) {
+  for (let round = 0; round < 4 && shell().presses.length > 0; round++) {
     await vi.advanceTimersByTimeAsync(PRESS_WAIT_MS);
     while (home.steps().length > 0) await home.step(home.steps()[0] as Step);
   }
-  if (state().presses.length > 0) wrong(`Never ended: ${JSON.stringify(state().presses)}`);
+  if (shell().presses.length > 0) wrong(`Never ended: ${JSON.stringify(shell().presses)}`);
   const end = drawing();
   for (const id of TASKS) for (const one of end.tasks[id]) expect(one).toEqual(home.tasks[id]);
   expect(end.crew).toEqual(home.crew);
@@ -578,7 +578,7 @@ function closeReads(): void {
 async function finish(home: Home): Promise<void> {
   await home.end();
   closeReads();
-  state().forgetCards();
+  shell().forgetCards();
   await settle();
   vi.clearAllTimers();
   resetShell();
