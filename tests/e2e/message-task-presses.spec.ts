@@ -133,7 +133,8 @@ async function harbour(
     );
   await expect.poll(tagId).not.toBe("");
   await resizeWindow(two.view.app, two.page, { width: 1440, height: 900 });
-  await expandDock(two.page, "now");
+  // The rail hides the Tasks panel while it has no row to show.
+  if (seeds.length > 0) await expandDock(two.page, "now");
   return Object.assign(two, { key: (id: string) => keys.get(id) as string, tag: await tagId() });
 }
 
