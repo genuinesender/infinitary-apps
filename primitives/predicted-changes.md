@@ -91,6 +91,8 @@ the sightings of one card,
 the messages,
 the lines to one crewmate,
 and, each apart from the others, a task's place in the work, its pin, its tags, its model, its reasoning level and its crewmate's stop.
+A list only counts lines, so one more of them, heard while an earlier line's answer is out and a later one waits behind it, may be either's:
+the earlier is drawn no more, and waits for its own answer, or for a reading that tells the two apart, before anything is said of it.
 A task shows in several places, each read on its own, so its press stays drawn until every one of them shows it.
 Several presses made as one, such as putting every card aside, are drawn in one move (`pressTogether`).
 
