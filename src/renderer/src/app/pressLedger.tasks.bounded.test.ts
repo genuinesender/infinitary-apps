@@ -523,6 +523,9 @@ async function run(
       for (const { move } of home.pressed)
         if (wordsOf(move) !== undefined) wrong(`${move} was made, and says ${wordsOf(move)}`);
     for (const one of failed) {
+      // Its sender says each line's own refusal, so one of several not made still says why.
+      if (one.move.startsWith("steer") && told[one.move] === undefined)
+        wrong(`${one.move} was not made, and nothing says so`);
       if (outlived(one.move) || home.beside(one.move).length > 1) continue;
       const own = told[one.move];
       if (one !== home.pressed.at(-1) && own === undefined) continue;

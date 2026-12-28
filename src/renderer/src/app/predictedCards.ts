@@ -189,7 +189,9 @@ export function drawnTaskPresses(s: Pick<ShellState, "presses">): readonly Drawn
 export function drawnSteers(s: Pick<ShellState, "presses">): readonly DrawnSteer[] {
   steerPresses = samePresses(
     steerPresses,
-    s.presses.filter((press): press is Press & DrawnSteer => isSteer(press.intent)),
+    s.presses.filter(
+      (press): press is Press & DrawnSteer => !press.counted && isSteer(press.intent),
+    ),
   );
   return steerPresses;
 }
@@ -451,7 +453,8 @@ export function predictionSlice(
     clearTimeout(sent?.timer);
     sent?.settle(end === "held");
     // A list may show a press before its answer comes: the answer still tells its sender what became of it.
-    if (sent?.outcome) sentRequests.delete(press.id);
+    if (sent?.outcome && !get().presses.some(({ id }) => id === press.id))
+      sentRequests.delete(press.id);
     const { intent } = press;
     if ((end !== "refused" && end !== "unconfirmed") || intent.kind === "seen") return;
     if (end === "unconfirmed") {
@@ -565,13 +568,15 @@ export function predictionSlice(
       const sent = sentRequests.get(event.id);
       if (!sent) return;
       sent.outcome = event.outcome;
-      const waits = () => get().presses.some((press) => press.id === event.id);
-      if (!waits()) {
+      const press = get().presses.find(({ id }) => id === event.id);
+      if (!press) {
         sentRequests.delete(event.id);
         return;
       }
       advance({ kind: "settled", id: event.id, outcome: event.outcome, readings });
-      if (waits() && event.outcome === "lost") get().confirmLost();
+      // A reading asked for from here on also tells an earlier lost line from this one's.
+      if (get().presses.some((other) => other.state === "lost" && sharePlace(press, other)))
+        get().confirmLost();
     },
     applyCards: (cards, reading) => advance({ kind: "heard", reading }, { cards }),
     applyThread: (cardId, messages, reading) =>

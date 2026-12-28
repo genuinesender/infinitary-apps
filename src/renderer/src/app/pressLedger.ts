@@ -50,8 +50,13 @@ export type Press = {
   state: "sent" | "accepted" | "lost";
   /** Accepted `PRESS_WAIT_MS` ago with no list showing it: it goes once the earlier ones on its target have. */
   due?: true;
-  /** For a lost one, the window's count of readings as its answer was lost (`Reading`). */
-  lostAt?: number;
+  /** The window's count of readings as it was accepted or its answer was lost (`Reading`). */
+  answeredAt?: number;
+  /**
+   * A list has shown one more line on its target, with a later press waiting there: it is drawn no
+   * more, and stays until its answer says whether that line was its own or the later one's.
+   */
+  counted?: true;
 };
 
 /** What the home last said, untouched. */
@@ -130,6 +135,10 @@ function readingOf(intent: Intent): Reading["of"] {
   return isTurnIntent(intent) ? "turn" : "cards";
 }
 
+/** A line joins a list whose lines are only counted, so one more of them may be a later press's. */
+const isLine = (intent: Intent): boolean =>
+  isReply(intent) || isSteer(intent) || intent.kind === "send";
+
 const placeOf = (of: Reading["of"]): string =>
   typeof of === "string" ? of : Object.entries(of).flat().join(":");
 
@@ -186,8 +195,28 @@ function evidenceOf({ intent }: Press, home: HomeLists): IntentEvidence {
 }
 
 function readSince(press: Press, reading: Reading | undefined): boolean {
-  if (!reading || press.lostAt === undefined || reading.asked <= press.lostAt) return false;
+  if (!reading || press.answeredAt === undefined || reading.asked <= press.answeredAt) return false;
   return placeOf(reading.of) === placeOf(readingOf(press.intent));
+}
+
+/** Whether the one more line a reading shows is this lost press's own, or a later one's; nothing while neither is told. */
+function lineOf(
+  press: Press,
+  presses: readonly Press[],
+  reading: Reading | undefined,
+  read: HomeLists,
+): "held" | "unconfirmed" | undefined {
+  if (press.state !== "lost" || !readSince(press, reading)) return undefined;
+  const later = presses
+    .slice(presses.indexOf(press) + 1)
+    .filter((other) => !other.counted && sharePlace(press, other));
+  if (later.every((other) => evidenceOf(other, read) === "holds")) return "held";
+  // One made before the reading and missing from it is the line the reading counts, so this one is not there.
+  if (later.some((other) => other.state === "accepted" && readSince(other, reading)))
+    return "unconfirmed";
+  return later.every((other) => other.state === "lost" && readSince(other, reading))
+    ? "held"
+    : undefined;
 }
 
 /** What ends `press` now, as the first of its target still waiting, or that a reading shows a lost one was made. */
@@ -211,6 +240,8 @@ function endOf(
       .some((later) => sharePlace(press, later) && evidenceOf(later, overtaken) === "holds");
     return passed ? "void" : "unconfirmed";
   }
+  const line = isLine(press.intent) ? lineOf(press, presses, reading, overtaken) : "held";
+  if (line !== "held") return line;
   // The push may be the older of the two: a press the reading shows is made, and its list is on the way.
   if (isHeld(press.intent, home)) return "made";
   return seen === "holds" ? "held" : "void";
@@ -254,6 +285,11 @@ export function stepLedger(
     presses = without(presses, press, end, home);
     ended.push({ press, end });
   };
+  /** The line counted for it was its own, so the later ones stand where they are. */
+  const forget = (press: Press) => {
+    presses = presses.filter((other) => other !== press);
+    ended.push({ press, end: "void" });
+  };
   const change = (id: number, next: (press: Press) => Press) => {
     presses = presses.map((press) => (press.id === id ? next(press) : press));
   };
@@ -262,13 +298,18 @@ export function stepLedger(
     change(event.id, (press) => (press.state === "accepted" ? { ...press, due: true } : press));
   else if (event.kind === "settled") {
     const press = presses.find((entry) => entry.id === event.id);
-    if (press?.state === "sent") {
+    if (press?.counted && event.outcome === "accepted") forget(press);
+    else if (press?.state === "sent") {
       // A sighting is the window's own report: one the home may not have goes again by itself.
       if (event.outcome === "refused" || (event.outcome === "lost" && press.intent.kind === "seen"))
         drop(press, "refused");
       else if (event.outcome === "accepted")
-        change(event.id, (entry) => ({ ...entry, state: "accepted" }));
-      else change(event.id, (entry) => ({ ...entry, state: "lost", lostAt: event.readings }));
+        change(event.id, (entry) => ({
+          ...entry,
+          state: "accepted",
+          answeredAt: event.readings,
+        }));
+      else change(event.id, (entry) => ({ ...entry, state: "lost", answeredAt: event.readings }));
     }
   }
   const heard = event.kind === "heard" ? event : undefined;
@@ -277,6 +318,14 @@ export function stepLedger(
     went = false;
     const targets = new Set<string>();
     for (const press of presses) {
+      if (press.counted) {
+        const end = lineOf(press, presses, heard?.reading, heard?.overtaken ?? home);
+        if (!end) continue;
+        if (end === "held") forget(press);
+        else drop(press, end);
+        went = true;
+        break;
+      }
       const target = targetOf(press);
       if (targets.has(target)) continue;
       targets.add(target);
@@ -284,8 +333,22 @@ export function stepLedger(
       if (!end) continue;
       // From here it waits as an accepted one does: a later reading may show the press after it instead.
       if (end === "made")
-        change(press.id, ({ lostAt: _, ...entry }) => ({ ...entry, state: "accepted" }));
-      else drop(press, end);
+        change(press.id, (entry) => ({
+          ...entry,
+          state: "accepted",
+          answeredAt: heard?.reading?.asked ?? 0,
+        }));
+      else if (
+        end === "held" &&
+        press.state !== "accepted" &&
+        isLine(press.intent) &&
+        presses.slice(presses.indexOf(press) + 1).some((later) => sharePlace(press, later))
+      ) {
+        const at = presses.indexOf(press);
+        const rest = without(presses, press, end, home);
+        presses = [...rest.slice(0, at), { ...press, counted: true }, ...rest.slice(at)];
+        ended.push({ press, end });
+      } else drop(press, end);
       went = true;
       break;
     }
@@ -311,7 +374,7 @@ export function drawnPress(
 ): Press | undefined {
   const drawn = (intent: Intent): Press => ({ id, at, state: "sent", intent });
   const ahead = (of: (intent: Intent) => boolean) =>
-    pending.filter(({ intent }) => of(intent)).length;
+    pending.filter(({ intent, counted }) => !counted && of(intent)).length;
   if (change.kind === "send") return drawn({ ...change, before: turnMark(home.turn) });
   if (change.kind === "takeBack") return drawn(change);
   if (change.kind === "steer") {
@@ -366,8 +429,8 @@ export function drawnThread(
   messages: ThreadLine[],
   presses: readonly Press[],
 ): ThreadLine[] {
-  const waiting = presses.flatMap(({ id, at, intent }): ThreadLine[] =>
-    isReply(intent) && intent.card === cardId
+  const waiting = presses.flatMap(({ id, at, intent, counted }): ThreadLine[] =>
+    !counted && isReply(intent) && intent.card === cardId
       ? // The home numbers its messages from one, so no line of its own has this id.
         [{ ...intent.line, id: -id, cardId, who: "captain", at, sending: true }]
       : [],
@@ -379,10 +442,10 @@ export function drawnThread(
 export function drawnTurn(turn: LastTurn | null, presses: readonly Press[]): ShownTurn | null {
   return foldTurn(
     turn,
-    presses.flatMap(({ intent }) => (isTurnIntent(intent) ? [intent] : [])),
+    presses.flatMap(({ intent, counted }) => (!counted && isTurnIntent(intent) ? [intent] : [])),
   );
 }
 
 /** How many messages wait above the home's newest. */
 export const sendsIn = (presses: readonly Press[]): number =>
-  presses.filter(({ intent }) => intent.kind === "send").length;
+  presses.filter(({ intent, counted }) => !counted && intent.kind === "send").length;
