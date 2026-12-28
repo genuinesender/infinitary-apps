@@ -117,17 +117,19 @@ async function harbour(
     () => launchApp({ ...models, scenarios: [heldTurns], env: { ...models.env, ...HOME } }),
     link,
   );
-  await two.home.page.evaluate(
-    ([projectId, name]) =>
-      window.infinitary.projects.tags({ op: "add", projectId, name, description: "Sea charts." }),
-    [PROJECT, TAG] as const,
-  );
+  await two.home.page.evaluate(async (name) => {
+    const [project] = (await window.infinitary.tasks.board()).projects;
+    if (!project) throw new Error("The seeded project is not on the board.");
+    await window.infinitary.projects.tags({
+      op: "add",
+      projectId: project.id,
+      name,
+      description: "Sea charts.",
+    });
+  }, TAG);
   const tagId = () =>
     two.page.evaluate(
-      async (id) =>
-        (await window.infinitary.tasks.board()).projects.find((project) => project.id === id)
-          ?.tags?.[0]?.id ?? "",
-      PROJECT,
+      async () => (await window.infinitary.tasks.board()).projects[0]?.tags?.[0]?.id ?? "",
     );
   await expect.poll(tagId).not.toBe("");
   await resizeWindow(two.view.app, two.page, { width: 1440, height: 900 });
