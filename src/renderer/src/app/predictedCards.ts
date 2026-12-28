@@ -1,23 +1,36 @@
 import type { Card, CardMessage } from "@shared/cards";
 import type { ChangeEvent, ChangeOutcome } from "@shared/changePresses";
+import type { CrewTranscript } from "@shared/crewTranscript";
 import * as m from "@shared/i18n/messages.generated";
+import type { LastTurn } from "@shared/lastTurn";
+import type { SteerIntent, TaskIntent } from "@shared/taskIntents";
+import type { TaskDetail } from "@shared/tasks";
+import { markedTakenBack, type ShownTurn, turnEvidence } from "@shared/turnIntents";
 import { retainCardReadingPlaces } from "../cards/cardReadingPlace";
 import { noteMessageDrawn } from "../cards/drawnMessages";
 import { requestCharacterNotice } from "../character/emoteSignal";
 import { askThread } from "./askThread";
 import { readCardsAgain } from "./cardsReadAgain";
+import { heldCrew, heldTasks, namedTaskPress } from "./homeTasks";
 import { pressesSoFar } from "./presses";
 import {
   answeredBy,
   drawnCards,
   drawnPress,
   drawnThread,
+  drawnTurn,
   type EndedPress,
   type HomeLists,
+  isCardIntent,
+  isSteer,
+  isTaskIntent,
+  isTurnIntent,
   PRESS_WAIT_MS,
   type Press,
   type PressEvent,
   type Reading,
+  sendsIn,
+  sharePlace,
   stepLedger,
   type ThreadLine,
 } from "./pressLedger";
@@ -27,11 +40,12 @@ import type { ShellGet, ShellSet, ShellState } from "./store";
 import { typingInShownCard } from "./typingInCard";
 
 /**
- * The window's drawn cards and threads (primitives/predicted-changes.md): the
- * press ledger (./pressLedger.ts) joined to the change door that tells of each
- * request (src/preload/changeDoor.ts) and to the store. Every list the home
- * sends or this window reads comes in through `applyCards` and `applyThread`,
- * and every press through `followChange`, so no control draws a change of its own.
+ * What the window draws over the home's lists (primitives/predicted-changes.md):
+ * the press ledger (./pressLedger.ts) joined to the change door that tells of
+ * each request (src/preload/changeDoor.ts) and to the store. Every list the home
+ * sends or this window reads comes in through `applyCards`, `applyThread` and
+ * `applyTurn`, or for a task through its running reads (`heardTasks`), and every
+ * press through `followChange`, so no control draws a change of its own.
  */
 export type PredictionSlice = {
   /** The presses drawn over the home's lists, in the order sent. Window memory only. */
@@ -40,20 +54,29 @@ export type PredictionSlice = {
   homeCards: Card[] | null;
   /** The home's last thread of each card with a reply drawn under it in `threads`. */
   homeThreads: Record<string, ThreadLine[]>;
+  /** The home's last turn, and how many messages it has sent this window, while a press is drawn over them. */
+  homeTurn: { turn: LastTurn | null; seq: number } | null;
+  /** The last message `lastTurnSeq` counted by its id, since a read may show it before its own event tells of it. */
+  countedAsk: string | null;
   /** Cards a refusal brought back behind the one being read: new until shown. */
   returnedCardIds: string[];
   /**
-   * What became of a press whose own place is not on screen to say it: a
-   * refused bring back, or with no card a change in a part of Settings since left.
+   * What became of a press whose own place is not on screen to say it, such as a
+   * refused bring back or a change in a part of Settings since left.
    */
-  pressNotice: { card: string | null; words: string } | null;
+  pressNotice: PressNotice | null;
   dismissPressNotice: () => void;
+  showPressNotice: (notice: PressNotice) => void;
   /** One change request left or settled (`FirstmateApi.changes`). */
   followChange: (event: ChangeEvent) => void;
   /** The home's own cards list: pushed, or read when `reading` says so. */
   applyCards: (cards: Card[], reading?: Reading) => void;
   /** The home's own thread of one card (`inf:cards:thread`): pushed, or read when `reading` says so. */
   applyThread: (cardId: string, messages: CardMessage[], reading?: Reading) => void;
+  /** The home's own last turn: one a message just began when `began`, or read when `reading` says so. */
+  applyTurn: (turn: LastTurn | null, how?: { began?: true; reading?: Reading }) => void;
+  /** A running read of tasks delivered (./homeTasks.ts), which a press on one may have waited for. */
+  heardTasks: () => void;
   /** A reading a push already took the place of: it still says whether a lost press was made. */
   noteReading: (reading: Reading, heard: Heard) => void;
   /** Reads again what a lost answer left in doubt. */
@@ -68,7 +91,21 @@ export type PressAnswer<T> =
   /** `made` says whether a list showed it made, once the press has ended. */
   | { lost: true; made: Promise<boolean> };
 
-type Heard = { cards?: Card[]; thread?: { cardId: string; messages: CardMessage[] } };
+/** What it is about: a card, a task, a message, or with none of them a change in Settings. */
+export type PressNotice = {
+  card?: string | null;
+  task?: string;
+  message?: true;
+  words: string;
+};
+
+type Heard = {
+  cards?: Card[];
+  thread?: { cardId: string; messages: CardMessage[] };
+  turn?: { turn: LastTurn | null };
+  task?: TaskDetail;
+  crew?: CrewTranscript;
+};
 
 type SentEvent = Extract<ChangeEvent, { phase: "sent" }>;
 
@@ -118,6 +155,45 @@ export function homeThreadOf(
   return s.homeThreads[cardId] ?? s.threads[cardId];
 }
 
+/** The home's own last turn and its count of them, whatever this window draws over them. */
+export function homeTurnOf(s: Pick<ShellState, "lastTurn" | "lastTurnSeq" | "homeTurn">): {
+  turn: LastTurn | null;
+  seq: number;
+} {
+  return s.homeTurn ?? { turn: s.lastTurn, seq: s.lastTurnSeq };
+}
+
+export type DrawnTask = { id: number; at: number; intent: TaskIntent };
+export type DrawnSteer = { id: number; at: number; intent: SteerIntent };
+
+/** The same list again while `next` names the same presses, so a reader repaints only when one came or went. */
+function samePresses<T extends { id: number }>(last: readonly T[], next: readonly T[]) {
+  return last.length === next.length && next.every((press, at) => press.id === last[at]?.id)
+    ? last
+    : next;
+}
+
+let taskPresses: readonly DrawnTask[] = [];
+let steerPresses: readonly DrawnSteer[] = [];
+
+/** The presses drawn over the home's tasks. */
+export function drawnTaskPresses(s: Pick<ShellState, "presses">): readonly DrawnTask[] {
+  taskPresses = samePresses(
+    taskPresses,
+    s.presses.filter((press): press is Press & DrawnTask => isTaskIntent(press.intent)),
+  );
+  return taskPresses;
+}
+
+/** The lines drawn at the end of the crewmates' transcripts. */
+export function drawnSteers(s: Pick<ShellState, "presses">): readonly DrawnSteer[] {
+  steerPresses = samePresses(
+    steerPresses,
+    s.presses.filter((press): press is Press & DrawnSteer => isSteer(press.intent)),
+  );
+  return steerPresses;
+}
+
 /**
  * Sends one change request and answers as its caller would hear it, except
  * that a lost answer is no error while the press is drawn: it stays until a
@@ -146,8 +222,22 @@ export function lostPressCarries({ presses }: Pick<ShellState, "presses">): bool
   );
 }
 
+/** The same, for a caller that has only a refusal to say: a lost press says its own once it proves not made. */
+export async function sendChange<T extends { ok: boolean }>(
+  send: () => Promise<T>,
+): Promise<T | { ok: true; text: "" }> {
+  const sent = await sendPress(send);
+  return "lost" in sent ? { ok: true, text: "" } : sent.answer;
+}
+
 const cardPressIds = (presses: readonly Press[]): string =>
-  presses.flatMap(({ id, intent }) => (intent.kind === "reply" ? [] : [id])).join();
+  presses.flatMap(({ id, intent }) => (isCardIntent(intent) ? [id] : [])).join();
+
+const taskIds = (presses: readonly Press[]): string[] =>
+  presses.flatMap(({ intent }) => (isTaskIntent(intent) ? [intent.task] : []));
+
+const crewIds = (presses: readonly Press[]): string[] =>
+  presses.flatMap(({ intent }) => (isSteer(intent) ? [intent.task] : []));
 
 const replyCards = (presses: readonly Press[]): string[] =>
   presses.flatMap(({ intent }) => (intent.kind === "reply" ? [intent.card] : []));
@@ -187,7 +277,12 @@ export function predictionSlice(
   get: ShellGet,
   holdOf: (s: ShellState) => (card: Card) => boolean,
 ): PredictionSlice {
-  const homeOf = (s: ShellState, heard: Heard = {}): HomeLists => ({
+  /** `pressing` names a task or crewmate no press waits on yet. */
+  const homeOf = (
+    s: ShellState,
+    heard: Heard = {},
+    pressing: readonly string[] = [],
+  ): HomeLists => ({
     cards: heard.cards ?? homeCardsOf(s),
     threads: {
       // A thread asked for and not yet answered stands empty, which says nothing of its messages.
@@ -195,7 +290,36 @@ export function predictionSlice(
       ...s.homeThreads,
       ...(heard.thread ? { [heard.thread.cardId]: heard.thread.messages } : {}),
     },
+    turn: heard.turn ? heard.turn.turn : homeTurnOf(s).turn,
+    tasks: {
+      ...heldTasks([...taskIds(s.presses), ...pressing]),
+      ...(heard.task ? { [heard.task.id]: [heard.task] } : {}),
+    },
+    crew: {
+      ...heldCrew([...crewIds(s.presses), ...pressing]),
+      ...(heard.crew ? { [heard.crew.taskId]: heard.crew } : {}),
+    },
   });
+
+  /** The last turn as drawn, while the home's own or a press over it moved. */
+  const drawTurn = (
+    s: ShellState,
+    presses: readonly Press[],
+    home: HomeLists,
+    seq: number,
+  ): Partial<ShellState> => {
+    if (!s.homeTurn && !presses.some(({ intent }) => isTurnIntent(intent)))
+      return home.turn === s.lastTurn && seq === s.lastTurnSeq
+        ? {}
+        : { lastTurn: home.turn, lastTurnSeq: seq };
+    const lastTurn: ShownTurn | null = drawnTurn(home.turn, presses);
+    return {
+      lastTurn,
+      // A message counts from its press, so the home's own round takes the drawn one's place where it stands.
+      lastTurnSeq: seq + sendsIn(presses),
+      homeTurn: lastTurn === home.turn ? null : { turn: home.turn, seq },
+    };
+  };
 
   /** The threads as drawn, for the cards whose own thread or replies moved. */
   const drawThreads = (
@@ -237,9 +361,20 @@ export function predictionSlice(
   };
 
   /** The one step: what happened moves the ledger, and the window draws its lists again. */
-  const advance = (event: PressEvent, heard: Heard = {}): void => {
-    const home = homeOf(get(), heard);
+  const advance = (event: PressEvent, heard: Heard = {}, began = false): void => {
+    let home = homeOf(get(), heard);
     const { presses, ended } = stepLedger(get().presses, event, home);
+    const arrived = ended.flatMap(({ press: { intent }, end }) =>
+      end === "held" && intent.kind === "send" ? [intent] : [],
+    );
+    // The home takes a replaced message back as it saves the new one; only its next answer says so.
+    for (const { replaces } of arrived)
+      if (replaces) home = { ...home, turn: markedTakenBack(home.turn, replaces) };
+    const newest = home.turn?.askId;
+    const counted = began && newest !== undefined && newest === get().countedAsk;
+    // A read that shows a message its own event has not told of yet counts it as that event would.
+    const more = counted ? 0 : began ? 1 : arrived.length;
+    const turnSeq = homeTurnOf(get()).seq + more;
     if (heard.cards) retainCardReadingPlaces(new Set(heard.cards.map((card) => card.id)));
     for (const { press, end } of ended) {
       if (end !== "held" || press.intent.kind !== "reply") continue;
@@ -250,7 +385,7 @@ export function predictionSlice(
     const back = ended.filter(
       ({ press, end }) =>
         (end === "refused" || end === "unconfirmed") &&
-        press.intent.kind !== "reply" &&
+        isCardIntent(press.intent) &&
         press.intent.kind !== "seen" &&
         press.intent.kind !== "bringBack",
     );
@@ -262,9 +397,13 @@ export function predictionSlice(
         presses,
         homeCards: drawn === cards ? null : cards,
         ...drawThreads(s, presses, home, heard),
+        ...drawTurn(s, presses, home, turnSeq),
+        ...(more > 0 ? { countedAsk: newest ?? null } : {}),
       };
       if (!heard.cards && cardPressIds(s.presses) === cardPressIds(presses)) return next;
-      const returning = new Set(back.map(({ press }) => press.intent.card));
+      const returning = new Set(
+        back.flatMap(({ press: { intent } }) => (isCardIntent(intent) ? [intent.card] : [])),
+      );
       const reconciled = reconcileStack(
         s,
         // A card a refusal returns is no arrival, so it never takes the stage by its own claim.
@@ -292,6 +431,18 @@ export function predictionSlice(
     // side channel like the emotes - never shell state.
     if (noticed > 0) requestCharacterNotice();
     for (const one of ended) finish(one);
+    for (const { id, state } of presses) {
+      const sent = sentRequests.get(id);
+      if (state === "accepted" && sent?.outcome && !sent.timer)
+        waitForList(id, sent);
+    }
+    // A lost press behind one that just ended was not read about: only the first on its place is.
+    if (
+      ended.some(({ press }) =>
+        presses.some((next) => next.state === "lost" && sharePlace(press, next)),
+      )
+    )
+      get().confirmLost();
   };
 
   /** What an ended press leaves behind: nothing, unless it was not made. */
@@ -306,12 +457,15 @@ export function predictionSlice(
     if (end === "unconfirmed") {
       const words = m.phoneJoinUnconfirmed();
       sent?.unconfirmed?.();
+      if (isTaskIntent(intent)) set({ pressNotice: { task: intent.task, words } });
+      else if (intent.kind === "takeBack") set({ pressNotice: { message: true, words } });
+      if (!isCardIntent(intent) && intent.kind !== "reply") return;
       if (intent.kind === "reply")
         set((s) => ({ replyErrors: { ...s.replyErrors, [intent.card]: words } }));
       else if (intent.kind === "bringBack") set({ pressNotice: { card: intent.card, words } });
       else set((s) => ({ cardActionErrors: { ...s.cardActionErrors, [intent.card]: words } }));
     }
-    if (intent.kind === "reply" || intent.kind === "bringBack") return;
+    if (!isCardIntent(intent) || intent.kind === "bringBack") return;
     if (!stackOf(get()).some((entry) => entry.id === intent.card)) return;
     // The card comes back in front, to say why, unless the captain went on to something else.
     if (sent && !sent.together && pressesSoFar() === sent.pressesThen)
@@ -337,22 +491,39 @@ export function predictionSlice(
   /** What an earlier press on these cards was answered with no longer stands once they are pressed or answered again. */
   const clearWords = (sent: readonly { event: SentEvent }[]): void => {
     const again = new Set(
-      sent.flatMap(({ event: { press } }) => (!press || press.kind === "seen" ? [] : [press.card])),
+      sent.flatMap(({ event: { press } }) =>
+        press && "card" in press && press.kind !== "seen" ? [press.card] : [],
+      ),
     );
-    if (again.size === 0) return;
-    set((s) => ({
-      cardActionErrors: keyedBy(s.cardActionErrors, (id) => !again.has(id)),
-      pressNotice: s.pressNotice?.card && again.has(s.pressNotice.card) ? null : s.pressNotice,
-    }));
+    const tasks = new Set(
+      sent.flatMap(({ event: { press } }) =>
+        press && "task" in press && press.kind !== "steer" ? [press.task] : [],
+      ),
+    );
+    if (again.size === 0 && tasks.size === 0) return;
+    set((s) => {
+      const { card, task } = s.pressNotice ?? {};
+      const stale = (card && again.has(card)) || (task && tasks.has(task));
+      return {
+        ...(again.size > 0
+          ? { cardActionErrors: keyedBy(s.cardActionErrors, (id) => !again.has(id)) }
+          : {}),
+        pressNotice: stale ? null : s.pressNotice,
+      };
+    });
   };
 
   const draw = (sent: readonly { event: SentEvent; at: number }[]): void => {
     clearWords(sent);
-    const home = homeOf(get());
+    const pressing = sent.flatMap(({ event: { press } }) =>
+      press && "task" in press ? [press.task] : [],
+    );
+    const home = homeOf(get(), {}, pressing);
     const pressed: Press[] = [];
     for (const { event, at } of sent) {
       const press =
-        event.press && drawnPress(event.press, event.id, at, home, [...get().presses, ...pressed]);
+        event.press &&
+        drawnPress(event.press, event.id, at, home, [...get().presses, ...pressed], namedTaskPress);
       if (!press) continue;
       const request = sentRequests.get(event.id);
       if (request) request.drawn = true;
@@ -366,9 +537,12 @@ export function predictionSlice(
     presses: [],
     homeCards: null,
     homeThreads: {},
+    homeTurn: null,
+    countedAsk: null,
     returnedCardIds: [],
     pressNotice: null,
     dismissPressNotice: () => set({ pressNotice: null }),
+    showPressNotice: (pressNotice) => set({ pressNotice }),
     followChange: (event) => {
       noteChange(event);
       if (event.phase === "sent") {
@@ -397,15 +571,30 @@ export function predictionSlice(
         return;
       }
       advance({ kind: "settled", id: event.id, outcome: event.outcome, readings });
-      if (!waits()) return;
-      if (event.outcome === "accepted") waitForList(event.id, sent);
-      else get().confirmLost();
+      if (waits() && event.outcome === "lost") get().confirmLost();
     },
     applyCards: (cards, reading) => advance({ kind: "heard", reading }, { cards }),
     applyThread: (cardId, messages, reading) =>
       advance({ kind: "heard", reading }, { thread: { cardId, messages } }),
-    noteReading: (reading, heard) =>
-      advance({ kind: "heard", reading, overtaken: homeOf(get(), heard) }),
+    applyTurn: (turn, { began, reading }: { began?: true; reading?: Reading } = {}) =>
+      advance({ kind: "heard", reading }, { turn: { turn } }, began === true),
+    heardTasks: () => {
+      if (get().presses.some(({ intent }) => isTaskIntent(intent) || isSteer(intent)))
+        advance({ kind: "heard" });
+    },
+    noteReading: (reading, heard) => {
+      const { turn } = homeTurnOf(get());
+      let marked = turn;
+      // No push tells of a take back, so the reading's word is the only one that marks it.
+      for (const { intent } of heard.turn ? get().presses : [])
+        if (
+          intent.kind === "takeBack" &&
+          turnEvidence(intent, heard.turn?.turn ?? null) === "holds"
+        )
+          marked = markedTakenBack(marked, intent.ask);
+      if (marked !== turn) get().applyTurn(marked);
+      advance({ kind: "heard", reading, overtaken: homeOf(get(), heard) });
+    },
     confirmLost: () => {
       const lost = get().presses.filter((press) => press.state === "lost");
       if (lost.length === 0) return;
@@ -419,6 +608,21 @@ export function predictionSlice(
         askThread(get, cardId, () => window.infinitary.cards.thread(cardId)),
       );
       if (cardPressIds(lost) !== "") reads.push(readCardsAgain(get));
+      if (lost.some(({ intent }) => isTurnIntent(intent))) reads.push(get().loadLastTurn());
+      for (const id of new Set(taskIds(lost))) {
+        const reading = askingFor({ task: id });
+        reads.push(
+          window.infinitary.tasks.detail(id).then((task) => get().noteReading(reading, { task })),
+        );
+      }
+      for (const id of new Set(crewIds(lost))) {
+        const reading = askingFor({ crew: id });
+        reads.push(
+          window.infinitary.plugins.read("tasks.crewmate", { id }, {}).then((crew) => {
+            get().noteReading(reading, { crew: crew as CrewTranscript });
+          }),
+        );
+      }
       void Promise.allSettled(reads).then(() => {
         confirming = false;
         if (lostMeanwhile) {
@@ -441,6 +645,8 @@ export function predictionSlice(
         presses: [],
         homeCards: null,
         homeThreads: {},
+        homeTurn: null,
+        countedAsk: null,
         returnedCardIds: [],
         pressNotice: null,
         cards: [],

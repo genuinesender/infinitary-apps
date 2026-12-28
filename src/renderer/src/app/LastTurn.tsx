@@ -4,6 +4,7 @@ import * as m from "@shared/i18n/messages.generated";
 import { KEYBOARD_COMMANDS } from "@shared/keyboard";
 import type { LastRound } from "@shared/lastTurn";
 import { CAPTAIN_COMMAND } from "@shared/through";
+import type { ShownRound as ShownMessage } from "@shared/turnIntents";
 import {
   type MouseEvent,
   useCallback,
@@ -32,6 +33,7 @@ import {
   subscribeFade,
   syncFade,
 } from "./lastTurnFade";
+import { homeTurnOf } from "./predictedCards";
 import { conversationFocus, useProjectFocus } from "./projectFocus";
 import { LAST_TURN_GAP, lastTurnLane } from "./promptGeometry";
 import { type ConversationEntry, conversationShown, stackOf } from "./stack";
@@ -102,6 +104,8 @@ const MARK_REST_DEG = 60;
  * the message writes them (`firstmate_writing`), or the reply line.
  */
 type Mate =
+  /** The message is on its way to the first mate (primitives/predicted-changes.md). */
+  | { kind: "sending" }
   /** `stopping`: the captain interrupted the turn, which has not ended yet. */
   | { kind: "working"; stopping?: true }
   /** Words so far; on a call's turn `arriving` says whether more come. */
@@ -111,10 +115,11 @@ type Mate =
 
 function mateOf(
   busy: boolean,
-  round: LastRound,
+  round: ShownMessage,
   writing: { askId: string; text: string } | null,
   stopping: boolean,
 ): Mate | null {
+  if (round.sending) return { kind: "sending" };
   if (round.reply)
     return {
       kind: "reply",
@@ -380,9 +385,11 @@ function MateLine({
   const soFar = shown?.kind === "writing" ? (lastWriting.current ?? shown) : null;
   const writing = soFar?.text ?? null;
   const stopping = shown?.kind === "working" && shown.stopping === true;
-  const mateWords = reply
-    ? reply.text
-    : (writing ?? (stopping ? m.shellInterrupting() : m.shellLastTurnWorking()));
+  const waiting = stopping ? m.shellInterrupting() : m.shellLastTurnWorking();
+  const mateWords =
+    reply?.text ??
+    writing ??
+    (shown?.kind === "sending" ? m.phoneCommonSendingEllipsis() : waiting);
   // A reply that follows its own words so far keeps their place, with no
   // second rise: it stays one reply.
   const wrote = useRef(false);
@@ -395,7 +402,7 @@ function MateLine({
         ? `reply:${reply.text}`
         : stopping
           ? "stopping"
-          : "working";
+          : (shown?.kind ?? "working");
   const arriving = soFar?.arriving === true;
   const readOut = useReadOut(
     `${turn}:mate`,
@@ -531,7 +538,7 @@ export function LastTurnRound({
   opens = {},
   onRevert,
 }: {
-  round: LastRound;
+  round: ShownMessage;
   /** The Firstmate works on the newest round. */
   busy: boolean;
   /** The round before the newest: drawn at half strength, never read out. */
@@ -666,7 +673,7 @@ export function LastTurnRound({
       {act ? null : (
         <MateLine
           target={turnMate(round, live, busy && !older, writing, stopping)}
-          busy={(busy && !older) || working}
+          busy={(busy && !older && !round.sending) || working}
           turn={turn}
           announce={announce && !older}
           older={older}
@@ -826,6 +833,8 @@ function StripRoundView({
 export function LastTurn() {
   const turn = useShellStore((s) => s.lastTurn);
   const seq = useShellStore((s) => s.lastTurnSeq);
+  // Messages still on their way are in `seq`, and add no round to the home's page.
+  const homeSeq = useShellStore((s) => homeTurnOf(s).seq);
   const replySeq = useShellStore((s) => s.lastTurnReplySeq);
   const page = useShellStore((s) => s.stripPage);
   const turns = useCallTurns();
@@ -890,7 +899,7 @@ export function LastTurn() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: each is a sign of a new round
   useEffect(() => {
     void useShellStore.getState().loadStripPage();
-  }, [seq, replySeq, cards, threads, focus]);
+  }, [homeSeq, replySeq, cards, threads, focus]);
 
   // The clock lives outside this component, so Settings unmounting it only pauses.
   useEffect(() => {

@@ -15,16 +15,18 @@ import {
   takeWithinBudget,
   toTurnFile,
 } from "@shared/pictureSets";
+import { markedTakenBack } from "@shared/turnIntents";
 import { RecognizerError } from "@shared/voiceRecognizer";
 import { isPreparing, MAIN_FILES_KEY, whenPrepared } from "../attachments/intake";
 import type { ImageAttachment } from "../design";
 import { changesOff, changesOffWords, isView, messagesWhileReading } from "../devices/viewWords";
 import { voiceController } from "../voice/voiceController";
 import { insertVoiceTranscript } from "../voice/voiceInput";
+import { homeTurnOf, sendPress } from "./predictedCards";
 import { messageProjectFilter } from "./projectFocus";
 import { isHeldEntry, shownEntry } from "./stack";
 import type { ShellGet, ShellSet, ShellState } from "./store";
-import { markedTakenBack, revertible } from "./takeBack";
+import { revertible } from "./takeBack";
 
 /**
  * The voice notice when a recording cannot be turned into words, worded as
@@ -420,13 +422,22 @@ export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
       const s = get();
       const newest = revertible(s.lastTurn, Date.now());
       if (!newest || changesOff(s.thisMac)) return;
-      const result = await window.infinitary.conversation.takeBack(newest.askId).catch(() => null);
-      // A refusal for a message already taken back still draws it so.
-      if (!result || (result.outcome === "refused" && result.reason !== "taken-back")) return;
-      set((now) => ({
-        lastTurn: markedTakenBack(now.lastTurn, newest.askId),
-        ...(now.replacing === newest.askId ? { replacing: null } : {}),
-      }));
+      try {
+        const sent = await sendPress(() => window.infinitary.conversation.takeBack(newest.askId));
+        if ("lost" in sent) return;
+        const { answer } = sent;
+        // A refusal for a message already taken back still draws it so.
+        if (answer.outcome === "refused" && answer.reason !== "taken-back") {
+          get().showPressNotice({ words: m.refuseNoMessageToRevert() });
+          return;
+        }
+      } catch (caught) {
+        get().showPressNotice({ words: caught instanceof Error ? caught.message : String(caught) });
+        return;
+      }
+      // No push tells of it: the answer is the home's word.
+      get().applyTurn(markedTakenBack(homeTurnOf(get()).turn, newest.askId));
+      if (get().replacing === newest.askId) set({ replacing: null });
     },
     interruptFirstmate: async () => {
       const s = get();
@@ -539,7 +550,7 @@ export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
         // A plain-words send to a first mate two versions apart replaces nothing.
         const replaces = wordsOnly ? undefined : (get().replacing ?? undefined);
         const sent = { text: draft, pastes, attachedFiles, attachments };
-        const roundsBefore = get().lastTurnSeq;
+        const roundsBefore = homeTurnOf(get()).seq;
         set((s) => ({
           inputText: "",
           attachments: [],
@@ -581,47 +592,53 @@ export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
                 ...(replaces ? { replaces } : {}),
               }
             : text;
+        // An empty composer gets a turn that did not go back; a newer draft is
+        // never overwritten, and the turn waits in the recall slot instead.
+        const putBack = (composerNotice: ComposerNotice | null) => {
+          const now = get();
+          if (
+            !now.inputText.trim() &&
+            now.attachments.length === 0 &&
+            now.pastes.length === 0 &&
+            now.attachedFiles.length === 0 &&
+            !recordingIntoMain(now)
+          )
+            set((s) => ({
+              inputText: draft,
+              pastes,
+              attachedFiles,
+              attachments,
+              inputCaret: draft.length,
+              composerNotice,
+              focusRequest: s.focusRequest + 1,
+              focusCaret: { request: s.focusRequest + 1, at: draft.length },
+            }));
+          else set({ composerNotice });
+        };
+        const unconfirmed = () => {
+          putBack(null);
+          get().showPressNotice({ message: true, words: m.phoneJoinUnconfirmed() });
+        };
         const answered = () => set((s) => ({ sendingMessages: s.sendingMessages - 1 }));
-        return window.infinitary.conversation.send(turn).then(
-          async () => {
+        return sendPress(() => window.infinitary.conversation.send(turn), unconfirmed).then(
+          async (sentTurn) => {
             answered();
+            if ("lost" in sentTurn) return;
             // The core answers once the message is saved, and its receipt
             // (`user_turn`) brought the message's id for Up. The last turn is
             // read again for a receipt not seen yet, and for a replacement,
             // whose older round only the core's answer marks taken back.
-            if (replaces || get().lastTurnSeq === roundsBefore) await get().loadLastTurn();
-            const askId = get().lastTurn?.askId;
+            if (replaces || homeTurnOf(get()).seq === roundsBefore) await get().loadLastTurn();
+            const askId = homeTurnOf(get()).turn?.askId;
             if (get().lastSent === sent && askId) set({ lastSent: { ...sent, askId } });
           },
           (caught: unknown) => {
-            // A turn the core never took. An empty composer gets it back; a
-            // newer draft is never overwritten, and the turn waits in the
-            // recall slot instead.
-            const composerNotice =
+            // A turn the core never took.
+            putBack(
               caught instanceof Error && caught.message.includes(FRAME_REFUSAL)
                 ? "too-large-for-home"
-                : "not-sent";
-            const now = get();
-            if (
-              !now.inputText.trim() &&
-              now.attachments.length === 0 &&
-              now.pastes.length === 0 &&
-              now.attachedFiles.length === 0 &&
-              !recordingIntoMain(now)
-            ) {
-              set((s) => ({
-                inputText: draft,
-                pastes,
-                attachedFiles,
-                attachments,
-                inputCaret: draft.length,
-                composerNotice,
-                focusRequest: s.focusRequest + 1,
-                focusCaret: { request: s.focusRequest + 1, at: draft.length },
-              }));
-            } else {
-              set({ composerNotice });
-            }
+                : "not-sent",
+            );
             answered();
           },
         );

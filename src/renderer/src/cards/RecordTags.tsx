@@ -1,6 +1,7 @@
 import * as m from "@shared/i18n/messages.generated";
 import type { TaskDetail } from "@shared/tasks";
 import { useState } from "react";
+import { sendChange } from "../app/predictedCards";
 import { useProjectTags } from "../app/useProjectTags";
 import { RowMenu } from "../design";
 
@@ -13,27 +14,21 @@ import { RowMenu } from "../design";
 export function RecordTags({ detail }: { detail: TaskDetail }) {
   const projectTags = useProjectTags(detail.projectId);
   const carried = detail.tags ?? [];
-  const carriedIds = carried.map((tag) => tag.id).join("\n");
-  // Ticks sent and not yet read back, so two quick ticks build on each
-  // other; they stand only until the record reads a different set.
-  const [picked, setPicked] = useState<{ from: string; on: Set<string> } | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
   if (projectTags.length === 0 && carried.length === 0) return null;
-  const on =
-    picked && picked.from === carriedIds ? picked.on : new Set(carried.map((tag) => tag.id));
+  const on = new Set(carried.map((tag) => tag.id));
   const flip = (tagId: string) => {
     const next = new Set(on);
     if (next.has(tagId)) next.delete(tagId);
     else next.add(tagId);
-    setPicked({ from: carriedIds, on: next });
-    setFailed(false);
-    const undo = () => {
-      setPicked(null);
-      setFailed(true);
-    };
-    window.infinitary.task.tags(detail.id, [...next]).then((result) => {
-      if (!result.ok) undo();
-    }, undo);
+    setRefusal(null);
+    sendChange(() => window.infinitary.task.tags(detail.id, [...next])).then(
+      (result) => {
+        if (!result.ok) setRefusal(result.text || m.recordTagsFailed());
+      },
+      (caught: unknown) =>
+        setRefusal((caught instanceof Error && caught.message) || m.recordTagsFailed()),
+    );
   };
   return (
     <div className="row" data-record-tags-row="">
@@ -63,9 +58,9 @@ export function RecordTags({ detail }: { detail: TaskDetail }) {
             />
           </span>
         )}
-        {failed && (
+        {refusal && (
           <span role="alert" style={{ color: "var(--danger)", fontSize: "var(--text-xs)" }}>
-            {m.recordTagsFailed()}
+            {refusal}
           </span>
         )}
       </div>

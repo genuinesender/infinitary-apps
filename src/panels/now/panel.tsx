@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Group, NONE, type StartPress } from "./group";
+import { Group, NONE, type RowPress } from "./group";
 import { tasksPlaceOf, tasksPlaceValue } from "./kept";
 import * as m from "./messages.generated";
 import { nowNavItems, nowNavMove, rovingKey, rowNavKey } from "./nav";
@@ -130,7 +130,8 @@ export { Group } from "./group";
  * backlog row's Start, a pin that is filled while the task is pinned. One
  * press pins or unpins it (`tasks.pin`), and the row moves at once into
  * Pinned, the panel's own group at its top, or back to its state's group,
- * with focus following it; its parts move with it, under it, and only the
+ * with focus following it, and one the app refuses goes back with the
+ * app's words under it; its parts move with it, under it, and only the
  * task pressed is pinned (INF-3512). → from the row, or from its Start,
  * reaches it.
  *
@@ -268,28 +269,36 @@ export default function TasksPanel({ reads, point, view, asks, rail, tasks, stor
   const focusStart = useCallback((start: HTMLElement, row: HTMLElement, task: PanelTaskRow) => {
     focused.current = { row, task, ring: start.matches(":focus-visible") };
   }, []);
-  // The last press on a row's Start, for the row as it stood then: busy until
-  // the app answers, then the app's refusal, if any, until the row changes.
-  const [press, setPress] = useState<StartPress | null>(null);
-  const startTask = useCallback(
-    async (task: PanelTaskRow) => {
-      if (!tasks) return;
-      const at = { taskId: task.id, updatedAt: task.updatedAt };
+  // The last press on a row's Start or pin, for the row as it stood then: busy
+  // until the app answers, then the app's refusal, if any, until the row changes.
+  const [press, setPress] = useState<RowPress | null>(null);
+  const pressRow = useCallback(
+    async (
+      task: PanelTaskRow,
+      on: RowPress["on"],
+      send: () => Promise<{ ok: true } | { ok: false; text: string }>,
+    ) => {
+      const at = { taskId: task.id, updatedAt: task.updatedAt, on };
       setPress({ ...at, refusal: null });
-      const result = await tasks.run(task.id, "start-task").catch((caught: unknown) => ({
+      const result = await send().catch((caught: unknown) => ({
         ok: false as const,
         text: caught instanceof Error ? caught.message : String(caught),
       }));
       setPress({ ...at, refusal: result.ok ? null : result.text });
     },
-    [tasks],
+    [],
+  );
+  const startTask = useCallback(
+    (task: PanelTaskRow) => {
+      if (tasks) void pressRow(task, "start", () => tasks.run(task.id, "start-task"));
+    },
+    [tasks, pressRow],
   );
   const pinTask = useCallback(
     (task: PanelTaskRow) => {
-      if (!tasks) return;
-      void tasks.pin(task.id, !isPinned(task)).catch(() => {});
+      if (tasks) void pressRow(task, "pin", () => tasks.pin(task.id, !isPinned(task)));
     },
-    [tasks],
+    [tasks, pressRow],
   );
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

@@ -27,8 +27,13 @@ import { failedCountWords, newCountWords } from "./words";
 
 export const NONE: ReadonlySet<string> = new Set();
 
-/** The last press on a row's Start: the row as it stood, and the app's refusal once it answered. */
-export type StartPress = { taskId: string; updatedAt: number; refusal: string | null };
+/** The last press on a row's Start or pin: the row as it stood, and the app's refusal once it answered. */
+export type RowPress = {
+  taskId: string;
+  updatedAt: number;
+  on: "start" | "pin";
+  refusal: string | null;
+};
 
 /** One group: its header, and its rows while it is open. Painted by the panel, and by panel.test.tsx. */
 export function Group({
@@ -99,9 +104,9 @@ export function Group({
   onBlurRow?: (row: HTMLElement) => void;
   /**
    * Set where the panel moves tasks: backlog rows offer their Start, and
-   * this is the last press on one (null before any).
+   * this is the last press on a row's control (null before any).
    */
-  press?: StartPress | null;
+  press?: RowPress | null;
   /** A row's Start was pressed, and it can start. */
   onStart?: (task: PanelTaskRow) => void;
   /** Focus reached a row's Start or its pin. */
@@ -131,6 +136,7 @@ export function Group({
       const start = press !== undefined ? controls.start : null;
       const pressed =
         press?.taskId === task.id && press.updatedAt === task.updatedAt ? press : null;
+      const starting = pressed?.on === "start" ? pressed : null;
       const count = partsCountOf(task);
       const folds = onFold !== undefined && fold?.parents.has(task.id) === true;
       const shut = folds && collapsed.has(task.id);
@@ -154,8 +160,9 @@ export function Group({
           onFocusRow={onFocusRow}
           onBlurRow={onBlurRow}
           startLabel={start?.label}
-          startReason={pressed?.refusal ?? start?.reason ?? null}
-          startBusy={pressed !== null && pressed.refusal === null}
+          startReason={starting?.refusal ?? start?.reason ?? null}
+          startBusy={starting !== null && starting.refusal === null}
+          refusal={pressed?.refusal ?? undefined}
           onStart={onStart}
           onFocusStart={onFocusStart}
           onPin={controls.pin ? onPin : undefined}

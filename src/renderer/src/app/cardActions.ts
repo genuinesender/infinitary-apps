@@ -78,7 +78,7 @@ import {
 import { savedCardAnswers } from "./savedCardAnswers";
 import { withoutKey } from "./stack";
 import { noteCardPress } from "./stageCleared";
-import type { ShellGet, ShellSet } from "./store";
+import type { ShellGet, ShellSet, ShellState } from "./store";
 
 /** What the captain does on a card: its actions, its answers, its close, and its thread with the replies under it. */
 export type CardSlice = {
@@ -286,6 +286,39 @@ type FieldHeld = {
   files: AttachedFile[];
   images: ImageAttachment[];
 };
+
+/** A message box as its message leaves it: empty, and sending. */
+export function takenFromBox(s: ShellState, key: string): Partial<ShellState> {
+  return {
+    replyDrafts: withoutKey(s.replyDrafts, key),
+    replyNotes: withoutKey(s.replyNotes, key),
+    replyPastes: withoutKey(s.replyPastes, key),
+    replyFiles: withoutKey(s.replyFiles, key),
+    replyImages: withoutKey(s.replyImages, key),
+    replyNotices: withoutKey(s.replyNotices, key),
+    sendingReplies: { ...s.sendingReplies, [key]: true },
+    replyErrors: withoutKey(s.replyErrors, key),
+  };
+}
+
+/** The box with a message that did not arrive back in it, ahead of what it holds by now. */
+export function backInBox(
+  s: ShellState,
+  key: string,
+  draft: string,
+  held: FieldHeld,
+): Partial<ShellState> {
+  return {
+    replyDrafts: {
+      ...s.replyDrafts,
+      [key]: [draft, s.replyDrafts[key] ?? ""].filter(Boolean).join("\n\n"),
+    },
+    replyNotes: { ...s.replyNotes, [key]: [...held.notes, ...(s.replyNotes[key] ?? [])] },
+    replyPastes: { ...s.replyPastes, [key]: [...held.pastes, ...(s.replyPastes[key] ?? [])] },
+    replyFiles: { ...s.replyFiles, [key]: [...held.files, ...(s.replyFiles[key] ?? [])] },
+    replyImages: { ...s.replyImages, [key]: [...held.images, ...(s.replyImages[key] ?? [])] },
+  };
+}
 
 export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
   /**
@@ -968,36 +1001,9 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       // A reply that never arrived goes back whole, ahead of what was typed since
       // its answer was lost; the field is held until then, so a refusal restores it exactly.
       const putBack = () =>
-        set((s) => ({
-          replyDrafts: {
-            ...s.replyDrafts,
-            [cardId]: [draft, s.replyDrafts[cardId] ?? ""].filter(Boolean).join("\n\n"),
-          },
-          replyNotes: { ...s.replyNotes, [cardId]: [...notes, ...(s.replyNotes[cardId] ?? [])] },
-          replyPastes: {
-            ...s.replyPastes,
-            [cardId]: [...pastes, ...(s.replyPastes[cardId] ?? [])],
-          },
-          replyFiles: {
-            ...s.replyFiles,
-            [cardId]: [...attachedFiles, ...(s.replyFiles[cardId] ?? [])],
-          },
-          replyImages: {
-            ...s.replyImages,
-            [cardId]: [...images, ...(s.replyImages[cardId] ?? [])],
-          },
-        }));
-      set((s) => ({
-        // Clear before collecting settings or crossing the core boundary.
-        replyDrafts: withoutKey(s.replyDrafts, cardId),
-        replyNotes: withoutKey(s.replyNotes, cardId),
-        replyPastes: withoutKey(s.replyPastes, cardId),
-        replyFiles: withoutKey(s.replyFiles, cardId),
-        replyImages: withoutKey(s.replyImages, cardId),
-        replyNotices: withoutKey(s.replyNotices, cardId),
-        sendingReplies: { ...s.sendingReplies, [cardId]: true },
-        replyErrors: withoutKey(s.replyErrors, cardId),
-      }));
+        set((s) => backInBox(s, cardId, draft, { notes, pastes, files: attachedFiles, images }));
+      // Clear before collecting settings or crossing the core boundary.
+      set((s) => takenFromBox(s, cardId));
       try {
         const fresh = collect ? await collect() : undefined;
         const reading = fresh ?? get().cardAnswers[cardId];

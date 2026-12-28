@@ -1,10 +1,18 @@
 import type { Card, CardMessage, CardThread } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
-import { LOST_ANSWER } from "@shared/lostAnswer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { homeCardsOf, homeThreadOf } from "./predictedCards";
 import { PRESS_WAIT_MS } from "./pressLedger";
-import { useShellStore } from "./store";
+import {
+  copy,
+  exploreOrders,
+  type Pressed,
+  REFUSAL,
+  SlowHome,
+  type Step,
+  said,
+  state,
+} from "./pressOrdersKit";
 import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 
 // Intent: the ask "when i use my macbook to control my first mate on mac mini and i'm on a slow
@@ -24,13 +32,8 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 //
 // Bounded check: every order of the steps below, on the window's real store, card actions, change
 // door and ledger, for every script of one or two moves over two cards, with at most one drop of
-// the link. The first mate's computer and the link are a stand-in that keeps what the real ones
-// promise (docs/connection.md): it takes requests in the order they were sent and may refuse any
-// change; its lists arrive in the order it sent them, a drop's included, since the link replays
-// them, and two that wait together may arrive as the newer one alone; an answer arrives before or
-// after any list. A drop loses the answers under way, except those of a reply, a button and a Got
-// it: the link asks about each once it is back, and the window then hears the home's own answer,
-// or that the press never arrived, before or after each other and any list.
+// the link. The first mate's computer and the link are the stand-in in ./pressOrdersKit.ts; the link
+// asks after a drop about a reply, a button and a Got it.
 // Not reached: three presses under way, two drops, the real socket, and an older list that a
 // reading overtook, which shows the card as it was until the lists behind it land, as before.
 // Rule 3 is not read while two presses share a place or the home revises the card, since what the
@@ -66,46 +69,11 @@ const PLACE: Record<Move, string> = {
 };
 /** The moves whose request the link asks about after a drop (docs/connection.md, "A message whose answer was lost"). */
 const ASKED_ABOUT: readonly Move[] = ["got it on a", "choose on a", "reply on a"];
-const REFUSAL = "This card changed while you pressed.";
 const UNCONFIRMED = m.phoneJoinUnconfirmed();
 const WORDS = "Use the second workspace";
 
-type Step =
-  | { do: "move" | "take" | "refuse" | "list lands" | "newest list lands" | "drop" | "link back" }
-  | { do: "answer lands"; ask: number };
-
 type Snapshot = { cards: Card[]; threads: Record<string, CardMessage[]> };
 type List = { of: "cards"; cards: Card[] } | { of: "thread"; thread: CardThread };
-
-type Ask = {
-  id: number;
-  /** The change it makes there, or nothing for a read. */
-  change?: { of: Pressed; make: () => void };
-  answer: () => unknown;
-  resolve: (value: unknown) => void;
-  reject: (error: Error) => void;
-};
-
-/** The home's answer to a request, or that the request never reached it. */
-type Answer = { ask: Ask; no: boolean; value: unknown } | { ask: Ask; never: true };
-
-type Pressed = {
-  move: Move;
-  /** The ledger's number for it. */
-  id?: number | undefined;
-  sent: number;
-  /** What came of it, as the window has heard. */
-  heard?: "accepted" | "refused" | "lost";
-  /** A list that reached the window has shown it. */
-  held?: true;
-  /** The home did it. */
-  made?: true;
-  /** Refused before a later press on its place, or a reply on its card, which takes its words down. */
-  past?: true;
-};
-
-const state = () => useShellStore.getState();
-const copy = <T>(value: T): T => structuredClone(value);
 
 function firstCards(aside: boolean): Card[] {
   const on = (id: string) =>
@@ -123,155 +91,42 @@ function firstCards(aside: boolean): Card[] {
   return [aside ? { ...on("a"), minimized: true } : on("a"), on("b")];
 }
 
-class Home {
+class Home extends SlowHome<Move, List> {
   readonly has: Snapshot;
-  linked = true;
-  dropped = false;
-  readonly pressed: Pressed[] = [];
-  private pressing: Pressed | undefined;
-  private asks = 0;
-  private readonly going: Ask[] = [];
-  private readonly answers: Answer[] = [];
-  /** Answers to what the link asks once it is back. */
-  private unsure: Answer[] = [];
-  private readonly lists: List[] = [];
 
   constructor(aside: boolean) {
+    super({
+      place: (move) => PLACE[move],
+      askedAbout: (move) => ASKED_ABOUT.includes(move),
+      land: (list) => {
+        if (list.of === "cards") state().applyCards(list.cards);
+        else state().applyThread(list.thread.cardId, list.thread.messages);
+      },
+      replaceable: (list) => list.of === "cards",
+      // The home words a refusal both ways: a choice's in its answer, any other's by an error.
+      refusal: (move) => (move === "choose on a" ? { refusal: REFUSAL } : undefined),
+      // A reply takes down what its card says, never the line above the message box.
+      alsoClears: (move, earlier) =>
+        move === "reply on a" &&
+        PLACE[earlier] === "a's place" &&
+        earlier !== "bring a back" &&
+        wordsAt(earlier) !== undefined,
+    });
     this.has = {
       cards: firstCards(aside),
       threads: { a: [{ id: 1, cardId: "a", who: "crewmate", text: "Ready to go.", at: 1 }] },
     };
   }
-
-  /** The window's request, on its way there. */
-  request(answer: () => unknown, make?: () => void): Promise<never> {
-    if (!this.linked) {
-      if (make) expect.fail("A change was sent while the link was down");
-      return Promise.reject(new Error("out of reach"));
-    }
-    const of = this.pressing;
-    if (make && of) of.sent += 1;
-    return new Promise((resolve, reject) => {
-      this.going.push({
-        id: ++this.asks,
-        answer,
-        resolve: resolve as (value: unknown) => void,
-        reject,
-        ...(make && of ? { change: { of, make } } : {}),
-      });
-    });
-  }
-  async press(move: Move): Promise<void> {
-    const pressed: Pressed = { move, sent: 0 };
-    for (const one of this.pressed)
-      if (one.heard === "refused" && PLACE[one.move] === PLACE[move]) one.past = true;
-      // A reply takes down what its card says, never the line above the message box.
-      else if (
-        move === "reply on a" &&
-        PLACE[one.move] === "a's place" &&
-        one.move !== "bring a back" &&
-        wordsAt(one.move) !== undefined
-      )
-        one.past = true;
-    this.pressed.push(pressed);
-    this.pressing = pressed;
-    const before = state().presses.map(({ id }) => id);
-    press(move);
-    await settle();
-    // Read once it has settled: a reply is sent only after the pictures in its words are.
-    pressed.id = state().presses.find(({ id }) => !before.includes(id))?.id;
-    if (pressed.id === undefined) expect.fail(`${move} joined no ledger`);
-    this.pressing = undefined;
-  }
   change(cardId: string, next: (card: Card) => Card | undefined): void {
     this.has.cards = this.has.cards.flatMap((entry) =>
       entry.id === cardId ? (next(entry) ?? []) : [entry],
     );
-    this.lists.push({ of: "cards", cards: copy(this.has.cards) });
+    this.tell({ of: "cards", cards: this.has.cards });
   }
   write(text: string): void {
     const thread = this.has.threads.a ?? [];
     thread.push({ id: thread.length + 1, cardId: "a", who: "captain", text, at: 1 });
-    this.lists.push({ of: "thread", thread: { cardId: "a", messages: copy(thread) } });
-  }
-  steps(): Step[] {
-    if (!this.linked) return [{ do: "link back" }];
-    const [first] = this.going;
-    return [
-      ...(first ? [{ do: "take" as const }] : []),
-      ...(first?.change ? [{ do: "refuse" as const }] : []),
-      ...(this.lists.length > 0 ? [{ do: "list lands" as const }] : []),
-      ...(this.lists.filter((list) => list.of === "cards").length > 1
-        ? [{ do: "newest list lands" as const }]
-        : []),
-      ...this.answers.map(({ ask }) => ({ do: "answer lands" as const, ask: ask.id })),
-      ...(!this.dropped &&
-      (this.going.some((ask) => ask.change) || this.answers.some(({ ask }) => ask.change))
-        ? [{ do: "drop" as const }]
-        : []),
-    ];
-  }
-  private hear(ask: Ask, heard: NonNullable<Pressed["heard"]>): void {
-    if (ask.change) ask.change.of.heard = heard;
-  }
-  private lose(ask: Ask): void {
-    const lost = new Error("The connection went mid-request.");
-    lost.name = LOST_ANSWER;
-    this.hear(ask, "lost");
-    ask.reject(lost);
-  }
-  /** Leaves nothing under way. */
-  async end(): Promise<void> {
-    await this.step({ do: "drop" });
-    for (const { ask } of this.unsure.splice(0)) this.lose(ask);
-    await settle();
-  }
-  async step(step: Step): Promise<void> {
-    if (step.do === "take" || step.do === "refuse") {
-      const ask = this.going.shift();
-      if (!ask) return;
-      if (step.do === "take" && ask.change) {
-        ask.change.make();
-        ask.change.of.made = true;
-      }
-      this.answers.push({ ask, no: step.do === "refuse", value: copy(ask.answer()) });
-    } else if (step.do === "list lands") {
-      const list = this.lists.shift();
-      if (list?.of === "cards") state().applyCards(list.cards);
-      else if (list) state().applyThread(list.thread.cardId, list.thread.messages);
-    } else if (step.do === "newest list lands") {
-      const rest = this.lists.splice(0);
-      this.lists.push(...rest.filter((list) => list.of === "thread"));
-      const newest = rest.findLast((list) => list.of === "cards");
-      if (newest?.of === "cards") state().applyCards(newest.cards);
-    } else if (step.do === "answer lands") {
-      const at = this.answers.findIndex(({ ask }) => ask.id === step.ask);
-      const [landed] = this.answers.splice(at, 1);
-      if (landed && "never" in landed) this.lose(landed.ask);
-      else if (landed) {
-        this.hear(landed.ask, landed.no ? "refused" : "accepted");
-        if (!landed.no) landed.ask.resolve(landed.value);
-        // The home words a refusal both ways: a choice's in its answer, any other's by an error.
-        else if (landed.ask.change?.of.move === "choose on a")
-          landed.ask.resolve({ refusal: REFUSAL });
-        else landed.ask.reject(new Error(REFUSAL));
-      }
-    } else if (step.do === "drop") {
-      this.linked = false;
-      this.dropped = true;
-      const waiting: Answer[] = [
-        ...this.answers.splice(0),
-        ...this.going.splice(0).map((ask) => ({ ask, never: true as const })),
-      ];
-      for (const one of waiting)
-        if (one.ask.change && ASKED_ABOUT.includes(one.ask.change.of.move)) this.unsure.push(one);
-        else this.lose(one.ask);
-    } else if (step.do === "link back") {
-      this.linked = true;
-      this.answers.push(...this.unsure.splice(0));
-      state().confirmLost();
-    }
-    await settle();
+    this.tell({ of: "thread", thread: { cardId: "a", messages: thread } });
   }
 }
 
@@ -376,8 +231,6 @@ function wordsAt(move: Move): string | undefined {
 
 type Reached = { orders: number; ends: Set<string> };
 
-const said = (step: Step) => (step.do === "answer lands" ? `answer ${step.ask} lands` : step.do);
-
 /** Runs these steps in a fresh window, checking the rules after each, and answers what can come next. */
 async function run(script: readonly Move[], path: readonly Step[], reached: Reached) {
   const home = connect(script[0] === "bring a back");
@@ -389,7 +242,7 @@ async function run(script: readonly Move[], path: readonly Step[], reached: Reac
     if (s.presses.length === 0 && s.cards !== homeCardsOf(s)) wrong("Drawn over with none pending");
     for (const one of home.pressed) {
       if (one.sent > 1) wrong(`${one.move} was sent ${one.sent} times`);
-      const beside = home.pressed.filter((other) => PLACE[other.move] === PLACE[one.move]);
+      const beside = home.beside(one.move);
       // With another press on the same place, that one may be what the window shows.
       if (beside.length > 1 || script.includes("home revises a")) continue;
       if (shows(one.move, landed())) one.held = true;
@@ -410,10 +263,11 @@ async function run(script: readonly Move[], path: readonly Step[], reached: Reac
     );
   /** Rule 6, for the last press on each place. */
   const checkWords = () => {
-    const failed = (one: Pressed) => one.heard === "refused" || (one.heard === "lost" && !one.made);
+    const failed = (one: Pressed<Move>) =>
+      one.heard === "refused" || (one.heard === "lost" && !one.made);
     for (const one of home.pressed) {
       if (one.move === "see a" || outlived(one.move)) continue;
-      const beside = home.pressed.filter((other) => PLACE[other.move] === PLACE[one.move]);
+      const beside = home.beside(one.move);
       if (one !== beside.at(-1)) continue;
       const words = wordsAt(one.move);
       if (!beside.some((other) => failed(other) && !other.past)) {
@@ -433,7 +287,7 @@ async function run(script: readonly Move[], path: readonly Step[], reached: Reac
         home.change("a", (entry) => ({ ...entry, offerId: "offer-a-2", title: "Card a again" }));
       else {
         const before = lines(drawing().thread);
-        await home.press(move);
+        await home.press(move, () => press(move));
         if (!shows(move, drawing(), before + 1)) wrong(`${move} was not drawn at the press`);
       }
     } else await home.step(step);
@@ -443,17 +297,7 @@ async function run(script: readonly Move[], path: readonly Step[], reached: Reac
   const move = script[made];
   if (home.linked && move && canMake(move)) steps.push({ do: "move" });
   if (steps.length > 0) return { steps, home };
-  const { presses } = state();
-  const late = home.pressed.find((one, at) => {
-    if (one.heard !== "lost" || one.made || !presses.some(({ id }) => id === one.id)) return false;
-    return !home.pressed
-      .slice(0, at)
-      .some(
-        (ahead) =>
-          PLACE[ahead.move] === PLACE[one.move] &&
-          presses.some(({ id, state }) => id === ahead.id && state === "accepted"),
-      );
-  });
+  const late = home.leftToTimer();
   if (late) wrong(`${late.move} was lost, and is left to the timer`);
   // Everything has landed: what still waits goes by itself, and the window then holds the home's own.
   for (let round = 0; round < 4 && state().presses.length > 0; round++) {
@@ -489,12 +333,11 @@ afterEach(() => {
 });
 
 async function everyOrder(script: readonly Move[], reached: Reached): Promise<void> {
-  const explore = async (path: Step[]): Promise<void> => {
+  await exploreOrders(async (path) => {
     const { steps, home } = await run(script, path, reached);
     await finish(home);
-    for (const step of steps) await explore([...path, step]);
-  };
-  await explore([]);
+    return steps;
+  });
 }
 
 describe("the press ledger, in every order of its presses, lists and answers", () => {

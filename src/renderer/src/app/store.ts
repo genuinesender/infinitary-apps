@@ -9,6 +9,7 @@ import type { CrewWord, FirstRunView } from "@shared/firstRun";
 import type { LastRound, LastTurn } from "@shared/lastTurn";
 import type { ReleaseNotesView } from "@shared/releaseTracking";
 import type { TaskBoard, TaskStatus } from "@shared/tasks";
+import type { ShownTurn } from "@shared/turnIntents";
 import { create, type StoreApi } from "zustand";
 import {
   applyCrewDependencies,
@@ -40,7 +41,7 @@ import { type ComposerSlice, composerSlice, mainInputHeld, mainSendWaits } from 
 import { keepWordsByFirstMate } from "./firstMateWords";
 import { followPolicy } from "./followPolicy";
 import { followOverlayLending } from "./lendDraft";
-import { type PredictionSlice, predictionSlice } from "./predictedCards";
+import { askingFor, homeTurnOf, type PredictionSlice, predictionSlice } from "./predictedCards";
 import { conversationFocus, projectFocus } from "./projectFocus";
 import { mirrorReviewModelPicks } from "./reviewModelPicks";
 import { mirrorCardAnswers } from "./savedCardAnswers";
@@ -117,8 +118,8 @@ type ShellCore = {
    * Read from the core as the window opens; `user_turn` and
    * `firstmate_reply` keep it after that.
    */
-  lastTurn: LastTurn | null;
-  /** The messages this window saw sent, so a new one enters as a new pair. */
+  lastTurn: ShownTurn | null;
+  /** The messages this window saw sent, its own from their press, so a new one enters as a new pair. */
   lastTurnSeq: number;
   /** Replies this window saw, so a repeated line still starts a fresh fade. */
   lastTurnReplySeq: number;
@@ -130,7 +131,7 @@ type ShellCore = {
   firstmateWriting: { askId: string; text: string } | null;
   /**
    * The conversation's newest rounds for the strip (./strip, docs/composer.md
-   * "The last turn"), with the `lastTurnSeq` it was read at; null until read
+   * "The last turn"), with the home's count of messages it was read at (`homeTurnOf`); null until read
    * and on a home that refuses the read, when the strip shows messages alone.
    */
   stripPage: StripPage | null;
@@ -732,16 +733,18 @@ export const useShellStore = create<ShellState>()((set, get) => ({
     set((s) => ({ lastTurnReplySeq: s.lastTurnReplySeq + 1 }));
   },
   loadLastTurn: async () => {
-    const seq = get().lastTurnSeq;
+    const { seq } = homeTurnOf(get());
+    const reading = askingFor("turn");
     try {
-      const lastTurn = await window.infinitary.conversation.lastTurn();
-      if (get().lastTurnSeq === seq) set({ lastTurn });
+      const turn = await window.infinitary.conversation.lastTurn();
+      if (homeTurnOf(get()).seq === seq) get().applyTurn(turn, { reading });
+      else get().noteReading(reading, { turn: { turn } });
     } catch {
       // An unreadable answer leaves the area as it is.
     }
   },
   loadStripPage: async () => {
-    const seq = get().lastTurnSeq;
+    const { seq } = homeTurnOf(get());
     const focus = conversationFocus();
     try {
       const page = await window.infinitary.conversation.thread({
@@ -750,7 +753,7 @@ export const useShellStore = create<ShellState>()((set, get) => ({
       });
       // A page read across a message sent meanwhile cannot say which
       // messages it holds, and one read for another focus holds other rounds.
-      if (get().lastTurnSeq === seq && conversationFocus() === focus)
+      if (homeTurnOf(get()).seq === seq && conversationFocus() === focus)
         set({ stripPage: { rounds: page.rounds, seq } });
     } catch {
       // A home that cannot answer keeps the strip to the messages the window holds.
@@ -850,10 +853,13 @@ export const useShellStore = create<ShellState>()((set, get) => ({
     // new round, the newest becomes the older one, and the turn that read
     // it fills in the reply line.
     if (event.type === "user_turn") {
-      set((s) => ({
-        lastTurn: {
+      const { turn } = homeTurnOf(get());
+      // A read may have answered ahead of the message's own event and shown it already.
+      const known = event.askId !== undefined && turn?.askId === event.askId ? turn : undefined;
+      get().applyTurn(
+        {
           you: event.text,
-          reply: null,
+          reply: known?.reply ?? null,
           ...(event.through ? { through: event.through } : {}),
           ...(event.spoken ? { spoken: true as const } : {}),
           ...(event.callTurn ? { callTurn: event.callTurn } : {}),
@@ -862,11 +868,12 @@ export const useShellStore = create<ShellState>()((set, get) => ({
           ...(event.files && event.words !== undefined
             ? { files: event.files, words: event.words }
             : {}),
-          previous: s.lastTurn ? olderRound(s.lastTurn) : null,
+          previous: known ? known.previous : turn ? olderRound(turn) : null,
+          ...(known?.takenBack ? { takenBack: true as const } : {}),
         },
-        lastTurnSeq: s.lastTurnSeq + 1,
-        firstmateWriting: null,
-      }));
+        { began: true },
+      );
+      set({ firstmateWriting: null });
       // A call's request may finish and replace the newest message, which
       // then no longer shows (docs/live-voice.md, "The bridge"); the
       // receipt does not say so, and the core's read does.
@@ -883,23 +890,20 @@ export const useShellStore = create<ShellState>()((set, get) => ({
         ...(event.withdrawn ? { withdrawn: true as const } : {}),
         ...(event.interrupted ? { interrupted: true as const } : {}),
       };
-      set((s) => {
-        const turn = s.lastTurn;
-        if (!turn) return {};
+      const { turn } = homeTurnOf(get());
+      if (turn) {
         // A line naming another message stands beside that one: a message
         // taken back is the older round once any newer one was sent
         // (docs/composer.md "The last turn"), and a line for neither round
         // is not drawn here.
-        if (event.askId && turn.askId && turn.askId !== event.askId)
-          return turn.previous?.askId === event.askId
-            ? { lastTurn: { ...turn, previous: { ...turn.previous, reply } } }
-            : {};
-        return {
-          lastTurn: { ...turn, reply },
-          lastTurnReplySeq: s.lastTurnReplySeq + 1,
-          firstmateWriting: null,
-        };
-      });
+        if (event.askId && turn.askId && turn.askId !== event.askId) {
+          if (turn.previous?.askId === event.askId)
+            get().applyTurn({ ...turn, previous: { ...turn.previous, reply } });
+        } else {
+          get().applyTurn({ ...turn, reply });
+          set((s) => ({ lastTurnReplySeq: s.lastTurnReplySeq + 1, firstmateWriting: null }));
+        }
+      }
     }
     // The crew orbit follows the same stream: spawns, activity, packets,
     // closes (character/crew/crewSignal.ts) - a side channel like the emotes.

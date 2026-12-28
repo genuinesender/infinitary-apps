@@ -77,36 +77,54 @@ export function resetShell(): void {
   );
 }
 
-/** The card requests a stand-in answers, by the channel each one leaves on (src/preload/api.ts). */
-const CARD_CHANNELS: Record<string, InvokeChannel> = {
-  act: "inf:cards:act",
-  minimize: "inf:cards:minimize",
-  close: "inf:cards:close",
-  noteDone: "inf:cards:note-done",
-  seenUpdate: "inf:cards:seen-update",
-  reply: "inf:cards:reply",
+/** The change requests a stand-in answers, by the channel each one leaves on (src/preload/api.ts). */
+const CHANGE_CHANNELS: Record<string, Record<string, InvokeChannel>> = {
+  cards: {
+    act: "inf:cards:act",
+    minimize: "inf:cards:minimize",
+    close: "inf:cards:close",
+    noteDone: "inf:cards:note-done",
+    seenUpdate: "inf:cards:seen-update",
+    reply: "inf:cards:reply",
+  },
+  conversation: { send: "inf:converse", takeBack: "inf:conversation:take-back" },
+  task: {
+    run: "inf:task:run",
+    pin: "inf:task:pin",
+    tags: "inf:task:tags",
+    steer: "inf:task:steer",
+    interrupt: "inf:task:interrupt",
+    closeDone: "inf:task:close-done",
+    switchModel: "inf:task:switch-model",
+  },
+};
+
+/** What the window API sends for a call, where that is not the call's own arguments. */
+const REQUEST_OF: Partial<Record<InvokeChannel, (args: unknown[]) => unknown[]>> = {
+  "inf:conversation:take-back": ([askId]) => [{ askId }],
 };
 
 /**
- * A stand-in window API whose card requests leave through the app's own change
- * door, with this store following it as the window's does (`init`).
+ * A stand-in window API whose change requests leave through the app's own
+ * change door, with this store following it as the window's does (`init`).
  */
-export function throughDoor<T extends { cards: object }>(infinitary: T) {
+export function throughDoor<T extends object>(infinitary: T) {
   const door = createChangeDoor();
   const follow = (listener: Parameters<typeof door.follow>[0]) => door.follow(listener);
   follow((event) => useShellStore.getState().followChange(event));
-  const cards = Object.fromEntries(
-    Object.entries(infinitary.cards).map(([name, answer]) => {
-      const channel = CARD_CHANNELS[name];
-      return [
-        name,
-        channel
-          ? (...args: unknown[]) => door.send(channel, args, async () => answer(...args))
-          : answer,
-      ];
-    }),
-  ) as T["cards"];
-  return { ...infinitary, cards, changes: { follow } };
+  const sending = Object.entries(infinitary).map(([group, calls]) => {
+    const channels = CHANGE_CHANNELS[group];
+    if (!channels) return [group, calls];
+    const doors = Object.entries(calls).map(([name, answer]) => {
+      const channel = channels[name];
+      if (!channel || typeof answer !== "function") return [name, answer];
+      const send = (...args: unknown[]) =>
+        door.send(channel, REQUEST_OF[channel]?.(args) ?? args, async () => answer(...args));
+      return [name, send];
+    });
+    return [group, Object.fromEntries(doors)];
+  });
+  return { ...(Object.fromEntries(sending) as T), changes: { follow } };
 }
 
 /** Lets every answer the store waits on, and what it does with each, run through. */

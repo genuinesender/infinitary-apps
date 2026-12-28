@@ -8,6 +8,8 @@ import {
   type SwitchOptions,
 } from "@shared/modelSwitch";
 import { useCallback, useRef, useState } from "react";
+import { noteSwitchOptions } from "../app/homeTasks";
+import { sendChange } from "../app/predictedCards";
 import { type CascadeItem, MenuCascade } from "../design/core/MenuCascade";
 import type { RowMenuItem } from "../design/core/MenuPanel";
 import { SlotBadge, SlotBars, slotWords } from "../design/quota/SlotBadge";
@@ -132,6 +134,8 @@ export function RecordModelValue({
     window.infinitary.task
       .switchOptions(taskId)
       .then((answer) => {
+        // A pick names its model by key alone: the switch drawn at the press takes its name from here.
+        noteSwitchOptions(taskId, answer);
         if (read.current === ask) setOptions(answer);
       })
       .catch((caught: unknown) => {
@@ -149,8 +153,8 @@ export function RecordModelValue({
   }, []);
 
   const pick = (to: ModelPick) => {
-    window.infinitary.task
-      .switchModel(taskId, to)
+    setError(null);
+    sendChange(() => window.infinitary.task.switchModel(taskId, to))
       .then((answer) => {
         if (!answer.ok) setError(answer.text);
       })

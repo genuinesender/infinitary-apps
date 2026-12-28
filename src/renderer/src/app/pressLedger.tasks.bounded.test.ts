@@ -1,0 +1,640 @@
+import type { CrewTranscript } from "@shared/crewTranscript";
+import * as m from "@shared/i18n/messages.generated";
+import type { LastTurn } from "@shared/lastTurn";
+import { foldTask, foldTranscript, type ShownTask } from "@shared/taskIntents";
+import type { TaskBoard, TaskView } from "@shared/tasks";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { heldCrew, heldTasks, holdReading, noteSwitchOptions, releaseReading } from "./homeTasks";
+import { drawnSteers, drawnTaskPresses, homeTurnOf, sendChange, sendPress } from "./predictedCards";
+import { PRESS_WAIT_MS } from "./pressLedger";
+import { copy, exploreOrders, REFUSAL, SlowHome, type Step, said, state } from "./pressOrdersKit";
+import { resetShell, settle, throughDoor } from "./storeTestKit";
+
+// The rules pressLedger.bounded.test.ts holds for cards, for messages and tasks
+// (primitives/predicted-changes.md, "Rules"), over every order of presses, lists and answers:
+//
+// 1. A press is drawn at the press, before anything is heard of it, in every place its task shows.
+// 2. With none pending the window draws exactly the home's last lists: the same objects.
+// 3. A refused press never stays drawn; one that was not refused stays drawn until every place
+//    that shows it has heard it from the home.
+// 4. A press is sent at most once.
+// 5. Every press ends, and the window then draws what the home holds.
+// 6. Once all has landed, a press that was not made says why, and one that was made says nothing.
+// 7. A lost press the home never made ends with a reading taken once the link is back, never by
+//    waiting out the timer.
+//
+// Bounded check: every order of the steps below, on the window's real store, message box, change
+// door and ledger, for every script of one or two moves on one task, one crewmate or the messages,
+// with the board open, for two that cross them, and for each move alone with the task's record open
+// beside the board; at most one drop of the link. The first mate's computer and the link are the
+// stand-in in ./pressOrdersKit.ts; the link asks after a drop about a message and a line to a
+// crewmate.
+// Not reached: three presses under way, two drops, the real socket, and a message another window
+// sends meanwhile, which reads as the one sent here arriving, as on the phones. Rule 3 is not read
+// while two presses share a place, except as a count of lines and messages, or a close ends what
+// the other pressed on. Rule 6 is read for the
+// last press alone where the line above the message box says it, which the next press takes down.
+
+const TASK_MOVES = [
+  "start t",
+  "queue t",
+  "unqueue t",
+  "pin t",
+  "unpin t",
+  "tag t",
+  "drop t",
+  "home revises t",
+] as const;
+const CREW_MOVES = ["stop r", "steer r", "switch r", "home revises r"] as const;
+const IDLE_MOVES = ["close i", "switch i", "steer i"] as const;
+const MESSAGE_MOVES = ["send", "take back"] as const;
+type Move =
+  | (typeof TASK_MOVES)[number]
+  | (typeof CREW_MOVES)[number]
+  | (typeof IDLE_MOVES)[number]
+  | (typeof MESSAGE_MOVES)[number];
+
+/** Presses on one place settle in the order made. */
+const PLACE: Record<Move, string> = {
+  "start t": "t's place",
+  "queue t": "t's place",
+  "unqueue t": "t's place",
+  "drop t": "t's place",
+  "pin t": "t's pin",
+  "unpin t": "t's pin",
+  "tag t": "t's tags",
+  "home revises t": "nowhere",
+  "stop r": "r's turn",
+  "steer r": "r's transcript",
+  "switch r": "r's model",
+  "home revises r": "nowhere",
+  "close i": "i's place",
+  "switch i": "i's model",
+  "steer i": "i's transcript",
+  send: "the messages",
+  "take back": "a message",
+};
+/** The moves whose request the link asks about after a drop (docs/connection.md, "A message whose answer was lost"). */
+const ASKED_ABOUT: readonly Move[] = ["steer r", "steer i", "send"];
+const UNCONFIRMED = m.phoneJoinUnconfirmed();
+const STEER = "Use the second workspace";
+const MESSAGE = "Call the survey boat back";
+const TAG = { id: "tag-tides", name: "tides" };
+const AT = 1_791_210_000_000;
+
+function task(id: string, more: Partial<TaskView>): TaskView {
+  return {
+    id,
+    projectId: "p-harbor",
+    key: `HAR-${id}`,
+    title: "Chart the northern entrance",
+    kind: "work",
+    status: "open",
+    activity: null,
+    startPolicy: "on-request",
+    priority: 2,
+    parentId: null,
+    blockedBy: [],
+    flags: { blocked: false, held: false, needsYou: false },
+    waitingCardId: null,
+    children: { total: 0, closed: 0 },
+    closedReason: null,
+    closedAt: null,
+    startedAt: null,
+    createdAt: AT - 9_000_000,
+    updatedAt: AT - 5_000_000,
+    ...more,
+  } as TaskView;
+}
+
+type TaskId = "t" | "r" | "i";
+type List =
+  | { of: "board"; tasks: TaskView[] }
+  | { of: "record"; task: TaskView }
+  | { of: "crew"; transcript: CrewTranscript }
+  | { of: "turn"; words: string; ask: string; at: number };
+
+const boardOf = (tasks: TaskView[]) =>
+  ({
+    seq: 1,
+    at: AT,
+    projects: [{ id: "p-harbor", name: "Harbor", tags: [TAG] }],
+    tasks,
+    links: [],
+  }) as unknown as TaskBoard;
+
+class Home extends SlowHome<Move, List> {
+  /** This window's open reads: the board, the record of the task it is about and two transcripts. */
+  readonly reads = { board: {}, record: {}, r: {}, i: {} };
+  readonly tasks: Record<TaskId, TaskView>;
+  readonly crew: Record<string, CrewTranscript> = {
+    r: { taskId: "r", earlier: 0, lines: [], revision: "1" },
+    i: { taskId: "i", earlier: 0, lines: [], revision: "1" },
+  };
+  turn: LastTurn = {
+    you: "Has the survey boat left?",
+    askId: "ask-1",
+    sentAt: Date.now(),
+    reply: null,
+    previous: null,
+  };
+  private asked = 1;
+
+  constructor(
+    script: readonly Move[],
+    readonly record: TaskId | undefined,
+  ) {
+    super({
+      place: (move) => PLACE[move],
+      askedAbout: (move) => ASKED_ABOUT.includes(move),
+      land: (list) => this.hears(list),
+      replaceable: (list) => list.of === "board",
+      // A task's refusal comes in its answer, a message's by an error.
+      refusal: (move) =>
+        move === "send" || move === "take back" ? undefined : { ok: false, text: REFUSAL },
+    });
+    const model = { model: "tide-large" };
+    const started = { status: "active", startPolicy: "when-ready", startedAt: AT, ...model };
+    this.tasks = {
+      t: task("t", {
+        ...(script[0] === "unqueue t" ? { startPolicy: "when-ready" } : {}),
+        ...(script[0] === "unpin t" ? { pinnedAt: AT } : {}),
+      }),
+      r: task("r", { ...started, activity: "running" } as Partial<TaskView>),
+      i: task("i", { ...started, activity: "idle" } as Partial<TaskView>),
+    };
+    this.hears({ of: "board", tasks: Object.values(copy(this.tasks)) });
+    if (record) this.hears({ of: "record", task: copy(this.tasks[record]) });
+    for (const id of ["r", "i"])
+      this.hears({ of: "crew", transcript: copy(this.crew[id] as CrewTranscript) });
+    state().applyTurn(copy(this.turn));
+  }
+
+  private hears(list: List): void {
+    if (list.of === "turn") {
+      state().applyEvent({
+        type: "user_turn",
+        text: list.words,
+        askId: list.ask,
+        sentAt: list.at,
+      } as Parameters<ReturnType<typeof state>["applyEvent"]>[0]);
+      return;
+    }
+    if (list.of === "board") holdReading(this.reads.board, "tasks.board", boardOf(list.tasks));
+    else if (list.of === "record") holdReading(this.reads.record, "tasks.detail", list.task);
+    else {
+      const { transcript } = list;
+      holdReading(this.reads[transcript.taskId as "r" | "i"], "tasks.crewmate", transcript);
+    }
+    state().heardTasks();
+  }
+
+  change(id: TaskId, more: Partial<TaskView>): void {
+    const next = Object.entries({ ...this.tasks[id], ...more, updatedAt: AT });
+    this.tasks[id] = Object.fromEntries(
+      next.filter(([, value]) => value !== undefined),
+    ) as TaskView;
+    this.tell({ of: "board", tasks: Object.values(this.tasks) });
+    if (this.record === id) this.tell({ of: "record", task: this.tasks[id] });
+  }
+
+  steer(id: string, text: string): void {
+    const held = this.crew[id] as CrewTranscript;
+    const revision = String(Number(held.revision) + 1);
+    const line = { kind: "sent", id: revision, at: AT, from: "captain", queued: false, text };
+    this.crew[id] = {
+      ...held,
+      revision,
+      lines: [...held.lines, line as CrewTranscript["lines"][number]],
+    };
+    this.tell({ of: "crew", transcript: this.crew[id] as CrewTranscript });
+  }
+
+  converse(words: string): void {
+    const { previous: _older, ...round } = this.turn;
+    const ask = `ask-${++this.asked}`;
+    const at = Date.now();
+    this.turn = { you: words, reply: null, askId: ask, sentAt: at, previous: round };
+    this.tell({ of: "turn", words, ask, at });
+  }
+
+  /** It is told of in the answer alone. */
+  takeBack(ask: string): void {
+    const { previous } = this.turn;
+    if (this.turn.askId === ask) this.turn = { ...this.turn, takenBack: true };
+    else if (previous?.askId === ask)
+      this.turn = { ...this.turn, previous: { ...previous, takenBack: true } };
+  }
+
+  /** A model picked for work under way waits for its turn's end; idle work moves at once. */
+  switchModel(id: TaskId): void {
+    this.change(
+      id,
+      this.tasks[id].activity === "running"
+        ? { modelSwitch: { to: "Tide Small", running: "Tide Large", state: "waiting" } }
+        : { model: "tide-small" },
+    );
+  }
+
+  stop(id: TaskId): void {
+    const waiting = this.tasks[id].modelSwitch;
+    this.change(id, {
+      activity: "idle",
+      ...(waiting ? { modelSwitch: undefined, model: "tide-small" } : {}),
+    });
+  }
+}
+
+const RUNS = {
+  "start t": "start-task",
+  "queue t": "queue-task",
+  "unqueue t": "unqueue-task",
+  "drop t": "drop-task",
+} as const;
+
+/** What each press's own sender was told, as its control would say it. */
+let told: Partial<Record<Move, string>> = {};
+
+function press(move: Move): void {
+  const { task: ask } = window.infinitary;
+  const hear = (sent: Promise<{ ok: boolean; text: string } | undefined>) =>
+    void sent.then(
+      (answer) => {
+        if (answer?.ok === false) told[move] = answer.text;
+      },
+      (error: Error) => {
+        told[move] = error.message;
+      },
+    );
+  const change = (send: () => Promise<{ ok: boolean; text: string }>) => hear(sendChange(send));
+  if (move === "send") {
+    state().setInputText(MESSAGE);
+    state().submit();
+  } else if (move === "take back") void state().takeBackLast();
+  else if (move === "steer r" || move === "steer i") {
+    const id = move === "steer r" ? "r" : "i";
+    const unconfirmed = () => {
+      told[move] = UNCONFIRMED;
+    };
+    hear(
+      sendPress(() => ask.steer(id, STEER), unconfirmed).then((sent) =>
+        "lost" in sent ? undefined : (sent.answer as { ok: boolean; text: string }),
+      ),
+    );
+  } else if (move === "pin t" || move === "unpin t")
+    change(() => ask.pin("t", move === "pin t") as never);
+  else if (move === "tag t") change(() => ask.tags("t", [TAG.id]) as never);
+  else if (move === "stop r") change(() => ask.interrupt("r") as never);
+  else if (move === "close i") change(() => ask.closeDone("i") as never);
+  else if (move === "switch r")
+    change(() => ask.switchModel("r", { model: "tide-small" }) as never);
+  else if (move === "switch i")
+    change(() => ask.switchModel("i", { model: "tide-small" }) as never);
+  else change(() => ask.run("t", RUNS[move as keyof typeof RUNS]) as never);
+}
+
+function connect(script: readonly Move[], record: TaskId | undefined): Home {
+  told = {};
+  const home = new Home(script, record);
+  for (const reader of Object.values(home.reads)) open.add(reader);
+  const ok = () => ({ ok: true, text: "" });
+  const changing = (id: string, more: Partial<TaskView>) =>
+    home.request(ok, () => home.change(id as TaskId, more));
+  const run = {
+    "start-task": { startAttempt: { phase: "preparing", since: AT } },
+    "queue-task": { startPolicy: "when-ready" },
+    "unqueue-task": { startPolicy: "on-request" },
+    "drop-task": { status: "dropped", closedReason: "cancelled", closedAt: AT },
+  } as Record<string, Partial<TaskView>>;
+  vi.stubGlobal("window", {
+    infinitary: throughDoor({
+      conversation: {
+        send: (words: string) =>
+          home.request(
+            () => undefined,
+            () => home.converse(words),
+          ),
+        takeBack: (ask: string) =>
+          home.request(
+            () => ({ outcome: "withdrawn" }),
+            () => home.takeBack(ask),
+          ),
+        lastTurn: () => home.request(() => home.turn),
+      },
+      task: {
+        run: (id: string, op: string) => changing(id, run[op] ?? {}),
+        pin: (id: string, on: boolean) => changing(id, { pinnedAt: on ? AT : undefined }),
+        tags: (id: string) => changing(id, { tags: [{ ...TAG, by: "captain" }] }),
+        closeDone: (id: string) =>
+          changing(id, { status: "done", closedReason: "finished", closedAt: AT }),
+        interrupt: (id: string) => home.request(ok, () => home.stop(id as TaskId)),
+        switchModel: (id: string) => home.request(ok, () => home.switchModel(id as TaskId)),
+        steer: (id: string, text: string) => home.request(ok, () => home.steer(id, text)),
+      },
+      tasks: { detail: (id: TaskId) => home.request(() => home.tasks[id]) },
+      plugins: {
+        read: (_name: string, { id }: { id: string }) => home.request(() => home.crew[id]),
+      },
+      app: { firstRun: async () => null },
+    }),
+  });
+  const small = { key: "tide-small", name: "Tide Small" };
+  const large = { key: "tide-large", name: "Tide Large" };
+  for (const id of ["r", "i"])
+    noteSwitchOptions(id, {
+      ok: true,
+      running: "tide-large",
+      levels: [{ level: "small", models: [small, large] }],
+    } as unknown as Parameters<typeof noteSwitchOptions>[1]);
+  return home;
+}
+
+type Shown = {
+  tasks: Record<TaskId, readonly ShownTask[]>;
+  crew: Record<string, CrewTranscript>;
+  turn: LastTurn | null;
+};
+const TASKS = ["t", "r", "i"] as const;
+/** The home's own lists, as they last reached the window. */
+const landed = (): Shown => ({
+  tasks: heldTasks(TASKS) as Shown["tasks"],
+  crew: heldCrew(["r", "i"]),
+  turn: homeTurnOf(state()).turn,
+});
+/** The same with the presses the window draws over them (../plugins/reads/appExecutor.ts). */
+const drawing = (): Shown => {
+  const { tasks, crew } = landed();
+  const draw = (one: ShownTask) => foldTask(one, drawnTaskPresses(state()));
+  return {
+    tasks: {
+      t: tasks.t.map(draw),
+      r: tasks.r.map(draw),
+      i: tasks.i.map(draw),
+    },
+    crew: Object.fromEntries(
+      Object.entries(crew).map(([id, one]) => [id, foldTranscript(one, drawnSteers(state()))]),
+    ),
+    turn: state().lastTurn,
+  };
+};
+const row = (id: TaskId) => drawing().tasks[id][0] as ShownTask;
+
+/** Whether the person could make this press now, on what the window draws. */
+function canMake(move: Move): boolean {
+  const t = row("t");
+  const waits = t.status === "open" && !t.startAttempt;
+  switch (move) {
+    case "start t":
+      // A queued task starts by itself, so its record offers no Start.
+      return waits && t.startPolicy === "on-request";
+    case "drop t":
+      return waits;
+    case "queue t":
+      return waits && t.startPolicy === "on-request";
+    case "unqueue t":
+      return waits && t.startPolicy === "when-ready";
+    case "pin t":
+      return t.pinnedAt === undefined;
+    case "unpin t":
+      return t.pinnedAt !== undefined;
+    case "tag t":
+      return !t.tags;
+    case "stop r":
+      return row("r").activity === "running" && !row("r").stopping;
+    case "switch r":
+      return row("r").model === "tide-large" && !row("r").modelSwitch;
+    case "switch i":
+      return (
+        row("i").status === "active" && row("i").model === "tide-large" && !row("i").modelSwitch
+      );
+    case "close i":
+    case "steer i":
+      return row("i").status === "active";
+    case "take back":
+      return state().lastTurn?.askId !== undefined && !state().lastTurn?.takenBack;
+    default:
+      return true;
+  }
+}
+
+const linesOf = (shown: Shown, id: string) =>
+  shown.crew[id]?.lines.filter((line) => "text" in line && line.text === STEER).length ?? 0;
+const roundsOf = ({ turn }: Shown) =>
+  turn ? [turn, ...(turn.previous ? [turn.previous] : [])] : [];
+const messagesOf = (shown: Shown) => roundsOf(shown).filter(({ you }) => you === MESSAGE).length;
+
+/** Whether every place in these lists shows what the press did, with `count` lines or messages of that kind. */
+function shows(move: Move, shown: Shown, count = 1): boolean {
+  if (move === "send") return messagesOf(shown) >= count;
+  if (move === "take back") return roundsOf(shown).some(({ takenBack }) => takenBack === true);
+  if (move === "steer r") return linesOf(shown, "r") >= count;
+  if (move === "steer i") return linesOf(shown, "i") >= count;
+  const id = move.at(-1) as TaskId;
+  return shown.tasks[id].every((one) => {
+    switch (move) {
+      case "start t":
+        return one.startAttempt !== undefined;
+      case "queue t":
+        return one.startPolicy === "when-ready";
+      case "unqueue t":
+        return one.startPolicy === "on-request";
+      case "pin t":
+        return one.pinnedAt !== undefined;
+      case "unpin t":
+        return one.pinnedAt === undefined;
+      case "tag t":
+        return one.tags?.some((tag) => tag.name === "tides") === true;
+      case "drop t":
+        return one.status === "dropped";
+      case "close i":
+        return one.status === "done";
+      case "stop r":
+        return one.stopping === true || one.activity === "idle";
+      default:
+        return one.modelSwitch?.to === "Tide Small" || one.model === "tide-small";
+    }
+  });
+}
+
+/** The moves that add a line or a message, so one can follow another. */
+const REPEATS: readonly Move[] = ["send", "steer r", "steer i"];
+
+/** What the window says of a press that was not made: its own control, or the line above the message box. */
+function wordsOf(move: Move): string | undefined {
+  const { composerNotice, pressNotice } = state();
+  if (move === "send" && composerNotice === "not-sent") return REFUSAL;
+  return told[move] ?? pressNotice?.words;
+}
+
+type Reached = Set<string>;
+
+/** Runs these steps in a fresh window, checking the rules after each, and answers what can come next. */
+async function run(
+  script: readonly Move[],
+  record: TaskId | undefined,
+  path: readonly Step[],
+  reached: Reached,
+) {
+  const home = connect(script, record);
+  let made = 0;
+  const wrong = (what: string) =>
+    expect.fail(
+      `${what}\n${script.join(" + ")}${record ? `, ${record}'s record open` : ""}: ${path.map(said).join(", ")}`,
+    );
+  /** Another press closed the task under this one. */
+  const outlived = (move: Move) =>
+    move === "switch i" && home.pressed.some((other) => other.move === "close i");
+  const check = () => {
+    const own = landed();
+    const now = drawing();
+    if (state().presses.length === 0) {
+      const same =
+        now.turn === own.turn &&
+        TASKS.every((id) => now.tasks[id].every((one, at) => one === own.tasks[id][at])) &&
+        ["r", "i"].every((id) => now.crew[id] === own.crew[id]);
+      if (!same) wrong("Drawn over with none pending");
+    }
+    for (const one of home.pressed) {
+      if (one.sent > 1) wrong(`${one.move} was sent ${one.sent} times`);
+      const beside = home.beside(one.move);
+      if (beside.length > 1 && REPEATS.includes(one.move)) {
+        const drawnNow =
+          one.move === "send" ? messagesOf(now) : linesOf(now, one.move.at(-1) ?? "");
+        const standing = beside.filter(({ heard }) => !heard || heard === "accepted").length;
+        const refused = beside.filter(({ heard }) => heard === "refused").length;
+        if (drawnNow < standing || drawnNow > beside.length - refused)
+          wrong(`${drawnNow} of ${one.move} drawn, ${standing} standing and ${refused} refused`);
+      }
+      if (beside.length > 1 || outlived(one.move)) continue;
+      if (shows(one.move, own)) one.held = true;
+      if (one.heard === "refused" && shows(one.move, now))
+        wrong(`${one.move} stays drawn, refused`);
+      if (one.heard === "lost" && home.linked) continue;
+      if (one.heard === "refused" || one.held) continue;
+      if (!shows(one.move, now)) wrong(`${one.move} was taken back early`);
+    }
+  };
+  /** Rule 6. */
+  const checkWords = () => {
+    const failed = home.pressed.filter(
+      (one) => one.heard === "refused" || (one.heard === "lost" && !one.made),
+    );
+    if (failed.length === 0)
+      for (const { move } of home.pressed)
+        if (wordsOf(move) !== undefined) wrong(`${move} was made, and says ${wordsOf(move)}`);
+    for (const one of failed) {
+      if (outlived(one.move) || home.beside(one.move).length > 1) continue;
+      const own = told[one.move];
+      if (one !== home.pressed.at(-1) && own === undefined) continue;
+      const words = own ?? wordsOf(one.move);
+      const right = one.heard === "refused" ? REFUSAL : UNCONFIRMED;
+      if (words !== right) wrong(`${one.move} says ${words}, ${one.heard}`);
+    }
+  };
+  for (const step of path) {
+    if (step.do === "move") {
+      const move = script[made++] as Move;
+      if (move === "home revises t" || move === "home revises r")
+        home.change(move === "home revises t" ? "t" : "r", { title: "Chart the entrance again" });
+      else {
+        const before =
+          move === "send" ? messagesOf(drawing()) : linesOf(drawing(), move.at(-1) ?? "");
+        await home.press(move, () => press(move));
+        if (!shows(move, drawing(), before + 1)) wrong(`${move} was not drawn at the press`);
+      }
+    } else await home.step(step);
+    check();
+  }
+  const steps = home.steps();
+  const move = script[made];
+  if (home.linked && move && canMake(move)) steps.push({ do: "move" });
+  if (steps.length > 0) return { steps, home };
+  const late = home.leftToTimer();
+  if (late) wrong(`${late.move} was lost, and is left to the timer`);
+  // Everything has landed: what still waits goes by itself, and the window then holds the home's own.
+  for (let round = 0; round < 4 && state().presses.length > 0; round++) {
+    await vi.advanceTimersByTimeAsync(PRESS_WAIT_MS);
+    while (home.steps().length > 0) await home.step(home.steps()[0] as Step);
+  }
+  if (state().presses.length > 0) wrong(`Never ended: ${JSON.stringify(state().presses)}`);
+  const end = drawing();
+  for (const id of TASKS) for (const one of end.tasks[id]) expect(one).toEqual(home.tasks[id]);
+  expect(end.crew).toEqual(home.crew);
+  if (JSON.stringify(end.turn) !== JSON.stringify(home.turn))
+    expect(end.turn, `${script.join(" + ")}: ${path.map(said).join(", ")}`).toEqual(home.turn);
+  checkWords();
+  for (const one of home.pressed) reached.add(`${one.move}: ${one.heard}`);
+  return { steps: [], home };
+}
+
+/** The reads this window has open, closed after each run, one that failed included. */
+const open = new Set<object>();
+function closeReads(): void {
+  for (const reader of open) releaseReading(reader);
+  open.clear();
+}
+
+/** Ends what a cut-short run left under way, so the next one starts clean. */
+async function finish(home: Home): Promise<void> {
+  await home.end();
+  closeReads();
+  state().forgetCards();
+  await settle();
+  vi.clearAllTimers();
+  resetShell();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetShell();
+});
+afterEach(() => {
+  closeReads();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  resetShell();
+});
+
+async function everyOrder(
+  script: readonly Move[],
+  record: TaskId | undefined,
+  reached: Reached,
+): Promise<void> {
+  await exploreOrders(async (path) => {
+    const { steps, home } = await run(script, record, path, reached);
+    await finish(home);
+    return steps;
+  });
+}
+
+const GROUPS: readonly (readonly Move[])[] = [TASK_MOVES, CREW_MOVES, IDLE_MOVES, MESSAGE_MOVES];
+describe("the press ledger over messages and tasks, in every order of its presses, lists and answers", () => {
+  it.each(GROUPS.flat())(
+    "keeps its rules from %s and any press after it",
+    async (first) => {
+      const reached: Reached = new Set();
+      const beside = GROUPS.find((group) => group.includes(first)) ?? [];
+      for (const second of beside)
+        if (second !== first || REPEATS.includes(second))
+          await everyOrder([first, second], undefined, reached);
+      if (first.startsWith("home revises")) return;
+      if (TASK_MOVES.includes(first as never) || CREW_MOVES.includes(first as never))
+        await everyOrder([first], first.at(-1) as TaskId, reached);
+      if (first === "close i" || first === "switch i") await everyOrder([first], "i", reached);
+      for (const heard of ["accepted", "refused", "lost"])
+        expect(reached).toContain(`${first}: ${heard}`);
+    },
+    120_000,
+  );
+
+  it.each([
+    ["send", "steer r"],
+    ["stop r", "pin t"],
+  ] as const)(
+    "keeps its rules from %s and %s together",
+    async (first, second) => {
+      await everyOrder([first, second], undefined, new Set());
+    },
+    120_000,
+  );
+});

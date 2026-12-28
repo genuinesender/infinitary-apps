@@ -1,7 +1,31 @@
 import type { Card, CardMessage } from "@shared/cards";
-import type { ChangePress, ReplyLine, ReplyPress } from "@shared/changePresses";
+import type {
+  ChangeOutcome,
+  ChangePress,
+  ReplyLine,
+  ReplyPress,
+  TaskPress,
+} from "@shared/changePresses";
+import type { CrewTranscript } from "@shared/crewTranscript";
 import { type CardIntent, cardEvidence, foldCards, type IntentEvidence } from "@shared/intents";
-import { type HeldPress, type PressEnd, type StepEvent, stepPresses } from "./pressSteps";
+import type { LastTurn } from "@shared/lastTurn";
+import {
+  type SteerIntent,
+  steerEvidence,
+  steersIn,
+  type TaskIntent,
+  taskEvidence,
+  taskFacet,
+} from "@shared/taskIntents";
+import type { TaskView } from "@shared/tasks";
+import {
+  foldTurn,
+  type ShownTurn,
+  type TurnIntent,
+  turnAfter,
+  turnEvidence,
+  turnMark,
+} from "@shared/turnIntents";
 
 /**
  * The window's press ledger (primitives/predicted-changes.md): each press the
@@ -17,12 +41,17 @@ export const PRESS_WAIT_MS = 15_000;
 /** A reply, held once its thread has more of the captain's messages than `before`. */
 export type ReplyIntent = ReplyPress & { before: number };
 
-export type Press = HeldPress & {
+export type Press = {
   /** The change request's own number, unique in this window. */
   id: number;
-  intent: CardIntent | ReplyIntent;
+  intent: CardIntent | ReplyIntent | TurnIntent | TaskIntent | SteerIntent;
   /** When it was pressed, which a reply's line carries. */
   at: number;
+  state: "sent" | "accepted" | "lost";
+  /** Accepted `PRESS_WAIT_MS` ago with no list showing it: it goes once the earlier ones on its target have. */
+  due?: true;
+  /** For a lost one, the window's count of readings as its answer was lost (`Reading`). */
+  lostAt?: number;
 };
 
 /** What the home last said, untouched. */
@@ -30,6 +59,12 @@ export type HomeLists = {
   cards: readonly Card[];
   /** Only threads this window has read. */
   threads: Readonly<Record<string, readonly CardMessage[]>>;
+  /** The last turn above the message box. */
+  turn: LastTurn | null;
+  /** Each pressed task as every read of it still open holds it: its row on a board, its record. */
+  tasks: Readonly<Record<string, readonly TaskView[]>>;
+  /** The transcript of each pressed crewmate that is open. */
+  crew: Readonly<Record<string, CrewTranscript>>;
 };
 
 /**
@@ -37,22 +72,66 @@ export type HomeLists = {
  * readings: one asked for after an answer was lost says whether that change was
  * made. A push says nothing of the kind, since the home may have sent it before.
  */
-export type Reading = { of: "cards" | { thread: string }; asked: number };
+export type Reading = {
+  of: "cards" | "turn" | { thread: string } | { task: string } | { crew: string };
+  asked: number;
+};
 
 export type PressEvent =
-  | Exclude<StepEvent<Press>, { kind: "heard" }>
+  | { kind: "pressed"; presses: readonly Press[] }
+  | { kind: "settled"; id: number; outcome: ChangeOutcome; readings: number }
+  | { kind: "waited"; id: number }
   /** `overtaken` is what a reading said when a push took its place, so the home's lists are not it. */
   | { kind: "heard"; reading?: Reading | undefined; overtaken?: HomeLists };
 
+/** How a press ended. */
+export type PressEnd =
+  /** The home's list shows it. */
+  | "held"
+  /** What it was pressed on changed or went, so there is nothing left to say. */
+  | "void"
+  /** Accepted, and no list came to show it. */
+  | "waited"
+  /** The home refused it. */
+  | "refused"
+  /** Its answer was lost, and a list read since does not show it. */
+  | "unconfirmed";
+
 export type EndedPress = { press: Press; end: PressEnd };
 
-const isReply = (intent: Press["intent"]): intent is ReplyIntent => intent.kind === "reply";
+type Intent = Press["intent"];
 
-/** Presses on one target settle in the order made: a card's place, its seen mark and its thread are three. */
+const isReply = (intent: Intent): intent is ReplyIntent => intent.kind === "reply";
+export const isTurnIntent = (intent: Intent): intent is TurnIntent =>
+  intent.kind === "send" || intent.kind === "takeBack";
+export const isSteer = (intent: Intent): intent is SteerIntent => intent.kind === "steer";
+export const isTaskIntent = (intent: Intent): intent is TaskIntent =>
+  "task" in intent && intent.kind !== "steer";
+export const isCardIntent = (intent: Intent): intent is CardIntent =>
+  "card" in intent && intent.kind !== "reply";
+
+/** Presses on one target settle in the order made; the parts of one card, or of one task, are apart. */
 function targetOf({ intent }: Press): string {
-  const part = isReply(intent) ? "thread" : intent.kind === "seen" ? "seen" : "place";
-  return `${part}:${intent.card}`;
+  if (isReply(intent)) return `thread:${intent.card}`;
+  if (isSteer(intent)) return `steer:${intent.task}`;
+  if (isTaskIntent(intent)) return `${taskFacet(intent.kind)}:${intent.task}`;
+  if (isTurnIntent(intent)) return intent.kind === "send" ? "send" : `takeBack:${intent.ask}`;
+  return `${intent.kind === "seen" ? "seen" : "place"}:${intent.card}`;
 }
+
+/** Whether two presses settle in the order made. */
+export const sharePlace = (one: Press, other: Press): boolean => targetOf(one) === targetOf(other);
+
+/** What a reading that settles a lost press is a reading of. */
+function readingOf(intent: Intent): Reading["of"] {
+  if (isReply(intent)) return { thread: intent.card };
+  if (isSteer(intent)) return { crew: intent.task };
+  if (isTaskIntent(intent)) return { task: intent.task };
+  return isTurnIntent(intent) ? "turn" : "cards";
+}
+
+const placeOf = (of: Reading["of"]): string =>
+  typeof of === "string" ? of : Object.entries(of).flat().join(":");
 
 const captainWords = (messages: readonly CardMessage[]): number =>
   messages.filter((message) => message.who === "captain").length;
@@ -77,7 +156,29 @@ export function answeredBy(
   return messages.filter((message) => message.who === "captain")[press.intent.before];
 }
 
+/** Whether any open read holds what the press changes, so its evidence can come by itself. */
+function isHeld(intent: Intent, home: HomeLists): boolean {
+  if (isTaskIntent(intent)) return (home.tasks[intent.task] ?? []).length > 0;
+  return !isSteer(intent) || home.crew[intent.task] !== undefined;
+}
+
+/**
+ * A task shows in several places, each read on its own: a press stays drawn
+ * until none of them lacks it, so no place shows the old state again.
+ */
+function taskEvidenceAcross(intent: TaskIntent, readings: readonly TaskView[]): IntentEvidence {
+  const said = readings.map((task) => taskEvidence(intent, task));
+  if (said.length === 0 || said.includes("lacks")) return "lacks";
+  return said.includes("holds") ? "holds" : "void";
+}
+
 function evidenceOf({ intent }: Press, home: HomeLists): IntentEvidence {
+  if (isTaskIntent(intent)) return taskEvidenceAcross(intent, home.tasks[intent.task] ?? []);
+  if (isTurnIntent(intent)) return turnEvidence(intent, home.turn);
+  if (isSteer(intent)) {
+    const transcript = home.crew[intent.task];
+    return transcript ? steerEvidence(intent, transcript) : "lacks";
+  }
   if (!isReply(intent)) return cardEvidence(intent, home.cards);
   const thread = home.threads[intent.card];
   if (thread && captainWords(thread) > intent.before) return "holds";
@@ -86,25 +187,59 @@ function evidenceOf({ intent }: Press, home: HomeLists): IntentEvidence {
 
 function readSince(press: Press, reading: Reading | undefined): boolean {
   if (!reading || press.lostAt === undefined || reading.asked <= press.lostAt) return false;
-  return isReply(press.intent)
-    ? reading.of !== "cards" && reading.of.thread === press.intent.card
-    : reading.of === "cards";
+  return placeOf(reading.of) === placeOf(readingOf(press.intent));
 }
 
-/** `presses` without `gone`; a reply that never joined its thread no longer counts toward the later ones there. */
-function without(presses: readonly Press[], gone: Press, end: PressEnd): Press[] {
+/** What ends `press` now, as the first of its target still waiting, or that a reading shows a lost one was made. */
+function endOf(
+  press: Press,
+  presses: readonly Press[],
+  home: HomeLists,
+  reading: Reading | undefined,
+  overtaken: HomeLists = home,
+): PressEnd | "made" | undefined {
+  const evidence = evidenceOf(press, home);
+  if (evidence === "holds") return "held";
+  if (evidence === "void") return "void";
+  if (press.due) return "waited";
+  if (press.state !== "lost" || !readSince(press, reading)) return undefined;
+  const seen = evidenceOf(press, overtaken);
+  if (seen === "lacks") {
+    // The place stands as a later press there asked, so what came of this one is past telling and past asking.
+    const passed = presses
+      .slice(presses.indexOf(press) + 1)
+      .some((later) => sharePlace(press, later) && evidenceOf(later, overtaken) === "holds");
+    return passed ? "void" : "unconfirmed";
+  }
+  // The push may be the older of the two: a press the reading shows is made, and its list is on the way.
+  if (isHeld(press.intent, home)) return "made";
+  return seen === "holds" ? "held" : "void";
+}
+
+/** Where a later message, reply or line on the same target now stands, one ahead of it having gone. */
+function movedUp(later: Intent, gone: Intent, end: PressEnd, home: HomeLists): Intent {
+  if (isReply(gone))
+    return end !== "held" && isReply(later) && later.card === gone.card
+      ? { ...later, before: later.before - 1 }
+      : later;
+  if (isSteer(gone))
+    return end !== "held" && isSteer(later) && later.task === gone.task
+      ? { ...later, before: later.before - 1 }
+      : later;
+  if (gone.kind !== "send" || later.kind !== "send") return later;
+  // The next message follows the one that arrived, or what the gone one would have followed.
+  const arrived = end === "held" ? turnAfter(gone.before, home.turn) : undefined;
+  return { ...later, before: arrived ?? gone.before };
+}
+
+/** `presses` without `gone`, whose place on its target the later ones there take. */
+function without(presses: readonly Press[], gone: Press, end: PressEnd, home: HomeLists): Press[] {
   const at = presses.indexOf(gone);
-  return presses
-    .filter((press) => press !== gone)
-    .map((press, index) =>
-      isReply(gone.intent) &&
-      end !== "held" &&
-      index >= at &&
-      isReply(press.intent) &&
-      press.intent.card === gone.intent.card
-        ? { ...press, intent: { ...press.intent, before: press.intent.before - 1 } }
-        : press,
-    );
+  return presses.flatMap((press, index) => {
+    if (press === gone) return [];
+    const intent = index > at ? movedUp(press.intent, gone.intent, end, home) : press.intent;
+    return [intent === press.intent ? press : { ...press, intent }];
+  });
 }
 
 /** One thing that happened, and the presses it ended, over the home's lists as they now stand. */
@@ -113,24 +248,58 @@ export function stepLedger(
   event: PressEvent,
   home: HomeLists,
 ): { presses: readonly Press[]; ended: EndedPress[] } {
+  let presses = before;
+  const ended: EndedPress[] = [];
+  const drop = (press: Press, end: PressEnd) => {
+    presses = without(presses, press, end, home);
+    ended.push({ press, end });
+  };
+  const change = (id: number, next: (press: Press) => Press) => {
+    presses = presses.map((press) => (press.id === id ? next(press) : press));
+  };
+  if (event.kind === "pressed") presses = [...presses, ...event.presses];
+  else if (event.kind === "waited")
+    change(event.id, (press) => (press.state === "accepted" ? { ...press, due: true } : press));
+  else if (event.kind === "settled") {
+    const press = presses.find((entry) => entry.id === event.id);
+    if (press?.state === "sent") {
+      // A sighting is the window's own report: one the home may not have goes again by itself.
+      if (event.outcome === "refused" || (event.outcome === "lost" && press.intent.kind === "seen"))
+        drop(press, "refused");
+      else if (event.outcome === "accepted")
+        change(event.id, (entry) => ({ ...entry, state: "accepted" }));
+      else change(event.id, (entry) => ({ ...entry, state: "lost", lostAt: event.readings }));
+    }
+  }
   const heard = event.kind === "heard" ? event : undefined;
-  return stepPresses<Press>(before, event, {
-    targetOf,
-    evidenceOf: (press) => evidenceOf(press, home),
-    // The push may be the older of the two: a press the reading shows is made, and its list is on the way.
-    deniedSince: (press) =>
-      readSince(press, heard?.reading) && evidenceOf(press, heard?.overtaken ?? home) === "lacks",
-    // A sighting is the window's own report: one the home may not have goes again by itself.
-    letsGo: (press) => press.intent.kind === "seen",
-    without,
-  });
+  // One that ends lets the next on its target be read against the same lists.
+  for (let went = true; went; ) {
+    went = false;
+    const targets = new Set<string>();
+    for (const press of presses) {
+      const target = targetOf(press);
+      if (targets.has(target)) continue;
+      targets.add(target);
+      const end = endOf(press, presses, home, heard?.reading, heard?.overtaken);
+      if (!end) continue;
+      // From here it waits as an accepted one does: a later reading may show the press after it instead.
+      if (end === "made")
+        change(press.id, ({ lostAt: _, ...entry }) => ({ ...entry, state: "accepted" }));
+      else drop(press, end);
+      went = true;
+      break;
+    }
+  }
+  return { presses, ended };
 }
 
 /**
  * The press as the window draws it: named by the card it stood on, or nothing
  * where the home alone can say what comes of it. A request's open-browser
  * choice keeps its card up beside the page (docs/task-browser.md, "The request
- * beside the page"), and a reply is drawn only under a thread already read.
+ * beside the page"), and a reply, a line to a crewmate or a change to a task
+ * is drawn only over what this window has read. `named` adds the names a task
+ * press's request leaves out.
  */
 export function drawnPress(
   change: ChangePress,
@@ -138,40 +307,48 @@ export function drawnPress(
   at: number,
   home: HomeLists,
   pending: readonly Press[],
+  named: (press: TaskPress, task: TaskView) => TaskIntent,
 ): Press | undefined {
+  const drawn = (intent: Intent): Press => ({ id, at, state: "sent", intent });
+  const ahead = (of: (intent: Intent) => boolean) =>
+    pending.filter(({ intent }) => of(intent)).length;
+  if (change.kind === "send") return drawn({ ...change, before: turnMark(home.turn) });
+  if (change.kind === "takeBack") return drawn(change);
+  if (change.kind === "steer") {
+    const transcript = home.crew[change.task];
+    if (!transcript) return undefined;
+    const waiting = ahead((intent) => isSteer(intent) && intent.task === change.task);
+    return drawn({ ...change, before: steersIn(transcript) + waiting });
+  }
+  if ("task" in change) {
+    const task = home.tasks[change.task]?.[0];
+    return task && drawn(named(change, task));
+  }
   const card = home.cards.find((entry) => entry.id === change.card);
   if (!card) return undefined;
   if (change.kind === "reply") {
     const thread = home.threads[change.card];
     if (!thread) return undefined;
-    const ahead = pending.filter(
-      ({ intent }) => isReply(intent) && intent.card === change.card,
-    ).length;
-    return { id, at, state: "sent", intent: { ...change, before: captainWords(thread) + ahead } };
+    const waiting = ahead((intent) => isReply(intent) && intent.card === change.card);
+    return drawn({ ...change, before: captainWords(thread) + waiting });
   }
   const { action, corner, ...intent } = change;
-  if (intent.kind === "seen" || intent.kind === "bringBack")
-    return { id, at, state: "sent", intent };
+  if (intent.kind === "seen" || intent.kind === "bringBack") return drawn(intent);
   const effect = card.actions.find((entry) => entry.id === action)?.effect;
   if (effect?.kind === "open" && effect.target === "browser" && !effect.savedSignIn)
     return undefined;
-  return {
-    id,
-    at,
-    state: "sent",
-    intent: {
-      // The minus sends a close, which the home answers by putting the card aside (`Card.corner`).
-      kind: corner && card.corner?.operation === "aside" ? "putAside" : intent.kind,
-      card: card.id,
-      lifecycle: card.lifecycleId,
-      offer: card.offerId,
-    },
-  };
+  return drawn({
+    // The minus sends a close, which the home answers by putting the card aside (`Card.corner`).
+    kind: corner && card.corner?.operation === "aside" ? "putAside" : intent.kind,
+    card: card.id,
+    lifecycle: card.lifecycleId,
+    offer: card.offerId,
+  });
 }
 
 /** The presses drawn over the cards, in the order sent. */
 export function cardIntents(presses: readonly Press[]): CardIntent[] {
-  return presses.flatMap(({ intent }) => (isReply(intent) ? [] : [intent]));
+  return presses.flatMap(({ intent }) => (isCardIntent(intent) ? [intent] : []));
 }
 
 /** The cards the window draws; the home's own list, itself, while no press is drawn over it. */
@@ -197,3 +374,15 @@ export function drawnThread(
   );
   return waiting.length > 0 ? [...messages, ...waiting] : messages;
 }
+
+/** The last turn the window draws; the home's own, itself, while no message or take back is drawn over it. */
+export function drawnTurn(turn: LastTurn | null, presses: readonly Press[]): ShownTurn | null {
+  return foldTurn(
+    turn,
+    presses.flatMap(({ intent }) => (isTurnIntent(intent) ? [intent] : [])),
+  );
+}
+
+/** How many messages wait above the home's newest. */
+export const sendsIn = (presses: readonly Press[]): number =>
+  presses.filter(({ intent }) => intent.kind === "send").length;
