@@ -32,8 +32,8 @@ import { resetShell, settle, throughDoor } from "./storeTestKit";
 // Not reached: three presses under way, two drops, the real socket, and a message another window
 // sends meanwhile, which reads as the one sent here arriving, as on the phones. Rule 3 is not read
 // while two presses share a place, except as a count of lines and messages, or a close ends what
-// the other pressed on. Rule 6 is read for the
-// last press alone where the line above the message box says it, which the next press takes down.
+// the other pressed on. Rule 6 is read for the last press alone where the line above the message
+// box says it, which the next press takes down.
 
 const TASK_MOVES = [
   "start t",
