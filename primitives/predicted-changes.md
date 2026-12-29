@@ -177,6 +177,10 @@ or in a line above the message box when its card is not on the stage,
 its control has no line of its own,
 or its record, card or panel left the screen before the answer came.
 It is said in one of them alone, so a panel's page that left hears a refusal with no words.
+A collapsed panel that keeps its page running, as the Tasks panel does,
+still says it under its own row,
+where it waits until the panel is opened;
+once that page is let go, the line above the message box says it.
 A lost press that was not made ends without words in one case: its task closed meanwhile, or a later press took over its place.
 Those words go as the card or the control is pressed again, and a card's as it is replied to;
 a message's go as the next message or take back is pressed.
@@ -204,7 +208,7 @@ A press whose answer was lost, in a part of Settings since left, is said there a
 
 - [`../tests/browser/record-closed-before-answer.test.tsx`](../tests/browser/record-closed-before-answer.test.tsx):
   a refusal or a lost answer that finds its record closed is said above the message box,
-  once.
+  and a record kept behind the Crewmate tab does not say it again as it returns.
 - [`../src/shared/changePresses.test.ts`](../src/shared/changePresses.test.ts): every change request a window can send has a class or is named as not yet moved.
 - [`../src/renderer/src/app/pressLedger.bounded.test.ts`](../src/renderer/src/app/pressLedger.bounded.test.ts):
   every order of one or two presses on two cards,

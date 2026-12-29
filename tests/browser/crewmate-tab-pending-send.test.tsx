@@ -16,7 +16,6 @@ import { openSize, openWindow } from "./window";
  * returns to never offers a second copy of a line already sent (`primitives/predicted-changes.md`).
  */
 
-const SIZES = "# Window sizes\n\n- Settings opens at 720 by 560.\n";
 const NOTES = "# Settings, Appearance\n\n- The Theme row sits under Layout.\n";
 
 /** A real PNG: a small window drawn on a canvas, as a screenshot the captain would hand over. */
@@ -96,24 +95,20 @@ test("a line still leaving holds the one send in the Crewmate tab and the browse
   await expect.element(docked).toHaveValue("");
   expect(pictures(dock())).toBe(0);
   expect(fileChips(dock())).toBe(0);
-  // The other box takes a file meanwhile, and a second press sends nothing while the first line is still leaving.
-  bridge.answer("inf:files:choose", () => [
-    { kind: "text", name: "sizes.md", data: new TextEncoder().encode(SIZES) },
-  ]);
-  await userEvent.click(page.getByRole("button", { name: m.cardCrewmateAddFiles() }));
-  await expect.poll(() => fileChips(dock())).toBe(1);
-  await expect.element(docked).toHaveAttribute("readonly");
+  // A second line written in the other box is neither taken nor sent while the first is still leaving.
   await userEvent.click(docked);
-  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("Use the dark one{Enter}");
+  await expect.element(docked).toHaveValue("");
   expect(steers()).toHaveLength(1);
-  expect(fileChips(dock())).toBe(1);
+  await expect.element(docked).toHaveAttribute("readonly");
+  await expect.element(page.getByRole("button", { name: m.cardCrewmateAddFiles() })).toBeDisabled();
 
   const why = "This task's crewmate has not started yet.";
   release({ ok: false, text: why });
   await expect.element(page.getByRole("alert")).toHaveTextContent(why);
   await expect.element(docked).toHaveValue("Match this picture");
   expect(pictures(dock())).toBe(1);
-  expect(fileChips(dock())).toBe(2);
+  expect(fileChips(dock())).toBe(1);
   expect(leaving()).toEqual([]);
 
   // Back on the Crewmate tab the refused line waits whole, with its reason.
@@ -122,6 +117,6 @@ test("a line still leaving holds the one send in the Crewmate tab and the browse
   await expect.element(page.getByRole("alert")).toHaveTextContent(why);
   await expect.element(field).toHaveValue("Match this picture");
   expect(pictures(tab())).toBe(1);
-  expect(fileChips(tab())).toBe(2);
+  expect(fileChips(tab())).toBe(1);
   expect(steers()).toHaveLength(1);
 });

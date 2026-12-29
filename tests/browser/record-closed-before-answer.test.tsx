@@ -5,12 +5,14 @@ import { beforeAll, beforeEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { type FakeBridge, fakeBridge } from "./bridge";
 import { seededHome, subscribed } from "./freshHome";
+import { stageAtRest } from "./stack";
 import { openSize, openWindow } from "./window";
 
 /**
  * "A refused press returns with the home's words" (primitives/predicted-changes.md, "Failure and
- * recovery"): a record closed before its tag or its model was answered can say nothing, so the line
- * above the message box says why the change was not made, once. A record still open says it itself.
+ * recovery"): a record that left the screen before its tag or its model was answered can say
+ * nothing, so the line above the message box says why the change was not made. One kept behind the
+ * task's Crewmate tab does not say it again as it returns, and one still open says it itself.
  */
 
 const TASK = "summary-tags-crew";
@@ -77,14 +79,26 @@ async function untick(): Promise<void> {
   await userEvent.keyboard("{Escape}");
 }
 
-test("a tag refused after its record was closed is said above the message box, and once", async () => {
+test("a tag refused after its record was closed is said above the message box", async () => {
   await untick();
   await closeRecord();
   expect(aboveMessageBox()).toBeNull();
   refuse(REFUSAL);
   await expect.poll(aboveMessageBox).toBe(REFUSAL);
-  // The record opened again has its tag back, and does not say it a second time.
+});
+
+test("a tag refused while its record waits behind the Crewmate tab is said above the message box alone", async () => {
+  await untick();
+  const kept = record();
+  (await shell()).openCrewmateView(TASK);
+  await expect.poll(() => document.querySelector(`[data-task-crewmate="${TASK}"]`)).toBeTruthy();
+  await stageAtRest();
+  refuse(REFUSAL);
+  await expect.poll(aboveMessageBox).toBe(REFUSAL);
   (await shell()).openRecord(TASK);
+  await stageAtRest();
+  // Still the record that was pressed: one drawn anew would have no refusal to say.
+  expect(record()).toBe(kept);
   await expect
     .poll(() => record()?.querySelector('[data-task-fact="tags"]')?.textContent)
     .toContain("defect");
