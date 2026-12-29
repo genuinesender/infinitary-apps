@@ -75,7 +75,7 @@ export function turnEvidence(
       pages.find((each) => each.id === intent.ask);
     if (!round) return "lacks";
     if ("takenBack" in round && round.takenBack) return "void";
-    return waitsAgain(round) ? "lacks" : "holds";
+    return "reply" in round && waitsAgain(round) ? "lacks" : "holds";
   }
   if (!turn) return "lacks";
   if (intent.kind === "send") return turnAfter(intent.before, turn) ? "holds" : "lacks";

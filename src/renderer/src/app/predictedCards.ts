@@ -665,7 +665,10 @@ export function predictionSlice(
     applyCards: (cards, reading) => advance({ kind: "heard", reading }, { cards }),
     applyThread: (cardId, messages, reading) =>
       advance({ kind: "heard", reading }, { thread: { cardId, messages } }),
-    applyTurn: (turn, { began, reading, answered } = {}) => {
+    applyTurn: (
+      turn,
+      { began, reading, answered }: { began?: true; reading?: Reading; answered?: true } = {},
+    ) => {
       if (answered) turnAnsweredAt = readings;
       if (reading) turnReadAt = reading.asked;
       advance({ kind: "heard", reading }, { turn: { turn } }, began === true);

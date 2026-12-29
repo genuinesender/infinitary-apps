@@ -117,7 +117,8 @@ export type ChangePress =
   | (CardIntent & { action?: string; corner?: true })
   | ReplyPress
   | SendPress
-  | { kind: "takeBack" | "tryAgain"; ask: string }
+  | { kind: "takeBack"; ask: string }
+  | { kind: "tryAgain"; ask: string }
   | InterruptIntent
   | SteerPress
   | TaskPress;
