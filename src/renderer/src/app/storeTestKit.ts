@@ -87,7 +87,12 @@ const CHANGE_CHANNELS: Record<string, Record<string, InvokeChannel>> = {
     seenUpdate: "inf:cards:seen-update",
     reply: "inf:cards:reply",
   },
-  conversation: { send: "inf:converse", takeBack: "inf:conversation:take-back" },
+  conversation: {
+    send: "inf:converse",
+    takeBack: "inf:conversation:take-back",
+    interrupt: "inf:firstmate:interrupt",
+    tryAgain: "inf:firstmate:try-again",
+  },
   task: {
     run: "inf:task:run",
     pin: "inf:task:pin",
@@ -102,6 +107,8 @@ const CHANGE_CHANNELS: Record<string, Record<string, InvokeChannel>> = {
 /** What the window API sends for a call, where that is not the call's own arguments. */
 const REQUEST_OF: Partial<Record<InvokeChannel, (args: unknown[]) => unknown[]>> = {
   "inf:conversation:take-back": ([askId]) => [{ askId }],
+  "inf:firstmate:interrupt": ([turnId]) => [{ turnId }],
+  "inf:firstmate:try-again": ([askId]) => [{ askId }],
 };
 
 /**

@@ -211,8 +211,14 @@ export function createApi(ipc: BridgeIpc, electron: BridgeElectron): FirstmateAp
           invoke("inf:conversation:take-back", { askId }),
         ),
       onTurn: (listener) => subscribe("inf:firstmate:turn", ({ turn }) => listener(turn)),
-      interrupt: (turnId) => invoke("inf:firstmate:interrupt", { turnId }),
-      tryAgain: (askId) => invoke("inf:firstmate:try-again", { askId }),
+      interrupt: (turnId) =>
+        readableRequest("inf:firstmate:interrupt", () =>
+          invoke("inf:firstmate:interrupt", { turnId }),
+        ),
+      tryAgain: (askId) =>
+        readableRequest("inf:firstmate:try-again", () =>
+          invoke("inf:firstmate:try-again", { askId }),
+        ),
       sentPicture: (owner, number) => invoke("inf:pictures:sent", owner, number),
     },
     task: {

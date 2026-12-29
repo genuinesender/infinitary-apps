@@ -592,8 +592,10 @@ What the press does to the turn is `docs/firstmate-runaway-hardening.md`, "The p
   It goes by itself at the first mate's next sign of life, and any other notice keeps its place above it.
   It never says the app will end the turn, since only a press does.
 - **A press** asks nothing first, names the turn the window showed and puts the cursor in the message box; the draft, its files and its Replaces your last message mark stay.
-  Until the turn ends, the button is at rest and the first mate's line reads Interrupting…
+  From the press until the turn ends, the button is at rest and the first mate's line reads Interrupting…
 - **Try again** stands beside Interrupted on the round above the box and in the conversation (`TryAgain`), and puts that message back to the first mate; a press in one window takes it from the others.
+  From the press until its answer, the round reads Sending…
+- **A press that was not made** goes back, and the line above the message box says why (`primitives/predicted-changes.md`).
 
 A window that may change nothing on its first mate's computer shows none of these.
 

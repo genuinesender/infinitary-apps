@@ -28,9 +28,21 @@ import {
   recordCard,
   recordTab,
 } from "./rails";
+import { HELD_CREW_PROMPT_MARKER, heldCrewReport } from "./scenarios/heldCrewReport";
 import { HELD_TURNS_MARKER, heldTurns } from "./scenarios/heldTurns";
-import { stageAtRest } from "./stack";
+import { AFTER_HANG_LINE, HANGS_ONCE_WORDS, hangsOnce } from "./scenarios/interruptFirstmate";
 import {
+  askForRead,
+  endOneTurn,
+  expectState,
+  launchShortOnMemory,
+  PROJECT as SHORT_PROJECT,
+  seedGrokCrew,
+} from "./shortOnMemory";
+import { stageAtRest } from "./stack";
+import { MAC_ONLY_TAG } from "./tags";
+import {
+  boardConfirm,
   boardEntry,
   boardMenu,
   boardTile,
@@ -55,14 +67,15 @@ import { focusOn, pressKey, pressWindowKey, typeInto } from "./windowKeys";
  * is made while the link carries nothing, so what the window then shows can
  * only be its own drawing.
  *
- * Promised result: a sent message, a message taken back, a line to a crewmate,
- * its stop, and each change to a task stands on the strip, the row, the record
- * and the board with nothing yet at the first mate's computer; once the link
+ * Promised result: a sent message, a message taken back, an interrupt and its
+ * Try again, a line to a crewmate, its stop, and each change to a task stands on
+ * the strip, the row, the record and the board with nothing yet at the first
+ * mate's computer; once the link
  * moves both agree and each press was made once; one that was refused or never
  * made goes back with the reason. Data: one project with a tag, its backlog, an
  * idle, an interrupted and a held crewmate. Completion signal: the task's
  * own record and the last turn, read at the first mate's computer. Platform
- * prerequisites: none beyond a desktop. Shared resources: none.
+ * prerequisites: none beyond a desktop, and a Mac for the task that waits for room. Shared resources: none.
  */
 
 const PROJECT = "repo-harbour";
@@ -116,7 +129,8 @@ async function harbour(
   db.close();
   const models = seedTwoModels(userDataDir);
   const two = await distantHome(
-    () => launchApp({ ...models, scenarios: [heldTurns], env: { ...models.env, ...HOME } }),
+    () =>
+      launchApp({ ...models, scenarios: [heldTurns, hangsOnce], env: { ...models.env, ...HOME } }),
     link,
   );
   // Both models at the level the seeded work runs at, so its menu lists one beside the other.
@@ -161,6 +175,9 @@ const heard = ({ page }: LaunchedApp) =>
 
 const pin = (page: Page, id: string) => nowFrame(page).locator(`[data-now-pin="${id}"]`);
 const start = (page: Page, id: string) => nowFrame(page).locator(`[data-now-start="${id}"]`);
+const INTERRUPT = "[data-interrupt-firstmate]";
+const interrupting = `${INTERRUPT}[aria-label="${m.shellInterrupting()}"]`;
+const tryAgain = (page: Page) => page.locator("[data-last-turn] [data-try-again]");
 const revert = (page: Page) => page.locator("[data-last-turn-revert]");
 const recordPin = (page: Page) => recordCard(page).locator("[data-record-pin]");
 const recordTags = (page: Page) => recordCard(page).locator("[data-record-tags-row]");
@@ -274,6 +291,71 @@ test("a message is drawn before the link carries it, and is taken back at the pr
       link.release();
       await expect.poll(() => heard(home)).toEqual({ you: MORE, takenBack: true });
       await expect(marked).toHaveCount(1);
+    });
+  } finally {
+    await two.close();
+  }
+});
+
+test("an interrupt and its Try again are drawn before the link carries them, and one not made says so", async () => {
+  test.setTimeout(240_000);
+  const two = await harbour([]);
+  const { home, page, link } = two;
+  const prompt = promptInput(page);
+  const running = () => home.page.evaluate(() => window.infinitary.conversation.state());
+  const hang = async (words: string) => {
+    await prompt.fill(words);
+    await prompt.press("Enter");
+    await expect.poll(async () => (await heard(home)).you).toBe(words);
+    await expect(page.locator(INTERRUPT)).toBeVisible({ timeout: 30_000 });
+  };
+  try {
+    await test.step("⌃C reads Interrupting at the press, and the message then waits for Try again", async () => {
+      await hang(HANGS_ONCE_WORDS);
+      link.hold("to the home");
+      await prompt.press("Control+c");
+      await expect(page.locator(interrupting)).toBeVisible();
+      await expect(mateBubble(page)).toContainText(m.shellInterrupting());
+      const { turn } = await running();
+      expect(turn).toMatchObject({ offered: true });
+      expect(turn?.stopping).toBeFalsy();
+      link.release();
+      await expect(mateBubble(page)).toHaveText(m.shellLastTurnInterrupted(), { timeout: 30_000 });
+      await expect(page.locator(INTERRUPT)).toHaveCount(0);
+    });
+
+    await test.step("Try again reads Sending at the press, on the strip and in the open conversation, and is answered once", async () => {
+      link.hold("to the home");
+      await pressKey(tryAgain(page), "Enter");
+      await expect(mateBubble(page)).toHaveAttribute("data-state", "sending");
+      await expect(tryAgain(page)).toHaveCount(0);
+      const still = await home.page.evaluate(() => window.infinitary.conversation.lastTurn());
+      expect(still?.reply?.interrupted).toBe(true);
+      await yourBubble(page).click();
+      await expect(conversation(page).locator('[data-state="sending"]')).toHaveCount(1);
+      link.release();
+      await expect(conversation(page)).toContainText(AFTER_HANG_LINE, { timeout: 30_000 });
+      await expect(conversationYou(page)).toHaveText([HANGS_ONCE_WORDS]);
+      await stageAtRest(page);
+      await page.keyboard.press("Escape");
+      await expect(mateBubble(page)).toHaveText(AFTER_HANG_LINE);
+    });
+
+    await test.step("an interrupt the drop took before it arrived goes back, and the turn runs on", async () => {
+      await hang(`${HANGS_ONCE_WORDS} 2`);
+      const before = (await running()).turn?.id;
+      link.hold("to the home");
+      await page.locator(INTERRUPT).click();
+      await expect(page.locator(interrupting)).toBeVisible();
+      link.cut();
+      link.release();
+      await expect(page.getByText(m.phoneJoinUnconfirmed())).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(interrupting)).toHaveCount(0);
+      await expect(page.locator(INTERRUPT)).toBeVisible();
+      await inReach(page);
+      const { turn } = await running();
+      expect(turn?.id).toBe(before);
+      expect(turn?.stopping).toBeFalsy();
     });
   } finally {
     await two.close();
@@ -478,6 +560,69 @@ test("a task press is drawn on the row, the record and the board before the link
   }
 });
 
+test("Start now on a task that waits for room is drawn before the link carries it", {
+  tag: MAC_ONLY_TAG,
+}, async () => {
+  test.skip(process.platform !== "darwin", "only a Mac reads a memory pressure level");
+  test.setTimeout(300_000);
+  const two = await distantHome(() =>
+    launchShortOnMemory("infinitary-start-now-presses-", "warning", [heldCrewReport], (dir) => {
+      const crew = seedGrokCrew(dir);
+      return { ...crew, env: { ...crew.env, ...HOME } };
+    }),
+  );
+  const { home, view, page, link } = two;
+  const ask = (name: string) =>
+    askForRead(home, `${name}: ${HELD_CREW_PROMPT_MARKER} in ${SHORT_PROJECT}`);
+  const waitsForRoom = async (task: Awaited<ReturnType<typeof ask>>) => {
+    await expect
+      .poll(async () => (await task.detail()).queueWait?.startNow?.short, { timeout: 90_000 })
+      .toBe("warning");
+    return task.detail();
+  };
+  try {
+    await resizeWindow(view.app, page, { width: 1440, height: 900 });
+    const first = await ask("First");
+    await expectState(first, "started");
+    const second = await ask("Second");
+    await waitsForRoom(second);
+
+    await test.step("from the board's menu, by keys", async () => {
+      await openBoard(view.app, page);
+      await pressInBoard(boardViewTab(page, "board"));
+      const tile = boardTile(page, second.key);
+      await expect(tile).toHaveAttribute("data-board-lane", "queued");
+      await expect(tile).not.toHaveAccessibleName(/· Starting/);
+      await boardMove(page, second.key, "start");
+      await page.keyboard.press("Enter");
+      const asking = boardConfirm(page, second.key);
+      await expect(asking.card).toHaveAttribute("data-board-confirm", "start-anyway");
+      link.hold("to the home");
+      await pressKey(asking.go, "Enter");
+      await expect(tile).toHaveAccessibleName(/· Starting/);
+      expect((await second.detail()).startAttempt).toBeUndefined();
+      link.release();
+      await expectState(second, "started");
+    });
+
+    const third = await ask("Third");
+    const { id } = await waitsForRoom(third);
+    await test.step("from the record, by the pointer", async () => {
+      await openRecord(page, third.key, id);
+      await recordBarButton(page, "next").click();
+      link.hold("to the home");
+      await recordCard(page).locator("[data-record-start-anyway-confirm]").click();
+      await expect(recordBar(page)).toHaveAttribute("data-record-next", "starting");
+      expect((await third.detail()).startAttempt).toBeUndefined();
+      link.release();
+      await expectState(third, "started");
+    });
+    for (const _started of [first, second, third]) await endOneTurn(home);
+  } finally {
+    await two.close();
+  }
+});
+
 test("a message or task press that was not made goes back with the reason, and none is made twice", async () => {
   test.setTimeout(240_000);
   const two = await harbour([
@@ -566,6 +711,7 @@ test("a message or task press that was not made goes back with the reason, and n
 /** The approved plan's figure: each press drawn within 100 ms at 190 ms and 2% loss, by mouse and by keyboard. */
 const PRESS_BUDGET_MS = 100;
 const ROUNDS = 3;
+const SENDING = '[data-last-turn] [data-state="sending"]';
 
 test("a message or task press is drawn within a tenth of a second on a distant link", {
   tag: PERF_TAG,
@@ -610,7 +756,7 @@ test("a message or task press is drawn within a tenth of a second on a distant l
   try {
     await openGroup(page, "backlog");
     for (const round of rounds) {
-      const sending = { selector: '[data-last-turn] [data-state="sending"]' };
+      const sending = { selector: SENDING };
       await prompt.fill(`${WORDS} ${round}`);
       await time("send", shell, sending, () => prompt.press("Enter"));
       await answered();
@@ -701,6 +847,24 @@ test("a message or task press is drawn within a tenth of a second on a distant l
       await time("row start beside the board", list, { ...row(begun, "backlog"), gone: true }, () =>
         pressInPanel(start(page, begun)),
       );
+    }
+
+    // Last of the messages, since the first mate answers nothing else while one hangs.
+    for (const round of rounds) {
+      await prompt.fill(`${HANGS_ONCE_WORDS} ${round}`);
+      await time("send before an interrupt", shell, { selector: SENDING }, () =>
+        prompt.press("Enter"),
+      );
+      const button = page.locator(INTERRUPT);
+      await expect(button).toBeVisible({ timeout: 60_000 });
+      await time("interrupt", shell, { selector: interrupting }, () =>
+        round === 1 ? prompt.press("Control+c") : button.click(),
+      );
+      await expect(tryAgain(page)).toBeVisible({ timeout: 60_000 });
+      await time("try again", shell, { selector: SENDING }, () =>
+        round === 1 ? pressKey(tryAgain(page), "Enter") : tryAgain(page).click(),
+      );
+      await answered();
     }
 
     for (const [index, id] of ["crew", "crew-2"].entries()) {

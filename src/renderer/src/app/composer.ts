@@ -15,7 +15,7 @@ import {
   takeWithinBudget,
   toTurnFile,
 } from "@shared/pictureSets";
-import { markedTakenBack } from "@shared/turnIntents";
+import { markedTakenBack, markedTriedAgain } from "@shared/turnIntents";
 import { RecognizerError } from "@shared/voiceRecognizer";
 import { isPreparing, MAIN_FILES_KEY, whenPrepared } from "../attachments/intake";
 import type { ImageAttachment } from "../design";
@@ -310,6 +310,9 @@ export function transcribeRecording(
 }
 
 export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
+  /** A refused press on the messages or the first mate's turn says why above the message box. */
+  const sayRefusal = (caught: unknown): void =>
+    get().showPressNotice({ words: caught instanceof Error ? caught.message : String(caught) });
   return {
     inputText: "",
     attachments: [],
@@ -432,11 +435,11 @@ export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
           return;
         }
       } catch (caught) {
-        get().showPressNotice({ words: caught instanceof Error ? caught.message : String(caught) });
+        sayRefusal(caught);
         return;
       }
       // No push tells of it: the answer is the home's word.
-      get().applyTurn(markedTakenBack(homeTurnOf(get()).turn, newest.askId));
+      get().applyTurn(markedTakenBack(homeTurnOf(get()).turn, newest.askId), { answered: true });
       if (get().replacing === newest.askId) set({ replacing: null });
     },
     interruptFirstmate: async () => {
@@ -445,14 +448,26 @@ export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
       if (!turn || changesOff(s.thisMac)) return;
       if (s.view === "home") s.focusMainMessage();
       if (turn.stopping) return;
-      // Its home tells every window that the turn is ending, this one too; out of reach, nothing changed.
-      await window.infinitary.conversation.interrupt(turn.id).catch(() => null);
+      try {
+        await sendPress(() => window.infinitary.conversation.interrupt(turn.id));
+      } catch (caught) {
+        sayRefusal(caught);
+      }
     },
     tryAgain: async (askId) => {
       if (changesOff(get().thisMac)) return;
-      const result = await window.infinitary.conversation.tryAgain(askId).catch(() => null);
-      // A message another window sent on already is drawn so here too.
-      if (result) await get().loadTriedAgain();
+      try {
+        const sent = await sendPress(() => window.infinitary.conversation.tryAgain(askId));
+        if ("lost" in sent) await sent.ended;
+        // No push tells of it: the answer is the home's word.
+        else if (sent.answer.outcome === "trying")
+          get().applyTurn(markedTriedAgain(homeTurnOf(get()).turn, askId), { answered: true });
+      } catch (caught) {
+        sayRefusal(caught);
+        return;
+      }
+      // An open conversation reads its page again, and a message another window sent on already is drawn so here too.
+      await get().loadTriedAgain();
     },
     beginDraft: (text) =>
       set((s) => {

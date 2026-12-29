@@ -41,7 +41,14 @@ import { type ComposerSlice, composerSlice, mainInputHeld, mainSendWaits } from 
 import { keepWordsByFirstMate } from "./firstMateWords";
 import { followPolicy } from "./followPolicy";
 import { followOverlayLending } from "./lendDraft";
-import { askingFor, homeTurnOf, type PredictionSlice, predictionSlice } from "./predictedCards";
+import {
+  askingFor,
+  homeTurnOf,
+  type PredictionSlice,
+  predictionSlice,
+  turnReadBehind,
+} from "./predictedCards";
+import type { Reading } from "./pressLedger";
 import { conversationFocus, projectFocus } from "./projectFocus";
 import { mirrorReviewModelPicks } from "./reviewModelPicks";
 import { mirrorCardAnswers } from "./savedCardAnswers";
@@ -712,20 +719,23 @@ export const useShellStore = create<ShellState>()((set, get) => ({
     const turnsHeard = firstmateTurnsHeard;
     let busy = false;
     let turn: FirstmateTurnView | null | undefined;
+    let reading: Reading | undefined = askingFor("running");
     try {
       ({ busy, turn } = await window.infinitary.conversation.state());
     } catch {
       // Out of reach, or an older home: rest, since no push may ever say a turn ended.
+      reading = undefined;
     }
     if (heard === firstmateStatesHeard) set({ firstmateBusy: busy });
-    if (turnsHeard === firstmateTurnsHeard) set({ firstmateTurn: turn });
+    if (turnsHeard === firstmateTurnsHeard) get().applyRunning(turn, reading);
+    else if (reading) get().noteReading(reading, { running: { turn } });
   },
   applyFirstmateTurn: (turn) => {
     firstmateTurnsHeard += 1;
     const began = turn !== null && turn.id !== get().firstmateTurn?.id;
-    set({ firstmateTurn: turn });
+    get().applyRunning(turn);
     // Try again in another window clears the message's mark, which no event says.
-    if (began && waitsForTryAgain(get().lastTurn)) void get().loadTriedAgain();
+    if (began && waitsForTryAgain(homeTurnOf(get()).turn)) void get().loadTriedAgain();
   },
   loadTriedAgain: async () => {
     await get().loadLastTurn();
@@ -737,6 +747,9 @@ export const useShellStore = create<ShellState>()((set, get) => ({
     const reading = askingFor("turn");
     try {
       const turn = await window.infinitary.conversation.lastTurn();
+      const behind = turnReadBehind(reading);
+      if (behind === "past") return;
+      if (behind === "again") return get().loadLastTurn();
       if (homeTurnOf(get()).seq === seq) get().applyTurn(turn, { reading });
       else get().noteReading(reading, { turn: { turn } });
     } catch {

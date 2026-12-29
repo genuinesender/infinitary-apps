@@ -191,7 +191,9 @@
       {"name": "a sent message is the last turn at once, marked sending", "intents": [{"kind": "send", "round": {"you": "Call it back"}, "before": {"you": "Has the survey boat left?", "ask": "ask-boat"}}], "shows": [["Call it back", "sending"], ["Has the survey boat left?", "said"]]},
       {"name": "two sent messages stand in the order sent", "intents": [{"kind": "send", "round": {"you": "Call it back"}, "before": {"you": "Has the survey boat left?", "ask": "ask-boat"}}, {"kind": "send", "round": {"you": "And log the hour"}, "before": {"you": "Has the survey boat left?", "ask": "ask-boat"}}], "shows": [["And log the hour", "sending"], ["Call it back", "sending"]]},
       {"name": "a take back strikes its message at once", "intents": [{"kind": "takeBack", "ask": "ask-boat"}], "shows": [["Has the survey boat left?", "reverted"], ["Count the buoys again", "said"]]},
-      {"name": "a replacement strikes the message it takes the place of", "intents": [{"kind": "send", "round": {"you": "Has the pilot boat left?"}, "before": {"you": "Has the survey boat left?", "ask": "ask-boat"}, "replaces": "ask-boat"}], "shows": [["Has the pilot boat left?", "sending"], ["Has the survey boat left?", "reverted"]]}
+      {"name": "a replacement strikes the message it takes the place of", "intents": [{"kind": "send", "round": {"you": "Has the pilot boat left?"}, "before": {"you": "Has the survey boat left?", "ask": "ask-boat"}, "replaces": "ask-boat"}], "shows": [["Has the pilot boat left?", "sending"], ["Has the survey boat left?", "reverted"]]},
+      {"name": "a Try again puts the message set aside on its way at once", "with": {"reply": {"text": "Interrupted", "interrupted": true}}, "intents": [{"kind": "tryAgain", "ask": "ask-boat"}], "shows": [["Has the survey boat left?", "sending"], ["Count the buoys again", "said"]]},
+      {"name": "a Try again on a message already answered draws nothing", "intents": [{"kind": "tryAgain", "ask": "ask-boat"}], "shows": [["Has the survey boat left?", "said"], ["Count the buoys again", "said"]]}
     ],
     "evidence": [
       {"name": "a turn that follows the one at the press holds a send", "intent": {"kind": "send", "round": {"you": "Call it back"}, "before": {"you": "Has the survey boat left?", "ask": "ask-boat"}}, "turn": {"you": "Call it back", "askId": "ask-back", "reply": null, "previous": {"you": "Has the survey boat left?", "askId": "ask-boat", "reply": null}}, "says": "holds"},
@@ -200,7 +202,21 @@
       {"name": "the first message of all holds a send with nothing before it", "intent": {"kind": "send", "round": {"you": "Good morning"}, "before": null}, "turn": {"you": "Good morning", "askId": "ask-first", "reply": null, "previous": null}, "says": "holds"},
       {"name": "a turn with the message taken back holds a take back", "intent": {"kind": "takeBack", "ask": "ask-boat"}, "turn": {"you": "Has the survey boat left?", "askId": "ask-boat", "reply": null, "takenBack": true, "previous": null}, "says": "holds"},
       {"name": "a turn still showing the message lacks a take back", "intent": {"kind": "takeBack", "ask": "ask-boat"}, "turn": {"you": "Has the survey boat left?", "askId": "ask-boat", "reply": null, "previous": null}, "says": "lacks"},
-      {"name": "a turn without the message voids a take back", "intent": {"kind": "takeBack", "ask": "ask-boat"}, "turn": {"you": "Good night", "askId": "ask-night", "reply": null, "previous": null}, "says": "void"}
+      {"name": "a turn without the message voids a take back", "intent": {"kind": "takeBack", "ask": "ask-boat"}, "turn": {"you": "Good night", "askId": "ask-night", "reply": null, "previous": null}, "says": "void"},
+      {"name": "a message no longer marked interrupted holds a Try again", "intent": {"kind": "tryAgain", "ask": "ask-boat"}, "turn": {"you": "Has the survey boat left?", "askId": "ask-boat", "reply": null, "previous": null}, "says": "holds"},
+      {"name": "a message still marked interrupted lacks a Try again", "intent": {"kind": "tryAgain", "ask": "ask-boat"}, "turn": {"you": "Good night", "askId": "ask-night", "reply": null, "previous": {"you": "Has the survey boat left?", "askId": "ask-boat", "reply": {"text": "Interrupted", "interrupted": true}}}, "says": "lacks"},
+      {"name": "a message taken back meanwhile voids a Try again", "intent": {"kind": "tryAgain", "ask": "ask-boat"}, "turn": {"you": "Has the survey boat left?", "askId": "ask-boat", "reply": {"text": "Interrupted", "interrupted": true}, "takenBack": true, "previous": null}, "says": "void"},
+      {"name": "a page of the conversation holds a Try again on an older message", "intent": {"kind": "tryAgain", "ask": "ask-lamps"}, "turn": {"you": "Good night", "askId": "ask-night", "reply": null, "previous": null}, "pages": [{"kind": "message", "id": "ask-lamps", "at": 1791200000000, "you": "Trim the lamps", "reply": null}], "says": "holds"},
+      {"name": "no page read yet lacks a Try again on an older message", "intent": {"kind": "tryAgain", "ask": "ask-lamps"}, "turn": {"you": "Good night", "askId": "ask-night", "reply": null, "previous": null}, "says": "lacks"}
+    ]
+  },
+  "running": {
+    "about": "The turn the first mate runs with an interrupt drawn over it (src/shared/turnIntents.ts), which the phones do not offer. `shows` is the turn as drawn and `says` what the turn told says of the press.",
+    "cases": [
+      {"name": "an interrupt reads as ending at once, and its quiet line goes", "intent": {"kind": "interruptTurn", "turn": "turn-boat"}, "running": {"id": "turn-boat", "offered": false, "quietMinutes": 3}, "shows": {"id": "turn-boat", "offered": true, "stopping": true}, "says": "lacks"},
+      {"name": "a turn told as ending holds the interrupt", "intent": {"kind": "interruptTurn", "turn": "turn-boat"}, "running": {"id": "turn-boat", "offered": true, "stopping": true}, "shows": {"id": "turn-boat", "offered": true, "stopping": true}, "says": "holds"},
+      {"name": "no turn any more voids the interrupt", "intent": {"kind": "interruptTurn", "turn": "turn-boat"}, "running": null, "shows": null, "says": "void"},
+      {"name": "a late interrupt moves no later turn", "intent": {"kind": "interruptTurn", "turn": "turn-boat"}, "running": {"id": "turn-lamps", "offered": true}, "shows": {"id": "turn-lamps", "offered": true}, "says": "void"}
     ]
   },
   "tasks": {
@@ -218,6 +234,7 @@
     "folds": [
       {"name": "nothing pending shows the home's task", "intents": [], "task": "t-chart", "shows": {"status": "open", "startAttempt": null}},
       {"name": "a start reads Starting at once", "intents": [{"task": "t-chart", "kind": "start", "move": "start-task"}], "task": "t-chart", "shows": {"status": "open", "startAttempt": {"phase": "preparing", "since": 1791210000000}}},
+      {"name": "Start now on a task that waits for room reads Starting at once", "intents": [{"task": "t-tide", "kind": "start", "move": "start-anyway"}], "task": "t-tide", "shows": {"status": "open", "startAttempt": {"phase": "preparing", "since": 1791210000000}, "queueWait": null}},
       {"name": "Done closes the task as answered", "intents": [{"task": "t-tide", "kind": "finish", "ending": "answer-done"}], "task": "t-tide", "shows": {"status": "done", "closedReason": "answered"}},
       {"name": "Done on an answer whose task another card holds open takes the answer away alone", "intents": [{"task": "t-lamps", "kind": "finish", "ending": "answer-done", "note": "note-lamps"}], "task": "t-lamps", "shows": {"status": "active", "closedReason": null, "answerNoteId": null, "answerSince": null}},
       {"name": "close as done closes the task as finished", "intents": [{"task": "t-buoys", "kind": "closeDone"}], "task": "t-buoys", "shows": {"status": "done", "closedReason": "finished"}},

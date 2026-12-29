@@ -89,7 +89,7 @@ describe("the change table", () => {
 
   it("has moved every message and task change onto the ledger", () => {
     const talkAndTasks = changing.filter((channel) =>
-      /^inf:(converse$|conversation:|tasks?:)/.test(channel),
+      /^inf:(converse$|conversation:|firstmate:|tasks?:)/.test(channel),
     );
     expect(talkAndTasks.length).toBeGreaterThan(10);
     expect(talkAndTasks.filter((channel) => !CHANGE_PRESSES[channel])).toEqual([]);
@@ -114,6 +114,14 @@ describe("the change table", () => {
       kind: "takeBack",
       ask: "ask-1",
     });
+    expect(pressOf("inf:firstmate:interrupt", [{ turnId: "turn-1" }])).toEqual({
+      kind: "interruptTurn",
+      turn: "turn-1",
+    });
+    expect(pressOf("inf:firstmate:try-again", [{ askId: "ask-1" }])).toEqual({
+      kind: "tryAgain",
+      ask: "ask-1",
+    });
     expect(pressOf("inf:task:steer", ["t1", " Use the spare lamps "])).toEqual({
       kind: "steer",
       task: "t1",
@@ -121,6 +129,7 @@ describe("the change table", () => {
     });
     const runs = [
       ["start-task", { kind: "start", task: "t1", move: "start-task" }],
+      ["start-anyway", { kind: "start", task: "t1", move: "start-anyway" }],
       ["continue-task", { kind: "start", task: "t1", move: "continue-task" }],
       ["answer-done", { kind: "finish", task: "t1", ending: "answer-done" }],
       ["drop-task", { kind: "drop", task: "t1" }],

@@ -18,8 +18,9 @@ import type { TaskClosedReason, TaskView } from "./tasks";
 /** A task as a window draws it; `stopping` is this window's own, never the home's. */
 export type ShownTask = TaskView & { stopping?: true | undefined };
 
+/** A press on a task. A start's `start-anyway` is Start now on work that waits for a computer with room. */
 export type TaskIntent = { task: string } & (
-  | { kind: "start"; move: "start-task" | "continue-task" }
+  | { kind: "start"; move: "start-task" | "start-anyway" | "continue-task" }
   /** `note` is the answer it reads away where the task may stay open behind it, for another card that still asks. */
   | { kind: "finish"; ending: "answer-done" | "dismiss-question"; note?: string }
   | { kind: "drop" | "closeDone" | "queue" | "unqueue" | "interrupt" }
@@ -46,7 +47,7 @@ const attempting = (task: TaskView) =>
   task.startAttempt?.phase === "preparing" || task.startAttempt?.phase === "checking";
 const when = (holds: boolean): IntentEvidence => (holds ? "holds" : "lacks");
 /** Its moves as the home sent them, or as the home works them out where a row carries none. */
-const allows = (task: TaskView, move: "start-task" | "continue-task") =>
+const allows = (task: TaskView, move: Extract<TaskIntent, { kind: "start" }>["move"]) =>
   (task.moves ?? taskMovesOf(task))?.[move]?.ok !== false;
 
 function closedAs(

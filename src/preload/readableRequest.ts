@@ -125,6 +125,8 @@ export const REQUEST_COPY = {
   "inf:task:switch-model": PRESS,
   "inf:task:switch-effort": PRESS,
   "inf:conversation:take-back": PRESS,
+  "inf:firstmate:interrupt": PRESS,
+  "inf:firstmate:try-again": PRESS,
   // The record's tags row and the Crewmate tab word a failure with no reason themselves.
   "inf:task:tags": { fallback: "", prefix: "" },
   "inf:task:steer": { fallback: "", prefix: "" },

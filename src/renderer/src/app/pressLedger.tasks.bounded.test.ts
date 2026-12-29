@@ -1,5 +1,6 @@
 import { noteDoneOf } from "@shared/cardLeave";
 import type { CrewTranscript } from "@shared/crewTranscript";
+import type { FirstmateTurnView } from "@shared/firstmateTurn";
 import * as m from "@shared/i18n/messages.generated";
 import type { LastTurn } from "@shared/lastTurn";
 import { recordOffersCloseDone } from "@shared/recordCloseDone";
@@ -28,13 +29,14 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 //    waiting out the timer.
 //
 // Bounded check: every order of the steps below, on the window's real store, message box, change
-// door and ledger, for every script of one or two moves on one task, one crewmate or the
-// messages, with the board open, for two that cross them, and for each move alone with the
-// task's record open beside the board; for a line to a crewmate alone, with another, or with a
-// close or a change at the home beside it, also from the tab's opening on, its transcript still
-// being read; at most one drop of the link. The first mate's computer and the link are the
-// stand-in in ./pressOrdersKit.ts; the link asks after a drop about a message and a line to a
-// crewmate.
+// door and ledger, for every script of one or two moves on one task, one crewmate, the messages
+// or the first mate's turn, with the board open, for the few that cross them, and for each task
+// move alone with the task's record open beside the board; for a line to a crewmate alone, with
+// another, or with a close or a change at the home beside it, also from the tab's opening on, its
+// transcript still being read; at most one drop of the link, and none from an interrupt with Try
+// again after it, whose readings land in too many orders. The first mate's computer and the link
+// are the stand-in in ./pressOrdersKit.ts; the link asks after a drop about a message and a line
+// to a crewmate.
 // Not reached: a stop or a switch beside a line whose transcript is still being read; a
 // crewmate's own computer whose clock runs behind the first mate's; three presses under way, two
 // drops, the real socket, and a message another window sends meanwhile, which reads as the one
@@ -60,13 +62,18 @@ const IDLE_MOVES = ["close i", "switch i", "steer i"] as const;
 /** Done on the answer of `a`, which it closes, and of `b`, which another of its cards holds open. */
 const ANSWER_MOVES = ["done a", "done b"] as const;
 const MESSAGE_MOVES = ["send", "take back"] as const;
+/** The first mate's turn-1 runs beside a message an earlier interrupt set aside, and may end by itself. */
+const TURN_MOVES = ["interrupt", "try again", "the turn ends"] as const;
 type Move =
   | (typeof TASK_MOVES)[number]
   | (typeof CREW_MOVES)[number]
   | (typeof IDLE_MOVES)[number]
   | (typeof ANSWER_MOVES)[number]
   | "close b"
-  | (typeof MESSAGE_MOVES)[number];
+  | (typeof MESSAGE_MOVES)[number]
+  | (typeof TURN_MOVES)[number]
+  /** Another window puts the message set aside back, and the first mate starts on it. */
+  | "tried again elsewhere";
 
 /** Presses on one place settle in the order made. */
 const PLACE: Record<Move, string> = {
@@ -90,9 +97,15 @@ const PLACE: Record<Move, string> = {
   "close b": "b's place",
   send: "the messages",
   "take back": "a message",
+  interrupt: "the turn",
+  "try again": "the message set aside",
+  "the turn ends": "nowhere",
+  "tried again elsewhere": "nowhere",
 };
 /** The moves whose request the link asks about after a drop (docs/connection.md, "A message whose answer was lost"). */
 const ASKED_ABOUT: readonly Move[] = ["steer r", "steer i", "send"];
+/** A message's refusal, and one about the first mate's turn, comes by an error. */
+const BY_ERROR: readonly Move[] = ["send", "take back", "interrupt", "try again"];
 const UNCONFIRMED = m.phoneJoinUnconfirmed();
 const STEER = "Use the second workspace";
 const MESSAGE = "Call the survey boat back";
@@ -136,12 +149,13 @@ const SAID_BEFORE: CrewTranscript["lines"][number] = {
 
 type TaskId = "t" | "r" | "i" | "a" | "b";
 /** What the window has open beside the board, and whether the crewmates' transcripts are still being read. */
-type Opened = { record?: TaskId; unread?: true };
+type Opened = { record?: TaskId; unread?: true; neverDrops?: true };
 type List =
   | { of: "board"; tasks: TaskView[] }
   | { of: "record"; task: TaskView }
   | { of: "crew"; transcript: CrewTranscript }
-  | { of: "turn"; words: string; ask: string; at: number };
+  | { of: "turn"; words: string; ask: string; at: number }
+  | { of: "running"; turn: FirstmateTurnView | null };
 
 /** The answer of a task, whose own button says whether its Done closes the task. */
 const noteOf = (id: "a" | "b") =>
@@ -177,6 +191,7 @@ class Home extends SlowHome<Move, List> {
     reply: null,
     previous: null,
   };
+  running: FirstmateTurnView | null = { id: "turn-1", offered: true };
   private asked = 1;
   private clock = AT;
 
@@ -190,8 +205,7 @@ class Home extends SlowHome<Move, List> {
       land: (list) => this.hears(list),
       replaceable: (list) => list.of === "board",
       // A task's refusal comes in its answer, a message's by an error.
-      refusal: (move) =>
-        move === "send" || move === "take back" ? undefined : { ok: false, text: REFUSAL },
+      refusal: (move) => (BY_ERROR.includes(move) ? undefined : { ok: false, text: REFUSAL }),
     });
     const model = { model: "tide-large" };
     const answer = (id: string) => ({ answerNoteId: `note-${id}`, answerSince: AT });
@@ -207,13 +221,17 @@ class Home extends SlowHome<Move, List> {
       b: task("b", { ...started, activity: "idle", ...answer("b") } as Partial<TaskView>),
     };
     this.hears({ of: "board", tasks: Object.values(copy(this.tasks)) });
-    const { record, unread } = opened;
+    const { record, unread, neverDrops } = opened;
+    if (neverDrops) this.dropped = true;
     if (record) this.hears({ of: "record", task: copy(this.tasks[record]) });
     const reading = unread && (script.some((move) => move.endsWith("i")) ? "i" : "r");
     for (const id of ["r", "i"])
       if (id === reading) this.readCrew(id);
       else this.hears({ of: "crew", transcript: copy(this.crew[id] as CrewTranscript) });
+    if (script.some((move) => move.includes("again")))
+      this.turn.reply = { text: "Interrupted", interrupted: true };
     shell().applyTurn(copy(this.turn));
+    shell().applyFirstmateTurn(copy(this.running));
     shell().applyCards([noteOf("a"), noteOf("b")]);
   }
 
@@ -236,6 +254,10 @@ class Home extends SlowHome<Move, List> {
   }
 
   private hears(list: List): void {
+    if (list.of === "running") {
+      shell().applyFirstmateTurn(list.turn);
+      return;
+    }
     if (list.of === "turn") {
       shell().applyEvent({
         type: "user_turn",
@@ -301,6 +323,28 @@ class Home extends SlowHome<Move, List> {
       this.turn = { ...this.turn, previous: { ...previous, takenBack: true } };
   }
 
+  runs(turn: FirstmateTurnView | null): void {
+    this.running = turn;
+    this.tell({ of: "running", turn });
+  }
+
+  /** It answers once the turn has ended (docs/firstmate-runaway-hardening.md, "The person's stop"). */
+  interrupt(id: string): void {
+    if (this.running?.id !== id) return;
+    this.runs({ id, offered: true, stopping: true });
+    this.runs(null);
+  }
+
+  /** No list tells of it but the turn the first mate then starts, once it is free. */
+  tryAgain(): void {
+    const { previous } = this.turn;
+    if (this.turn.reply?.interrupted) this.turn = { ...this.turn, reply: null };
+    else if (previous?.reply?.interrupted)
+      this.turn = { ...this.turn, previous: { ...previous, reply: null } };
+    else return;
+    if (!this.running) this.runs({ id: "turn-2", offered: true });
+  }
+
   /** A model picked for work under way waits for its turn's end; idle work moves at once. */
   switchModel(id: TaskId): void {
     this.change(
@@ -354,6 +398,8 @@ function press(move: Move): void {
     shell().setInputText(MESSAGE);
     shell().submit();
   } else if (move === "take back") void shell().takeBackLast();
+  else if (move === "interrupt") void shell().interruptFirstmate();
+  else if (move === "try again") void shell().tryAgain("ask-1");
   else if (move === "steer r" || move === "steer i") {
     const id = move === "steer r" ? "r" : "i";
     const unconfirmed = () => {
@@ -413,6 +459,17 @@ function connect(script: readonly Move[], opened: Opened): Home {
             () => home.takeBack(ask),
           ),
         lastTurn: () => home.request(() => home.turn),
+        state: () => home.request(() => ({ busy: home.running !== null, turn: home.running })),
+        interrupt: (id: string) =>
+          home.request(
+            () => ({ outcome: "interrupted" }),
+            () => home.interrupt(id),
+          ),
+        tryAgain: () =>
+          home.request(
+            () => ({ outcome: "trying" }),
+            () => home.tryAgain(),
+          ),
       },
       task: {
         run: (id: string, op: string) =>
@@ -447,6 +504,7 @@ type Shown = {
   tasks: Record<TaskId, readonly ShownTask[]>;
   crew: Record<string, CrewTranscript>;
   turn: LastTurn | null;
+  running: FirstmateTurnView | null | undefined;
 };
 const TASKS = ["t", "r", "i", "a", "b"] as const;
 /** The home's own lists, as they last reached the window. */
@@ -454,6 +512,7 @@ const landed = (): Shown => ({
   tasks: heldTasks(TASKS) as Shown["tasks"],
   crew: heldCrew(["r", "i"]),
   turn: homeTurnOf(shell()).turn,
+  running: (shell().homeRunning ?? { turn: shell().firstmateTurn }).turn,
 });
 /** The same with the presses the window draws over them (../plugins/reads/appExecutor.ts). */
 const drawing = (): Shown => {
@@ -476,6 +535,7 @@ const drawing = (): Shown => {
       }),
     ),
     turn: shell().lastTurn,
+    running: shell().firstmateTurn,
   };
 };
 const row = (id: TaskId) => drawing().tasks[id][0] as ShownTask;
@@ -518,6 +578,10 @@ function canMake(move: Move): boolean {
       return recordOffersCloseDone(row("b"));
     case "take back":
       return shell().lastTurn?.askId !== undefined && !shell().lastTurn?.takenBack;
+    case "interrupt":
+      return shell().firstmateTurn?.id === "turn-1" && !shell().firstmateTurn?.stopping;
+    case "try again":
+      return !triedAgain(drawing());
     default:
       return true;
   }
@@ -529,10 +593,17 @@ const roundsOf = ({ turn }: Shown) =>
   turn ? [turn, ...(turn.previous ? [turn.previous] : [])] : [];
 const messagesOf = (shown: Shown) => roundsOf(shown).filter(({ you }) => you === MESSAGE).length;
 
+/** The message an interrupt set aside is back with the first mate, or on its way there. */
+const triedAgain = (shown: Shown) =>
+  roundsOf(shown).some(({ askId, reply }) => askId === "ask-1" && !reply?.interrupted);
+
 /** Whether every place in these lists shows what the press did, with `count` lines or messages of that kind. */
 function shows(move: Move, shown: Shown, count = 1): boolean {
   if (move === "send") return messagesOf(shown) >= count;
   if (move === "take back") return roundsOf(shown).some(({ takenBack }) => takenBack === true);
+  if (move === "try again") return triedAgain(shown);
+  if (move === "interrupt")
+    return shown.running?.stopping === true || shown.running?.id !== "turn-1";
   if (move === "steer r") return linesOf(shown, "r") >= count;
   if (move === "steer i") return linesOf(shown, "i") >= count;
   const id = move.at(-1) as TaskId;
@@ -592,15 +663,18 @@ async function run(
     expect.fail(
       `${what}\n${script.join(" + ")}${opened.record ? `, ${opened.record}'s record open` : ""}${opened.unread ? ", transcript unread" : ""}: ${path.map(said).join(", ")}`,
     );
-  /** Another press closed the task under this one. */
+  /** What this one was pressed on may have gone or moved on without it. */
   const outlived = (move: Move) =>
-    move === "switch i" && home.pressed.some((other) => other.move === "close i");
+    (move === "switch i" && script.includes("close i")) ||
+    (move === "interrupt" && script.includes("the turn ends")) ||
+    (move === "try again" && script.includes("tried again elsewhere"));
   const check = () => {
     const own = landed();
     const now = drawing();
     if (shell().presses.length === 0) {
       const same =
         now.turn === own.turn &&
+        now.running === own.running &&
         TASKS.every((id) => now.tasks[id].every((one, at) => one === own.tasks[id][at])) &&
         ["r", "i"].every((id) => now.crew[id] === own.crew[id]);
       if (!same) wrong("Drawn over with none pending");
@@ -618,7 +692,7 @@ async function run(
       }
       if (beside.length > 1 || outlived(one.move)) continue;
       if (shows(one.move, own)) one.held = true;
-      if (one.heard === "refused" && shows(one.move, now))
+      if (one.heard === "refused" && !shows(one.move, own) && shows(one.move, now))
         wrong(`${one.move} stays drawn, refused`);
       if (one.heard === "lost" && home.linked) continue;
       if (one.heard === "refused" || one.held) continue;
@@ -640,11 +714,13 @@ async function run(
         wrong(`${one.move} was not made, and nothing says so`);
       if (outlived(one.move) || home.beside(one.move).length > 1) continue;
       const own = told[one.move];
-      const byLine = one.move === "send" || one.move === "take back";
+      const byLine = BY_ERROR.includes(one.move);
       if (byLine && one !== home.pressed.at(-1) && own === undefined) continue;
       const words = own ?? wordsOf(one.move);
       const right = one.heard === "refused" ? REFUSAL : UNCONFIRMED;
-      if (words !== right) wrong(`${one.move} says ${words}, ${one.heard}`);
+      // The line is one, so what an earlier press hears later takes its place.
+      const later = byLine && failed.length > 1 && (words === REFUSAL || words === UNCONFIRMED);
+      if (words !== right && !later) wrong(`${one.move} says ${words}, ${one.heard}`);
     }
   };
   for (const step of path) {
@@ -652,7 +728,11 @@ async function run(
       const move = script[made++] as Move;
       if (move === "home revises t" || move === "home revises r")
         home.change(move === "home revises t" ? "t" : "r", { title: "Chart the entrance again" });
-      else {
+      else if (move === "the turn ends") home.runs(null);
+      else if (move === "tried again elsewhere") {
+        home.runs(null);
+        home.tryAgain();
+      } else {
         const before =
           move === "send" ? messagesOf(drawing()) : linesOf(drawing(), move.at(-1) ?? "");
         await home.press(move, () => press(move));
@@ -676,6 +756,7 @@ async function run(
   const end = drawing();
   for (const id of TASKS) for (const one of end.tasks[id]) expect(one).toEqual(home.tasks[id]);
   expect(end.crew).toEqual(home.crew);
+  expect(end.running).toEqual(home.running);
   if (JSON.stringify(end.turn) !== JSON.stringify(home.turn))
     expect(end.turn, `${script.join(" + ")}: ${path.map(said).join(", ")}`).toEqual(home.turn);
   checkWords();
@@ -729,6 +810,7 @@ const GROUPS: readonly (readonly Move[])[] = [
   IDLE_MOVES,
   ANSWER_MOVES,
   MESSAGE_MOVES,
+  TURN_MOVES,
 ];
 describe("the press ledger over messages and tasks, in every order of its presses, lists and answers", () => {
   it.each(GROUPS.flat())(
@@ -738,8 +820,12 @@ describe("the press ledger over messages and tasks, in every order of its presse
       const beside = GROUPS.find((group) => group.includes(first)) ?? [];
       for (const second of beside)
         if (second !== first || REPEATS.includes(second))
-          await everyOrder([first, second], {}, reached);
-      if (first.startsWith("home revises")) return;
+          await everyOrder(
+            [first, second],
+            first === "interrupt" && second === "try again" ? { neverDrops: true } : {},
+            reached,
+          );
+      if (first.startsWith("home revises") || first === "the turn ends") return;
       if (TASK_MOVES.includes(first as never) || CREW_MOVES.includes(first as never))
         await everyOrder([first], { record: first.at(-1) as TaskId }, reached);
       if (first === "close i" || first === "switch i")
@@ -776,6 +862,10 @@ describe("the press ledger over messages and tasks, in every order of its presse
     ["stop r", "pin t"],
     // Its answer read, a task held open by another card offers Close as done.
     ["done b", "close b"],
+    ["send", "try again"],
+    ["try again", "send"],
+    ["tried again elsewhere", "try again"],
+    ["try again", "tried again elsewhere"],
   ] as const)(
     "keeps its rules from %s and %s together",
     async (first, second) => {

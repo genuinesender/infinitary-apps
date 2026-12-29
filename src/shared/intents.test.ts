@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type Card, onStage } from "./cards";
+import type { ConversationRound } from "./conversation";
 import type { CrewTranscript } from "./crewTranscript";
+import type { FirstmateTurnView } from "./firstmateTurn";
 import { type CardIntent, cardEvidence, foldCards, type IntentEvidence } from "./intents";
 import type { LastTurn } from "./lastTurn";
 import { nowGroupOf } from "./nowPanel";
@@ -17,7 +19,16 @@ import {
   type TaskIntent,
   taskEvidence,
 } from "./taskIntents";
-import { foldTurn, type ShownRound, type TurnIntent, turnEvidence } from "./turnIntents";
+import {
+  foldPage,
+  foldRunning,
+  foldTurn,
+  type InterruptIntent,
+  interruptEvidence,
+  type ShownRound,
+  type TurnIntent,
+  turnEvidence,
+} from "./turnIntents";
 
 /**
  * INF-2553 (the captain's direction B, "it is the only one with a single place
@@ -46,8 +57,28 @@ const fixture = JSON.parse(
   evidence: { name: string; intent: CardIntent; snapshot: Snapshot; says: IntentEvidence }[];
   turns: {
     home: LastTurn;
-    folds: { name: string; intents: TurnIntent[]; shows: [string, string][] }[];
-    evidence: { name: string; intent: TurnIntent; turn: LastTurn; says: IntentEvidence }[];
+    folds: {
+      name: string;
+      with?: Partial<LastTurn>;
+      intents: TurnIntent[];
+      shows: [string, string][];
+    }[];
+    evidence: {
+      name: string;
+      intent: TurnIntent;
+      turn: LastTurn;
+      pages?: ConversationRound[];
+      says: IntentEvidence;
+    }[];
+  };
+  running: {
+    cases: {
+      name: string;
+      intent: InterruptIntent;
+      running: FirstmateTurnView | null;
+      shows: FirstmateTurnView | null;
+      says: IntentEvidence;
+    }[];
   };
   tasks: {
     at: number;
@@ -120,13 +151,37 @@ describe("the messages' half", () => {
     round.sending ? "sending" : round.takenBack ? "reverted" : "said";
   for (const fold of folds)
     it(fold.name, () => {
-      const shown = foldTurn(home, fold.intents);
+      const shown = foldTurn({ ...home, ...fold.with }, fold.intents);
       const rounds = shown ? [shown, ...(shown.previous ? [shown.previous] : [])] : [];
       expect(rounds.map((round) => [round.you, state(round)])).toEqual(fold.shows);
     });
   for (const entry of evidence)
     it(entry.name, () => {
-      expect(turnEvidence(entry.intent, entry.turn)).toBe(entry.says);
+      expect(turnEvidence(entry.intent, entry.turn, entry.pages)).toBe(entry.says);
+    });
+  // docs/composer.md, "Interrupting your first mate": Try again stands in the conversation too.
+  it("a Try again puts the message on its way in the conversation's own page, and only that one", () => {
+    const aside = (id: string): ConversationRound => ({
+      kind: "message",
+      id,
+      at: 1_791_200_000_000,
+      you: "Trim the lamps",
+      reply: { text: "Interrupted", interrupted: true },
+    });
+    const page = [aside("ask-lamps"), aside("ask-rope")];
+    expect(foldPage(page, ["ask-lamps"])).toEqual([
+      { ...page[0], reply: null, sending: true },
+      page[1],
+    ]);
+    expect(foldPage(page, [])).toBe(page);
+  });
+});
+
+describe("the first mate's turn", () => {
+  for (const { name, intent, running, shows, says } of fixture.running.cases)
+    it(name, () => {
+      expect(foldRunning(running, [intent])).toEqual(shows);
+      expect(interruptEvidence(intent, running)).toBe(says);
     });
 });
 

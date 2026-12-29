@@ -1,11 +1,18 @@
 import type { Card, CardMessage } from "@shared/cards";
 import type { ChangeEvent, ChangeOutcome } from "@shared/changePresses";
+import type { ConversationRound } from "@shared/conversation";
 import type { CrewTranscript } from "@shared/crewTranscript";
+import type { FirstmateTurnView } from "@shared/firstmateTurn";
 import * as m from "@shared/i18n/messages.generated";
 import type { LastTurn } from "@shared/lastTurn";
 import type { SteerIntent, TaskIntent } from "@shared/taskIntents";
 import type { TaskDetail } from "@shared/tasks";
-import { markedTakenBack, type ShownTurn, turnEvidence } from "@shared/turnIntents";
+import {
+  markedTakenBack,
+  markedTriedAgain,
+  type ShownTurn,
+  turnEvidence,
+} from "@shared/turnIntents";
 import { retainCardReadingPlaces } from "../cards/cardReadingPlace";
 import { noteMessageDrawn } from "../cards/drawnMessages";
 import { requestCharacterNotice } from "../character/emoteSignal";
@@ -18,11 +25,13 @@ import {
   answeredBy,
   drawnCards,
   drawnPress,
+  drawnRunning,
   drawnThread,
   drawnTurn,
   type EndedPress,
   type HomeLists,
   isCardIntent,
+  isInterrupt,
   isSteer,
   isTaskIntent,
   isTurnIntent,
@@ -58,6 +67,8 @@ export type PredictionSlice = {
   homeThreads: Record<string, ThreadLine[]>;
   /** The home's last turn, and how many messages it has sent this window, while a press is drawn over them. */
   homeTurn: { turn: LastTurn | null; seq: number } | null;
+  /** The first mate's turn as its computer last told it, while an interrupt is drawn over it in `firstmateTurn`. */
+  homeRunning: { turn: FirstmateTurnView | null | undefined } | null;
   /** The last message `lastTurnSeq` counted by its id, since a read may show it before its own event tells of it. */
   countedAsk: string | null;
   /** Cards a refusal brought back behind the one being read: new until shown. */
@@ -75,8 +86,15 @@ export type PredictionSlice = {
   applyCards: (cards: Card[], reading?: Reading) => void;
   /** The home's own thread of one card (`inf:cards:thread`): pushed, or read when `reading` says so. */
   applyThread: (cardId: string, messages: CardMessage[], reading?: Reading) => void;
-  /** The home's own last turn: one a message just began when `began`, or read when `reading` says so. */
-  applyTurn: (turn: LastTurn | null, how?: { began?: true; reading?: Reading }) => void;
+  /** The home's own last turn: one a message just began when `began`, read when `reading` says so, or as a press's answer says when `answered`. */
+  applyTurn: (
+    turn: LastTurn | null,
+    how?: { began?: true; reading?: Reading; answered?: true },
+  ) => void;
+  /** The first mate's turn as its computer tells it: pushed, or read when `reading` says so. */
+  applyRunning: (turn: FirstmateTurnView | null | undefined, reading?: Reading) => void;
+  /** A page of the conversation was read, which a Try again on an older message may have waited for. */
+  heardPage: (rounds: readonly ConversationRound[]) => void;
   /** A running read of tasks delivered (./homeTasks.ts), which a press on one may have waited for. */
   heardTasks: () => void;
   /** A reading a push already took the place of: it still says whether a lost press was made. */
@@ -105,6 +123,8 @@ type Heard = {
   cards?: Card[];
   thread?: { cardId: string; messages: CardMessage[] };
   turn?: { turn: LastTurn | null };
+  pages?: readonly ConversationRound[];
+  running?: { turn: FirstmateTurnView | null | undefined };
   task?: TaskDetail;
   crew?: CrewTranscript;
 };
@@ -138,6 +158,9 @@ let drawGathered: (sent: readonly { event: SentEvent; at: number }[]) => void = 
  */
 let awayWords: () => string | null = () => null;
 let readings = 0;
+/** The count of readings as an answer last spoke for the last turn, and the newest reading of it drawn. */
+let turnAnsweredAt = 0;
+let turnReadAt = 0;
 let confirming = false;
 /** An answer was lost while a confirming read was out, which cannot speak for it. */
 let lostMeanwhile = false;
@@ -147,6 +170,16 @@ let confirmAgain: ReturnType<typeof setTimeout> | undefined;
 export function askingFor(of: Reading["of"]): Reading {
   readings += 1;
   return { of, asked: readings };
+}
+
+/**
+ * Whether a reading of the last turn is behind what the window has heard of it:
+ * `again` when it was asked for before an answer no push repeats, `past` when a
+ * reading asked for after it is already drawn.
+ */
+export function turnReadBehind({ asked }: Reading): "again" | "past" | undefined {
+  if (asked < turnReadAt) return "past";
+  return asked <= turnAnsweredAt ? "again" : undefined;
 }
 
 /** The home's own cards, whatever this window draws over them. */
@@ -168,6 +201,15 @@ export function homeTurnOf(s: Pick<ShellState, "lastTurn" | "lastTurnSeq" | "hom
   seq: number;
 } {
   return s.homeTurn ?? { turn: s.lastTurn, seq: s.lastTurnSeq };
+}
+
+let triedAgain: readonly string[] = [];
+
+/** The messages with a Try again on its way, for a page of the conversation to draw (`foldPage`). */
+export function drawnTries(s: Pick<ShellState, "presses">): readonly string[] {
+  const next = s.presses.flatMap(({ intent }) => (intent.kind === "tryAgain" ? [intent.ask] : []));
+  if (next.join() !== triedAgain.join()) triedAgain = next;
+  return triedAgain;
 }
 
 export type DrawnTask = { id: number; at: number; intent: TaskIntent };
@@ -309,6 +351,8 @@ export function predictionSlice(
       ...(heard.thread ? { [heard.thread.cardId]: heard.thread.messages } : {}),
     },
     turn: heard.turn ? heard.turn.turn : homeTurnOf(s).turn,
+    pages: heard.pages,
+    running: (heard.running ?? s.homeRunning ?? { turn: s.firstmateTurn }).turn,
     tasks: {
       ...heldTasks([...taskIds(s.presses), ...pressing]),
       ...(heard.task ? { [heard.task.id]: [heard.task] } : {}),
@@ -336,6 +380,20 @@ export function predictionSlice(
       // A message counts from its press, so the home's own round takes the drawn one's place where it stands.
       lastTurnSeq: seq + sendsIn(presses),
       homeTurn: lastTurn === home.turn ? null : { turn: home.turn, seq },
+    };
+  };
+
+  /** The first mate's turn as drawn, while its own or an interrupt over it moved. */
+  const drawRunning = (
+    s: ShellState,
+    presses: readonly Press[],
+    { running }: HomeLists,
+  ): Partial<ShellState> => {
+    const firstmateTurn = drawnRunning(running, presses);
+    if (firstmateTurn === running && !s.homeRunning && s.firstmateTurn === running) return {};
+    return {
+      firstmateTurn,
+      homeRunning: firstmateTurn === running ? null : { turn: running },
     };
   };
 
@@ -416,6 +474,7 @@ export function predictionSlice(
         homeCards: drawn === cards ? null : cards,
         ...drawThreads(s, presses, home, heard),
         ...drawTurn(s, presses, home, turnSeq),
+        ...drawRunning(s, presses, home),
         ...(more > 0 ? { countedAsk: newest ?? null } : {}),
       };
       if (!heard.cards && cardPressIds(s.presses) === cardPressIds(presses)) return next;
@@ -476,7 +535,8 @@ export function predictionSlice(
     if (end === "unconfirmed") {
       const words = m.phoneJoinUnconfirmed();
       sent?.unconfirmed?.();
-      if (intent.kind === "takeBack") set({ pressNotice: { message: true, words } });
+      if (intent.kind === "takeBack" || intent.kind === "tryAgain" || isInterrupt(intent))
+        set({ pressNotice: { message: true, words } });
       if (!isCardIntent(intent) && intent.kind !== "reply") return;
       if (intent.kind === "reply")
         set((s) => ({ replyErrors: { ...s.replyErrors, [intent.card]: words } }));
@@ -518,15 +578,14 @@ export function predictionSlice(
         press && "task" in press && press.kind !== "steer" ? [press.task] : [],
       ),
     );
-    // A notice that names no card or task is a message's or a take back's.
+    // A notice that names no card or task is about the messages or the first mate's turn.
     const message = sent.some(
-      ({ event: { press } }) => press?.kind === "send" || press?.kind === "takeBack",
+      ({ event: { press } }) => press && !("card" in press) && !("task" in press),
     );
     if (again.size === 0 && tasks.size === 0 && !message) return;
     set((s) => {
-      const { card, task } = s.pressNotice ?? {};
-      const stale =
-        (card && again.has(card)) || (task && tasks.has(task)) || (message && !card && !task);
+      const { card, task, message: said } = s.pressNotice ?? {};
+      const stale = (card && again.has(card)) || (task && tasks.has(task)) || (message && said);
       return {
         ...(again.size > 0
           ? { cardActionErrors: keyedBy(s.cardActionErrors, (id) => !again.has(id)) }
@@ -565,6 +624,7 @@ export function predictionSlice(
     homeCards: null,
     homeThreads: {},
     homeTurn: null,
+    homeRunning: null,
     countedAsk: null,
     returnedCardIds: [],
     pressNotice: null,
@@ -605,8 +665,15 @@ export function predictionSlice(
     applyCards: (cards, reading) => advance({ kind: "heard", reading }, { cards }),
     applyThread: (cardId, messages, reading) =>
       advance({ kind: "heard", reading }, { thread: { cardId, messages } }),
-    applyTurn: (turn, { began, reading }: { began?: true; reading?: Reading } = {}) =>
-      advance({ kind: "heard", reading }, { turn: { turn } }, began === true),
+    applyTurn: (turn, { began, reading, answered } = {}) => {
+      if (answered) turnAnsweredAt = readings;
+      if (reading) turnReadAt = reading.asked;
+      advance({ kind: "heard", reading }, { turn: { turn } }, began === true);
+    },
+    applyRunning: (turn, reading) => advance({ kind: "heard", reading }, { running: { turn } }),
+    heardPage: (pages) => {
+      if (drawnTries(get()).length > 0) advance({ kind: "heard" }, { pages });
+    },
     heardTasks: () => {
       if (get().presses.some(({ intent }) => isTaskIntent(intent) || isSteer(intent)))
         advance({ kind: "heard" });
@@ -614,13 +681,15 @@ export function predictionSlice(
     noteReading: (reading, heard) => {
       const { turn } = homeTurnOf(get());
       let marked = turn;
-      // No push tells of a take back, so the reading's word is the only one that marks it.
-      for (const { intent } of heard.turn ? get().presses : [])
-        if (
-          intent.kind === "takeBack" &&
-          turnEvidence(intent, heard.turn?.turn ?? null) === "holds"
-        )
-          marked = markedTakenBack(marked, intent.ask);
+      // No push tells of a take back or a Try again, so the reading's word is the only one that marks it.
+      for (const { intent } of heard.turn ? get().presses : []) {
+        if (intent.kind !== "takeBack" && intent.kind !== "tryAgain") continue;
+        if (turnEvidence(intent, heard.turn?.turn ?? null) !== "holds") continue;
+        marked =
+          intent.kind === "takeBack"
+            ? markedTakenBack(marked, intent.ask)
+            : markedTriedAgain(marked, intent.ask);
+      }
       if (marked !== turn) get().applyTurn(marked);
       advance({ kind: "heard", reading, overtaken: homeOf(get(), heard) });
     },
@@ -638,6 +707,7 @@ export function predictionSlice(
       );
       if (cardPressIds(lost) !== "") reads.push(readCardsAgain(get));
       if (lost.some(({ intent }) => isTurnIntent(intent))) reads.push(get().loadLastTurn());
+      if (lost.some(({ intent }) => isInterrupt(intent))) reads.push(get().loadFirstmateBusy());
       for (const id of new Set(taskIds(lost))) {
         const reading = askingFor({ task: id });
         reads.push(
@@ -670,7 +740,9 @@ export function predictionSlice(
         sent.settle("unconfirmed");
       }
       sentRequests.clear();
+      const { homeRunning } = get();
       set({
+        ...(homeRunning ? { firstmateTurn: homeRunning.turn, homeRunning: null } : {}),
         presses: [],
         homeCards: null,
         homeThreads: {},

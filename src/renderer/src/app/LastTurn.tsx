@@ -138,13 +138,13 @@ function mateOf(
 
 /** The first mate's line of a call's turn: the recorded answer, else what the live turn says. */
 function turnMate(
-  round: LastRound,
+  round: ShownMessage,
   live: DrawnTurn | undefined,
   busy: boolean,
   writing: { askId: string; text: string } | null,
   stopping: boolean,
 ): Mate | null {
-  if (!live || round.reply) return mateOf(busy, round, writing, stopping);
+  if (!live || round.reply || round.sending) return mateOf(busy, round, writing, stopping);
   const line = turnLine(live);
   if (line?.kind === "answer") return { kind: "reply", text: line.text, problem: false };
   if (line?.kind === "said") return { kind: "writing", text: line.text, arriving: line.arriving };

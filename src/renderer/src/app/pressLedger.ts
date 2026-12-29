@@ -6,7 +6,9 @@ import type {
   ReplyPress,
   TaskPress,
 } from "@shared/changePresses";
+import type { ConversationRound } from "@shared/conversation";
 import type { CrewTranscript } from "@shared/crewTranscript";
+import type { FirstmateTurnView } from "@shared/firstmateTurn";
 import { type CardIntent, cardEvidence, foldCards, type IntentEvidence } from "@shared/intents";
 import type { LastTurn } from "@shared/lastTurn";
 import {
@@ -19,7 +21,10 @@ import {
 } from "@shared/taskIntents";
 import type { TaskDetail, TaskView } from "@shared/tasks";
 import {
+  foldRunning,
   foldTurn,
+  type InterruptIntent,
+  interruptEvidence,
   type ShownTurn,
   type TurnIntent,
   turnAfter,
@@ -44,7 +49,7 @@ export type ReplyIntent = ReplyPress & { before: number };
 export type Press = {
   /** The change request's own number, unique in this window. */
   id: number;
-  intent: CardIntent | ReplyIntent | TurnIntent | TaskIntent | SteerIntent;
+  intent: CardIntent | ReplyIntent | TurnIntent | InterruptIntent | TaskIntent | SteerIntent;
   /** When it was pressed, which a reply's line carries. */
   at: number;
   state: "sent" | "accepted" | "lost";
@@ -69,6 +74,10 @@ export type HomeLists = {
   threads: Readonly<Record<string, readonly CardMessage[]>>;
   /** The last turn above the message box. */
   turn: LastTurn | null;
+  /** Rounds of the conversation just read, which may hold a message older than the last turn's. */
+  pages?: readonly ConversationRound[] | undefined;
+  /** The first mate's turn, which an interrupt would end; undefined until told of. */
+  running?: FirstmateTurnView | null | undefined;
   /** Each pressed task as every read of it still open holds it: its row on a board, its record. */
   tasks: Readonly<Record<string, readonly HeldTask[]>>;
   /** The transcript of each pressed crewmate that is open. */
@@ -81,7 +90,7 @@ export type HomeLists = {
  * made. A push says nothing of the kind, since the home may have sent it before.
  */
 export type Reading = {
-  of: "cards" | "turn" | { thread: string } | { task: string } | { crew: string };
+  of: "cards" | "turn" | "running" | { thread: string } | { task: string } | { crew: string };
   asked: number;
 };
 
@@ -111,7 +120,9 @@ type Intent = Press["intent"];
 
 const isReply = (intent: Intent): intent is ReplyIntent => intent.kind === "reply";
 export const isTurnIntent = (intent: Intent): intent is TurnIntent =>
-  intent.kind === "send" || intent.kind === "takeBack";
+  intent.kind === "send" || intent.kind === "takeBack" || intent.kind === "tryAgain";
+export const isInterrupt = (intent: Intent): intent is InterruptIntent =>
+  intent.kind === "interruptTurn";
 export const isSteer = (intent: Intent): intent is SteerIntent => intent.kind === "steer";
 export const isTaskIntent = (intent: Intent): intent is TaskIntent =>
   "task" in intent && intent.kind !== "steer";
@@ -123,7 +134,8 @@ function targetOf({ intent }: Press): string {
   if (isReply(intent)) return `thread:${intent.card}`;
   if (isSteer(intent)) return `steer:${intent.task}`;
   if (isTaskIntent(intent)) return `${taskFacet(intent.kind)}:${intent.task}`;
-  if (isTurnIntent(intent)) return intent.kind === "send" ? "send" : `takeBack:${intent.ask}`;
+  if (isTurnIntent(intent)) return intent.kind === "send" ? "send" : `${intent.kind}:${intent.ask}`;
+  if (isInterrupt(intent)) return `running:${intent.turn}`;
   return `${intent.kind === "seen" ? "seen" : "place"}:${intent.card}`;
 }
 
@@ -135,6 +147,7 @@ function readingOf(intent: Intent): Reading["of"] {
   if (isReply(intent)) return { thread: intent.card };
   if (isSteer(intent)) return { crew: intent.task };
   if (isTaskIntent(intent)) return { task: intent.task };
+  if (isInterrupt(intent)) return "running";
   return isTurnIntent(intent) ? "turn" : "cards";
 }
 
@@ -186,7 +199,8 @@ function taskEvidenceAcross(intent: TaskIntent, readings: readonly TaskView[]): 
 
 function evidenceOf({ intent }: Press, home: HomeLists): IntentEvidence {
   if (isTaskIntent(intent)) return taskEvidenceAcross(intent, home.tasks[intent.task] ?? []);
-  if (isTurnIntent(intent)) return turnEvidence(intent, home.turn);
+  if (isTurnIntent(intent)) return turnEvidence(intent, home.turn, home.pages);
+  if (isInterrupt(intent)) return interruptEvidence(intent, home.running);
   if (isSteer(intent)) {
     const transcript = home.crew[intent.task];
     return transcript ? steerEvidence(intent, transcript) : "lacks";
@@ -389,7 +403,8 @@ export function drawnPress(
   const ahead = (of: (intent: Intent) => boolean) =>
     pending.filter(({ intent, counted }) => !counted && of(intent)).length;
   if (change.kind === "send") return drawn({ ...change, before: turnMark(home.turn) });
-  if (change.kind === "takeBack") return drawn(change);
+  if (change.kind === "takeBack" || change.kind === "tryAgain" || change.kind === "interruptTurn")
+    return drawn(change);
   if (change.kind === "steer") {
     const transcript = home.crew[change.task];
     if (transcript) {
@@ -468,6 +483,16 @@ export function drawnTurn(turn: LastTurn | null, presses: readonly Press[]): Sho
     presses.flatMap(({ intent, counted }) => (!counted && isTurnIntent(intent) ? [intent] : [])),
   );
 }
+
+/** The first mate's turn as the window draws it; the home's own, itself, while no interrupt is drawn over it. */
+export const drawnRunning = (
+  running: FirstmateTurnView | null | undefined,
+  presses: readonly Press[],
+): FirstmateTurnView | null | undefined =>
+  foldRunning(
+    running,
+    presses.flatMap(({ intent }) => (isInterrupt(intent) ? [intent] : [])),
+  );
 
 /** How many messages wait above the home's newest. */
 export const sendsIn = (presses: readonly Press[]): number =>
