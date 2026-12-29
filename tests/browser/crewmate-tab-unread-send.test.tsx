@@ -16,8 +16,9 @@ import { openSize, openWindow } from "./window";
  */
 
 const LINE = "Match the dark picture";
+const SAID = "The toggle is in. Tell me if the Settings page needs anything else.";
+const BEGAN = Date.UTC(2026, 10, 30, 17, 1);
 type Answer = { ok: true } | { ok: false; text: string };
-type Lines = { kind: "sent"; text: string }[];
 
 let bridge: FakeBridge;
 let answer: (said: Answer) => void;
@@ -36,31 +37,37 @@ const drawn = () =>
 beforeAll(async () => {
   const home = subscribed(await seededHome());
   bridge = fakeBridge(home);
-  const transcriptOf = home["inf:tasks:crewmate"];
   const detailOf = home["inf:tasks:detail"];
-  if (typeof transcriptOf !== "function" || typeof detailOf !== "function")
-    throw new Error("The seeded home reads its task and its transcript");
-  bridge.answer("inf:tasks:crewmate", async (id) => {
-    const held = (await transcriptOf(id)) as { lines: Lines; revision: string };
-    return new Promise((resolve) => {
-      read = (...added) =>
-        resolve({
-          ...held,
-          revision: `${held.revision}+${added.length}`,
-          lines: [
-            ...held.lines,
-            ...added.map((text, at) => ({
-              kind: "sent",
-              id: `added-${at}`,
-              at: Date.now(),
-              from: "captain",
-              queued: false,
-              text,
-            })),
-          ],
-        } as never);
-    });
-  });
+  if (typeof detailOf !== "function") throw new Error("The seeded home reads its task");
+  bridge.answer(
+    "inf:tasks:crewmate",
+    () =>
+      new Promise((resolve) => {
+        read = (...added) =>
+          resolve({
+            taskId: TASK_ID,
+            earlier: 0,
+            revision: `${2 + added.length}`,
+            lines: [
+              {
+                kind: "brief",
+                id: "u0",
+                at: BEGAN,
+                text: "Goal: add a Theme toggle to Settings, Appearance.",
+              },
+              { kind: "said", id: "u1", at: BEGAN + 60_000, text: SAID },
+              ...added.map((text, at) => ({
+                kind: "sent" as const,
+                id: `added-${at}`,
+                at: Date.now(),
+                from: "captain" as const,
+                queued: false,
+                text,
+              })),
+            ],
+          });
+      }),
+  );
   // The task's browser shows a page someone else drives, so its crewmate's box docks beside it.
   bridge.answer("inf:tasks:detail", async (id) => ({
     ...(await detailOf(id)),
@@ -118,9 +125,7 @@ test("a line sent before the transcript is read stays when it comes without the 
   (await shell()).openCrewmateView(TASK_ID);
   await send();
   read();
-  await expect
-    .poll(() => document.querySelectorAll("[data-crew-log] [data-crew-line]").length)
-    .toBeGreaterThan(1);
+  await expect.element(page.getByText(SAID)).toBeVisible();
   expect(sending()).toEqual([m.phoneCommonSendingEllipsis()]);
   expect(drawn()).toBe(1);
   const why = "This task's crewmate has not started yet.";
