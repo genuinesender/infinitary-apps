@@ -33,7 +33,7 @@ export type Pressed<Move> = {
   held?: true;
   /** The home did it. */
   made?: true;
-  /** Refused before a later press that takes its words down. */
+  /** Refused or lost before a later press that takes its words down. */
   past?: true;
 };
 
@@ -68,7 +68,7 @@ export type HomeRules<Move, List> = {
   replaceable: (list: List) => boolean;
   /** The answer this home words a refusal of the move with; any other move's refusal is an error. */
   refusal: (move: Move) => unknown;
-  /** Whether a move takes down the words of a refused one on another place; on its own place it always does. */
+  /** Whether a move takes down the words standing for one on another place; on its own place it always does a refusal's. */
   alsoClears?: (move: Move, earlier: Move) => boolean;
 };
 
@@ -113,11 +113,13 @@ export class SlowHome<Move extends string, List> {
 
   async press(move: Move, press: () => void): Promise<void> {
     const pressed: Pressed<Move> = { move, sent: 0 };
-    const clears = (earlier: Move) =>
-      this.rules.place(earlier) === this.rules.place(move) ||
-      this.rules.alsoClears?.(move, earlier) === true;
+    const { place, alsoClears } = this.rules;
     for (const one of this.pressed)
-      if (one.heard === "refused" && clears(one.move)) one.past = true;
+      if (
+        (one.heard === "refused" && place(one.move) === place(move)) ||
+        alsoClears?.(move, one.move)
+      )
+        one.past = true;
     this.pressed.push(pressed);
     this.pressing = pressed;
     const before = shell().presses.map(({ id }) => id);
