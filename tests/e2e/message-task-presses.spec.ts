@@ -574,13 +574,14 @@ test("a message or task press is drawn within a tenth of a second on a distant l
   const rounds = Array.from({ length: ROUNDS }, (_, index) => index);
   const two = await harbour(
     [
+      // First, since a lane draws only its first tiles and each of these is dragged on the board.
+      ...rounds.map((round) => waiting(`move-${round}`, `Sound leg ${round}`)),
       held("crew", "Survey the reef"),
       held("crew-2", "Survey the bay"),
       ...rounds.flatMap((round) => [
         planned(`start-${round}`, `Chart leg ${round}`),
         planned(`beside-${round}`, `Buoy leg ${round}`),
         planned(`begun-${round}`, `Light leg ${round}`),
-        waiting(`move-${round}`, `Sound leg ${round}`),
         idle(`close-${round}`, `Fold leg ${round}`),
         planned(`drop-${round}`, `Coil leg ${round}`),
         { id: `resume-${round}`, title: `Mend leg ${round}`, status: "interrupted" as const },
