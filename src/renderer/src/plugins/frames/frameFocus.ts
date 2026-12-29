@@ -325,17 +325,28 @@ function whenFrameHoldsFocus(
  * page goes on naming that frame when the captain's click moves focus
  * straight into another one (`focusFrame`, `giveFocusBack`), so a page that never names
  * this frame asks where Chromium itself has focus (`inf:frames:focused`),
- * which only his click or key moves into a frame in the app.
+ * which only his click or key moves into a frame in the app. It asks as the
+ * gesture comes, since waiting out the frames first put a tenth of a second
+ * before what the press shows, and again after them, since focus may arrive
+ * later than the gesture.
  */
 export function frameHoldsFocus(frame: () => HTMLIFrameElement | null): Promise<boolean> {
-  return new Promise((resolve) =>
+  return new Promise((resolve) => {
+    if (!provesFocus() && !holdsAdmittedFocus(frame()))
+      chromiumFocusIn(frame()).then(
+        (held) => {
+          if (held) resolve(true);
+        },
+        // The ask after the frames answers for both.
+        () => {},
+      );
     whenFrameHoldsFocus(
       frame,
       () => resolve(true),
       GESTURE_FOCUS_FRAMES,
       () => resolve(provesFocus() ? provedFocusIn(frame()) : chromiumFocusIn(frame())),
-    ),
-  );
+    );
+  });
 }
 
 /**

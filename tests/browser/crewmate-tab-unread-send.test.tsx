@@ -29,7 +29,7 @@ const field = () => page.getByRole("textbox", { name: CREWMATE_WORDS.field });
 const sending = () =>
   [...document.querySelectorAll("[data-crew-sending]")].map((mark) => mark.textContent);
 const drawn = () =>
-  [...document.querySelectorAll("[data-crew-log], [data-browser-crew]")]
+  [...document.querySelectorAll("[data-crew-log]")]
     .map((log) => log.textContent ?? "")
     .join()
     .split(LINE).length - 1;
