@@ -221,7 +221,11 @@ A press whose answer was lost, in a part of Settings since left, is said there a
   the same for messages, one task and one crewmate,
   with the board open alone and beside the task's record.
 - [`../src/shared/intents.test.ts`](../src/shared/intents.test.ts): each kind's fold and evidence, over the fixture the phones replay.
-- [`../src/core/tasks/pressedReading.test.ts`](../src/core/tasks/pressedReading.test.ts): a drop, close as done, queue or unqueue is drawn with nothing the home's own reading leaves out, against a real record.
+- [`../src/core/tasks/pressedReading.test.ts`](../src/core/tasks/pressedReading.test.ts):
+  a drop,
+  close as done,
+  queue or unqueue is drawn with nothing the home's own reading leaves out,
+  against a real record.
 - [`../src/renderer/src/app/predictedCards.test.ts`](../src/renderer/src/app/predictedCards.test.ts): where a refused or unconfirmed press leaves its card and words.
 - [`../src/renderer/src/cards/stageSlots.test.ts`](../src/renderer/src/cards/stageSlots.test.ts) and [`../tests/browser/card-refusal-same-body.test.tsx`](../tests/browser/card-refusal-same-body.test.tsx):
   a card pressed away comes back as the same page when refused.
