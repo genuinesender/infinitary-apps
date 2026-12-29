@@ -29,6 +29,7 @@ import {
   recordTab,
 } from "./rails";
 import { HELD_TURNS_MARKER, heldTurns } from "./scenarios/heldTurns";
+import { stageAtRest } from "./stack";
 import {
   boardEntry,
   boardMenu,
@@ -117,6 +118,14 @@ async function harbour(
   const two = await distantHome(
     () => launchApp({ ...models, scenarios: [heldTurns], env: { ...models.env, ...HOME } }),
     link,
+  );
+  // Both models at the level the seeded work runs at, so its menu lists one beside the other.
+  await two.home.page.evaluate(
+    async (models) => {
+      for (const model of models)
+        await window.infinitary.models.setSlotMembership(model, "medium", true);
+    },
+    [RUNNING.key, PICK.key],
   );
   await two.home.page.evaluate(async (name) => {
     const { projects } = await window.infinitary.tasks.board();
@@ -250,6 +259,10 @@ test("a message is drawn before the link carries it, and is taken back at the pr
     });
 
     await test.step("taking it back marks it at the press, by the pointer", async () => {
+      // The open conversation stands where the strip draws the last turn.
+      await stageAtRest(page);
+      await page.keyboard.press("Escape");
+      await expect(conversation(page)).toHaveCount(0);
       await expect(mateBubble(page)).toHaveAttribute("data-state", "reply", { timeout: 30_000 });
       link.hold("to the home");
       await yourBubble(page).hover();
@@ -390,9 +403,10 @@ test("a task press is drawn on the row, the record and the board before the link
       link.hold("to the home");
       await recordBarButton(page, "next").click();
       await expect(recordBar(page)).toHaveAttribute("data-record-next", "starting");
-      expect((await own("resume")).activity).toBe("interrupted");
+      const continues = async () => (await own("resume")).moves?.["continue-task"].ok;
+      expect(await continues()).toBe(true);
       link.release();
-      await expect.poll(async () => (await own("resume")).activity).not.toBe("interrupted");
+      await expect.poll(continues).toBe(false);
 
       await openRecord(page, key("close"), "close");
       await recordCard(page).locator("[data-record-close-done]").click();

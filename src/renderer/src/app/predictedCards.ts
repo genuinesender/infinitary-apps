@@ -9,6 +9,7 @@ import { markedTakenBack, type ShownTurn, turnEvidence } from "@shared/turnInten
 import { retainCardReadingPlaces } from "../cards/cardReadingPlace";
 import { noteMessageDrawn } from "../cards/drawnMessages";
 import { requestCharacterNotice } from "../character/emoteSignal";
+import { changesOffWords, isView } from "../devices/viewWords";
 import { askThread } from "./askThread";
 import { readCardsAgain } from "./cardsReadAgain";
 import { heldCrew, heldTasks, namedTaskPress } from "./homeTasks";
@@ -130,6 +131,11 @@ const sentRequests = new Map<number, Sent>();
 let gathering: { event: SentEvent; at: number }[] | null = null;
 /** Draws what gathered: set by the slice, which alone writes the store. */
 let drawGathered: (sent: readonly { event: SentEvent; at: number }[]) => void = () => {};
+/**
+ * Why no press can go now, in words; null while the home hears them. Narrower than `linkNow`, since a
+ * window that only reads may still send a message. Set by the slice, which reads the store.
+ */
+let awayWords: () => string | null = () => null;
 let readings = 0;
 let confirming = false;
 /** An answer was lost while a confirming read was out, which cannot speak for it. */
@@ -199,12 +205,15 @@ export function drawnSteers(s: Pick<ShellState, "presses">): readonly DrawnSteer
 /**
  * Sends one change request and answers as its caller would hear it, except
  * that a lost answer is no error while the press is drawn: it stays until a
- * reading settles it, and `unconfirmed` runs if it was never made.
+ * reading settles it, and `unconfirmed` runs if it was never made. Out of the
+ * home's reach nothing is sent or drawn: it is refused here, in words.
  */
 export async function sendPress<T>(
   send: () => Promise<T>,
   unconfirmed?: () => void,
 ): Promise<PressAnswer<T>> {
+  const away = awayWords();
+  if (away) throw new Error(away);
   const { answered, request } = sendWatched(send);
   const sent = request.id === undefined ? undefined : sentRequests.get(request.id);
   if (sent) sent.unconfirmed = unconfirmed;
@@ -533,6 +542,10 @@ export function predictionSlice(
       pressed.push(press);
     }
     if (pressed.length > 0) advance({ kind: "pressed", presses: pressed });
+  };
+  awayWords = () => {
+    const { thisMac } = get();
+    return isView(thisMac) && thisMac.contact !== "in-reach" ? changesOffWords(thisMac) : null;
   };
   drawGathered = draw;
 

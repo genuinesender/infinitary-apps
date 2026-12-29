@@ -2,11 +2,12 @@ import type { Card, CardMessage } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
 import { LOST_ANSWER } from "@shared/lostAnswer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendChange } from "./predictedCards";
 import { noteNativeFocusPress } from "./presses";
 import { PRESS_WAIT_MS } from "./pressLedger";
 import { stackOf } from "./stack";
 import { useShellStore } from "./store";
-import { card, DECIDE, resetShell, settle, throughDoor } from "./storeTestKit";
+import { card, DECIDE, resetShell, settle, throughDoor, viewOfOlderHome } from "./storeTestKit";
 
 /**
  * The approved plan for "almost every action i take has a delay": where a
@@ -360,4 +361,17 @@ it("keeps a card up while the home alone can say what its open-browser choice do
   void state().actOnCard("sign-in", "go");
   expect(stackIds()).toEqual(["sign-in"]);
   expect(state().pendingCardActions["sign-in"]).toEqual({ actionId: "go" });
+});
+
+// The approved plan: while reconnecting a press is refused as it is made, and nothing lands late.
+it("refuses a press made out of the home's reach, naming that computer, and sends nothing", async () => {
+  const pin = vi.fn(async () => ({ ok: true as const }));
+  useShellStore.setState({
+    thisMac: { ...viewOfOlderHome.thisMac, contact: "lost" },
+  });
+  await expect(sendChange(pin)).rejects.toThrow(
+    m.shellCardSearchWaitForComputer({ mac: viewOfOlderHome.thisMac.name }),
+  );
+  expect(pin).not.toHaveBeenCalled();
+  expect(state().presses).toEqual([]);
 });
