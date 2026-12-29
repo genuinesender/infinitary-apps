@@ -114,7 +114,7 @@ test("a tag refused while its record is open is said there alone", async () => {
 
 test("a model switch lost after its record was closed is said above the message box", async () => {
   await userEvent.click(record()?.querySelector("[data-record-model-menu]") as HTMLElement);
-  await userEvent.click(page.getByRole("menuitem", { name: /^Low/ }));
+  await userEvent.click(page.getByRole("menuitem", { name: m.uiSlotLow() }));
   await userEvent.click(page.getByRole("menuitemradio", { name: /Tide Small/ }));
   await expect
     .poll(() => bridge.requests("inf:task:switch-model"))
