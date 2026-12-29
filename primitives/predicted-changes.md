@@ -61,6 +61,7 @@ One writer: `predictedCards.ts` alone writes the drawn cards, threads, last turn
 Code that needs what the first mate's computer really holds reads `homeCardsOf`, `homeThreadOf` or `homeTurnOf`, or a saved view's `saved`.
 An open conversation folds its own page (`foldPage`) and hands each page it reads to the ledger (`heardPage`),
 since a message that waits for Try again may be older than the last turn's two rounds.
+A round is told as a message by its `askId`, never by its own `id`, which is its place in the record.
 
 ## Operations and lifecycle
 

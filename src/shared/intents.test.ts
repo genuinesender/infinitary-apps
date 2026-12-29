@@ -161,14 +161,15 @@ describe("the messages' half", () => {
     });
   // docs/composer.md, "Interrupting your first mate": Try again stands in the conversation too.
   it("a Try again puts the message on its way in the conversation's own page, and only that one", () => {
-    const aside = (id: string): ConversationRound => ({
+    const aside = (askId: string, row: number): ConversationRound => ({
       kind: "message",
-      id,
+      id: `a:${String(row).padStart(19, "0")}`,
+      askId,
       at: 1_791_200_000_000,
       you: "Trim the lamps",
       reply: { text: "Interrupted", interrupted: true },
     });
-    const page = [aside("ask-lamps"), aside("ask-rope")];
+    const page = [aside("ask-lamps", 42), aside("ask-rope", 41)];
     expect(foldPage(page, ["ask-lamps"])).toEqual([
       { ...page[0], reply: null, sending: true },
       page[1],

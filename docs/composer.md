@@ -594,6 +594,7 @@ What the press does to the turn is `docs/firstmate-runaway-hardening.md`, "The p
 - **A press** asks nothing first, names the turn the window showed and puts the cursor in the message box; the draft, its files and its Replaces your last message mark stay.
   From the press until the turn ends, the button is at rest and the first mate's line reads Interrupting…
 - **Try again** stands beside Interrupted on the round above the box and in the conversation (`TryAgain`), and puts that message back to the first mate; a press in one window takes it from the others.
+  In the conversation each round names its message (`askId`); a page from an older home names none, so there it stands only on the messages the last turn names.
   From the press until its answer, the round reads Sending…
 - **A press that was not made** goes back, and the line above the message box says why (`primitives/predicted-changes.md`).
 

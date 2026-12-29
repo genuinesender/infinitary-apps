@@ -14,6 +14,7 @@ import type { TaskDetail } from "@shared/tasks";
 import {
   markedTakenBack,
   markedTriedAgain,
+  roundHolds,
   type ShownTurn,
   turnEvidence,
   turnHolds,
@@ -643,7 +644,7 @@ export function predictionSlice(
         ...(before ? { before } : {}),
       });
       pages.push(...rounds);
-      sought = sought.filter((ask) => !rounds.some(({ id }) => id === ask));
+      sought = sought.filter((ask) => !rounds.some((round) => roundHolds(round, ask)));
       const oldest = rounds.at(-1);
       before = more && oldest ? { at: oldest.at, id: oldest.id } : undefined;
     } while (sought.length > 0 && before);

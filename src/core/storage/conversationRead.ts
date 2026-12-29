@@ -242,6 +242,7 @@ function roundOf(
     if (card && row.typed_card_id && row.typed_line !== null) {
       return {
         id,
+        askId: row.ask_id,
         at,
         kind: "reply",
         card,
@@ -255,6 +256,7 @@ function roundOf(
     }
     return {
       id,
+      askId: row.ask_id,
       at,
       kind: "message",
       you,

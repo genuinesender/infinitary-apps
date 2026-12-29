@@ -147,7 +147,8 @@ function fallbackRounds(turn: ShownTurn | null): ReadRound[] {
 /**
  * The rounds read, newest first, as the window now knows them: the messages
  * sent since the read before them, one taken back since marked so, and one
- * with a Try again on its way drawn as sending.
+ * with a Try again on its way drawn as sending. A message set aside that an
+ * older home's page does not name takes its name from the last turn.
  */
 function currentRounds(
   loaded: Loaded,
@@ -170,9 +171,14 @@ function currentRounds(
   const again = new Map(
     held.flatMap((said) => (said.askId && !waitsAgain(said) ? [[said.askId, said.reply]] : [])),
   );
-  const rounds = foldPage(loaded.rounds, tries).map((round) => {
-    if (!("reply" in round) || !waitsAgain(round)) return round;
-    const reply = again.get(round.id);
+  const named = loaded.rounds.map((round) => {
+    if (!("reply" in round) || round.askId || !waitsAgain(round)) return round;
+    const askId = held.find(({ sentAt }) => sentAt === round.at)?.askId;
+    return askId ? { ...round, askId } : round;
+  });
+  const rounds = foldPage(named, tries).map((round) => {
+    if (!("reply" in round) || !round.askId || !waitsAgain(round)) return round;
+    const reply = again.get(round.askId);
     return reply === undefined ? round : { ...round, reply };
   });
   if (since.length === 0 && takenBack.size === 0) return rounds;

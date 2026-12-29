@@ -184,10 +184,16 @@ const noteOf = (id: "a" | "b") =>
     noteDone: noteDoneOf(`HAR-${id}`, id === "a"),
   });
 
-const round = (id: string, reply: { text: string; interrupted?: true } | null) =>
-  ({ id, at: AT, kind: "message", you: "Which lamps are out?", reply }) as ConversationRound & {
-    reply: typeof reply;
-  };
+/** A round as the record pages it: its id is its place, and its message is named beside it. */
+const round = (askId: string, reply: { text: string; interrupted?: true } | null) =>
+  ({
+    id: `a:${askId.slice(4).padStart(19, "0")}`,
+    askId,
+    at: AT,
+    kind: "message",
+    you: "Which lamps are out?",
+    reply,
+  }) satisfies ConversationRound;
 
 const boardOf = (tasks: TaskView[]) =>
   ({
@@ -373,7 +379,7 @@ class Home extends SlowHome<Move, List> {
 
   /** No list tells of it but the turn the first mate then starts, once it is free. */
   tryAgain(ask = "ask-1"): void {
-    if (ask === this.older.id) {
+    if (ask === this.older.askId) {
       this.older = { ...this.older, reply: null };
       return;
     }

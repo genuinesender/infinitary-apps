@@ -45,6 +45,13 @@ const roundBase = {
   at: z.number(),
 };
 
+/**
+ * The message's own id, which Try again names (`tryAgainRequestSchema`); the
+ * round's `id` is its place in the record. Absent from an older core, and on a
+ * line that is no message.
+ */
+const messageAsk = { askId: z.string().optional() };
+
 /** What a round the captain typed carries of the files it sent (docs/composer.md, "Files you sent"). */
 const sentFilesFields = {
   /** The text files it sent, pasted or dropped, by name and size. */
@@ -61,6 +68,7 @@ export const conversationRoundSchema = z.discriminatedUnion("kind", [
   // A message to the first mate in the main message box.
   z.object({
     ...roundBase,
+    ...messageAsk,
     kind: z.literal("message"),
     /** The captain's words; empty for a message that was only pictures. */
     you: z.string(),
@@ -98,6 +106,7 @@ export const conversationRoundSchema = z.discriminatedUnion("kind", [
   // A line the captain typed under a card.
   z.object({
     ...roundBase,
+    ...messageAsk,
     kind: z.literal("reply"),
     card: conversationCardSchema,
     you: z.string(),

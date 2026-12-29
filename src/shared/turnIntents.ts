@@ -64,6 +64,10 @@ const roundsOf = (turn: LastTurn): LastRound[] => [turn, ...(turn.previous ? [tu
 export const turnHolds = (turn: LastTurn | null, ask: string): boolean =>
   turn !== null && roundsOf(turn).some((round) => round.askId === ask);
 
+/** Whether a round of the conversation is the message `ask`; a round's own id is its place in the record. */
+export const roundHolds = (round: ConversationRound, ask: string): boolean =>
+  "askId" in round && round.askId === ask;
+
 /**
  * `pages` are rounds of the conversation just read: a message that waits for Try
  * again may be older than the last turn's two, and only a page then says it went.
@@ -76,7 +80,7 @@ export function turnEvidence(
   if (intent.kind === "tryAgain") {
     const round =
       (turn && roundsOf(turn).find((each) => each.askId === intent.ask)) ??
-      pages.find((each) => each.id === intent.ask);
+      pages.find((each) => roundHolds(each, intent.ask));
     if (!round) return "lacks";
     if ("takenBack" in round && round.takenBack) return "void";
     return "reply" in round && waitsAgain(round) ? "lacks" : "holds";
@@ -119,7 +123,8 @@ export function foldPage<T extends ConversationRound>(
   rounds: readonly T[],
   tries: readonly string[],
 ): readonly (T & { sending?: true })[] {
-  const tried = (round: T) => tries.includes(round.id) && "reply" in round && waitsAgain(round);
+  const tried = (round: T) =>
+    "reply" in round && waitsAgain(round) && tries.some((ask) => roundHolds(round, ask));
   if (!rounds.some(tried)) return rounds;
   return rounds.map((round) =>
     tried(round) ? { ...round, reply: null, sending: true as const } : round,
