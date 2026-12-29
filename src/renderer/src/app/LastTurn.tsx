@@ -359,12 +359,14 @@ function MateLine({
     // The first words take the working words' place at once, and the reply
     // line takes theirs at once: the words are already on screen, and a
     // leave would hold the first of them back. A message that arrived says so
-    // at once too: a home close by would otherwise fade a word just drawn.
+    // at once too: a home close by would otherwise fade a word just drawn. So
+    // does a message pressed to go again: a press is drawn as it is made.
     if (
       shownRef.current === null ||
       shownRef.current.kind === "sending" ||
       shownRef.current.kind === "writing" ||
       next?.kind === "writing" ||
+      next?.kind === "sending" ||
       prefersReducedMotion()
     ) {
       setShown(next);

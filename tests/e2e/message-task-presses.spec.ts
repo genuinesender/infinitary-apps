@@ -10,7 +10,14 @@ import type { TaskDetail } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
 import { crewComposer, crewmateView, sentWords } from "./crewmateTab";
 import { seedRepo } from "./githubStub";
-import { bubbleWords, conversation, conversationYou, mateBubble, yourBubble } from "./lastTurn";
+import {
+  bubbleWords,
+  conversation,
+  conversationReplies,
+  conversationYou,
+  mateBubble,
+  yourBubble,
+} from "./lastTurn";
 import { type LaunchedApp, launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { measured, PERF_TAG } from "./perf";
@@ -324,21 +331,15 @@ test("an interrupt and its Try again are drawn before the link carries them, and
       await expect(page.locator(INTERRUPT)).toHaveCount(0);
     });
 
-    await test.step("Try again reads Sending at the press, on the strip and in the open conversation, and is answered once", async () => {
+    await test.step("Try again on the strip reads Sending at the press, and is answered once", async () => {
       link.hold("to the home");
       await pressKey(tryAgain(page), "Enter");
       await expect(mateBubble(page)).toHaveAttribute("data-state", "sending");
       await expect(tryAgain(page)).toHaveCount(0);
       const still = await home.page.evaluate(() => window.infinitary.conversation.lastTurn());
       expect(still?.reply?.interrupted).toBe(true);
-      await yourBubble(page).click();
-      await expect(conversation(page).locator('[data-state="sending"]')).toHaveCount(1);
       link.release();
-      await expect(conversation(page)).toContainText(AFTER_HANG_LINE, { timeout: 30_000 });
-      await expect(conversationYou(page)).toHaveText([HANGS_ONCE_WORDS]);
-      await stageAtRest(page);
-      await page.keyboard.press("Escape");
-      await expect(mateBubble(page)).toHaveText(AFTER_HANG_LINE);
+      await expect(mateBubble(page)).toHaveText(AFTER_HANG_LINE, { timeout: 30_000 });
     });
 
     await test.step("an interrupt the drop took before it arrived goes back, and the turn runs on", async () => {
@@ -356,6 +357,26 @@ test("an interrupt and its Try again are drawn before the link carries them, and
       const { turn } = await running();
       expect(turn?.id).toBe(before);
       expect(turn?.stopping).toBeFalsy();
+    });
+
+    await test.step("Try again in the open conversation reads Sending at the press, and says nothing twice", async () => {
+      await page.locator(INTERRUPT).click();
+      await expect(mateBubble(page)).toHaveText(m.shellLastTurnInterrupted(), { timeout: 30_000 });
+      await yourBubble(page).click();
+      const again = conversation(page).locator("[data-try-again]");
+      await expect(again).toBeVisible();
+      link.hold("to the home");
+      await pressKey(again, "Enter");
+      await expect(conversation(page).locator('[data-state="sending"]')).toHaveCount(1);
+      await expect(again).toHaveCount(0);
+      link.release();
+      await expect(conversation(page).locator('[data-state="sending"]')).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      await expect(conversationReplies(page)).toHaveText([AFTER_HANG_LINE, AFTER_HANG_LINE], {
+        timeout: 30_000,
+      });
+      await expect(conversationYou(page)).toHaveText([HANGS_ONCE_WORDS, `${HANGS_ONCE_WORDS} 2`]);
     });
   } finally {
     await two.close();
