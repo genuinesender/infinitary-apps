@@ -159,7 +159,7 @@ test("Try again in the open conversation names the message, and stands only wher
   const reply = { text: "Interrupted", interrupted: true as const };
   const sentAt = Date.now() - 200_000;
   const round = (row: number, you: string, at: number, askId?: string) => ({
-    kind: "message",
+    kind: "message" as const,
     id: `a:${String(row).padStart(19, "0")}`,
     at,
     you,
