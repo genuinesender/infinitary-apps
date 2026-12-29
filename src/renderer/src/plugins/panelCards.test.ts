@@ -195,9 +195,9 @@ describe("who asked for a card", () => {
     await expect(act("other", undefined)).rejects.toThrow("is not one of a panel's card actions");
   });
 
-  // "Each press is drawn within 100 ms" (primitives/predicted-changes.md): a press in a panel while
-  // the page still names the board it opened last waits for no frame, and focus that Chromium moves
-  // only after the press still counts.
+  // "The window shows what the press changes within a frame" (primitives/predicted-changes.md): a
+  // press in a panel while the page still names the board it opened last waits for no frame, and
+  // focus that Chromium moves only after the press still counts.
   it("in a frame the page does not name: at the front once Chromium says that frame has focus", async () => {
     const frame = { name: "tasks" } as HTMLIFrameElement;
     vi.stubGlobal("document", { activeElement: { name: "board" } });
