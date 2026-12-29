@@ -44,19 +44,21 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 // or the first mate's turn, with the board open, for the few that cross them, and for each task
 // move alone with the task's record open beside the board; for a line to a crewmate alone, with
 // another, or with a close or a change at the home beside it, also from the tab's opening on, its
-// transcript still being read; at most one drop of the link, and none from an interrupt with Try
-// again after it, whose readings land in too many orders. The first mate's computer and the link
-// are the stand-in in ./pressOrdersKit.ts; the link asks after a drop about a message and a line
-// to a crewmate.
+// transcript still being read; for a Try again alone on a message older than the last turn, with
+// the conversation open on the page that holds it; at most one drop of the link, and none from an
+// interrupt with Try again after it, whose readings land in too many orders. The first mate's
+// computer and the link are the stand-in in ./pressOrdersKit.ts; the link asks after a drop about
+// a message and a line to a crewmate.
 // Not reached: a stop or a switch beside a line whose transcript is still being read; a
 // crewmate's own computer whose clock runs behind the first mate's; three presses under way, two
 // drops, the real socket, and a message another window sends meanwhile, which reads as the one
 // sent here arriving, as on the phones. Rule 3 is not read while two presses share a place,
-// except as a count of lines and messages, or a close ends what the other pressed on. Rule 6 is
+// except as a count of lines and messages, or a close ends what the other pressed on, nor for an
+// interrupt beside the turn's own end or a Try again beside one made elsewhere. Rule 6 is
 // read for the last press alone where the line above the message box says it, which the next
-// press takes down, and its words are not read for a press that shares its place with another or
-// whose task the other closed, except that each refused or lost line says so: those are the
-// presses that may end as if made.
+// press takes down, and its words are not read for a press that shares its place with another,
+// whose task the other closed, or that stands in one of those last two pairs, except that each
+// refused or lost line says so: those are the presses that may end as if made.
 
 const TASK_MOVES = [
   "start t",
