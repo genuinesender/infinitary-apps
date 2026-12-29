@@ -25,6 +25,7 @@ import { focusPanelCard } from "../app/shellCommands";
 import type { RecordView } from "../app/stack";
 import { useShellStore } from "../app/store";
 import { useModelNames } from "../app/useModelNames";
+import { useTaskChange } from "../app/useTaskChange";
 import { useProjectFact } from "../character/crew/useCrewBoard";
 import { ResponseCard } from "../design/cards/ResponseCard";
 import { RecordCell, TaskFactRows, TaskFactStrip, useMinute } from "../design/core/TaskFacts";
@@ -247,6 +248,7 @@ export function RecordCard({
   onPicture: ComponentProps<typeof HtmlCardBody>["onPicture"];
 }) {
   const active = useStageRole() === "shown";
+  const change = useTaskChange();
   const [detail, setDetail] = useState<TaskDetail | null>(null);
   /** How many times the record's read failed since it last answered. */
   const [failures, setFailures] = useState(0);
@@ -380,7 +382,7 @@ export function RecordCard({
     else await window.infinitary.cards.showPast(cardId).catch(() => {});
   };
   const runOp = async (op: TaskLifecycleOp, review?: DropTaskReview) => {
-    const result = await sendChange(() => window.infinitary.task.run(taskId, op, review));
+    const result = await change(taskId, () => window.infinitary.task.run(taskId, op, review));
     if (!result.ok) throw new Error(result.text);
     // Start, Start again and Drop task leave the record on acknowledgement:
     // the host accepts a Start only once the task reads Starting, and a start
@@ -540,21 +542,24 @@ export function RecordCard({
               ...(detail.computerMove ? { computerMove: detail.computerMove } : {}),
               options: () => window.infinitary.task.moveOptions(taskId),
               move: (to, leaveBehind) =>
-                leaveBehind
-                  ? window.infinitary.task.move(taskId, to, { leaveBehind: true })
-                  : window.infinitary.task.move(taskId, to),
+                change(taskId, () =>
+                  leaveBehind
+                    ? window.infinitary.task.move(taskId, to, { leaveBehind: true })
+                    : window.infinitary.task.move(taskId, to),
+                ),
             }}
             closeDone={{
               offered: recordOffersCloseDone(detail),
-              close: () => sendChange(() => window.infinitary.task.closeDone(taskId)),
+              close: () => change(taskId, () => window.infinitary.task.closeDone(taskId)),
             }}
             {...(detail.modelSwitch
               ? {
                   modelSwitch: {
                     view: detail.modelSwitch,
-                    keep: () => sendChange(() => window.infinitary.task.switchModel(taskId, null)),
+                    keep: () =>
+                      change(taskId, () => window.infinitary.task.switchModel(taskId, null)),
                     switchNow: () =>
-                      sendChange(() => window.infinitary.task.switchModel(taskId, "now")),
+                      change(taskId, () => window.infinitary.task.switchModel(taskId, "now")),
                   },
                 }
               : {})}
@@ -562,9 +567,10 @@ export function RecordCard({
               ? {
                   effortSwitch: {
                     view: detail.effortSwitch,
-                    keep: () => sendChange(() => window.infinitary.task.switchEffort(taskId, null)),
+                    keep: () =>
+                      change(taskId, () => window.infinitary.task.switchEffort(taskId, null)),
                     changeNow: () =>
-                      sendChange(() => window.infinitary.task.switchEffort(taskId, "now")),
+                      change(taskId, () => window.infinitary.task.switchEffort(taskId, "now")),
                   },
                 }
               : {})}

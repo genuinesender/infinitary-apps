@@ -1,8 +1,8 @@
 import * as m from "@shared/i18n/messages.generated";
 import type { TaskDetail } from "@shared/tasks";
 import { useState } from "react";
-import { sendChange } from "../app/predictedCards";
 import { useProjectTags } from "../app/useProjectTags";
+import { useTaskChange } from "../app/useTaskChange";
 import { RowMenu } from "../design";
 
 /**
@@ -15,6 +15,7 @@ export function RecordTags({ detail }: { detail: TaskDetail }) {
   const projectTags = useProjectTags(detail.projectId);
   const carried = detail.tags ?? [];
   const [refusal, setRefusal] = useState<string | null>(null);
+  const change = useTaskChange();
   if (projectTags.length === 0 && carried.length === 0) return null;
   const on = new Set(carried.map((tag) => tag.id));
   const flip = (tagId: string) => {
@@ -22,12 +23,12 @@ export function RecordTags({ detail }: { detail: TaskDetail }) {
     if (next.has(tagId)) next.delete(tagId);
     else next.add(tagId);
     setRefusal(null);
-    sendChange(() => window.infinitary.task.tags(detail.id, [...next])).then(
+    change(detail.id, () => window.infinitary.task.tags(detail.id, [...next])).then(
       (result) => {
-        if (!result.ok) setRefusal(result.text || m.recordTagsFailed());
+        if (!result.ok) setRefusal(result.text);
       },
       (caught: unknown) =>
-        setRefusal((caught instanceof Error && caught.message) || m.recordTagsFailed()),
+        setRefusal(caught instanceof Error ? caught.message : m.recordTagsFailed()),
     );
   };
   return (

@@ -164,12 +164,7 @@ describe("a Done group whose closed rows were left out", () => {
   });
 });
 
-/**
- * A row's pin (INF-3127) is the task's: a minimized card with no task
- * behind it lists among the tasks, but the app has no task to pin there,
- * so its row carries no pin (review of INF-3138).
- */
-// The approved plan: a control stands as pressed until the app answers it, and says its own refusal.
+// primitives/predicted-changes.md: a control stands as pressed until the app answers it, and says its own refusal.
 describe("two rows pressed before the first is answered", () => {
   const waits = {
     startPolicy: "on-request",
@@ -224,6 +219,11 @@ describe("two rows pressed before the first is answered", () => {
   });
 });
 
+/**
+ * A row's pin (INF-3127) is the task's: a minimized card with no task
+ * behind it lists among the tasks, but the app has no task to pin there,
+ * so its row carries no pin (review of INF-3138).
+ */
 describe("a row's pin", () => {
   const pinned = (row: PanelTaskRow) =>
     renderToStaticMarkup(

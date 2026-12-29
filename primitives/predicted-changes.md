@@ -47,6 +47,9 @@ Do not queue a press for later: out of reach, it is refused where it is made, in
 - The window's lists: `predictionSlice`, `sendPress`, `sendChange` and `pressTogether` in [`../src/renderer/src/app/predictedCards.ts`](../src/renderer/src/app/predictedCards.ts).
   `sendChange` is `sendPress` for a control that says a refusal in its own line:
   a lost press answers it only once it has ended, as made or with "Could not confirm the change", so the control stands as pressed until then.
+  `useTaskChange` in [`../src/renderer/src/app/useTaskChange.ts`](../src/renderer/src/app/useTaskChange.ts) is `sendChange` for a task's control that says a refusal in its own line and may leave the screen before the answer:
+  on a record,
+  a card or a panel's page.
 - The tasks: every running read of a board, a record or a transcript is held as the first mate's computer sent it in [`../src/renderer/src/app/homeTasks.ts`](../src/renderer/src/app/homeTasks.ts),
   and [`../src/renderer/src/plugins/reads/appExecutor.ts`](../src/renderer/src/plugins/reads/appExecutor.ts) hands each reader that value with the presses drawn over it, with no read of its own.
 
@@ -170,7 +173,11 @@ on its card,
 under its reply, message or line to a crewmate with the words back in the field,
 under its row or in the record's footer,
 in the board's own line,
-or in a line above the message box when its card is not on the stage or its control has no line of its own.
+or in a line above the message box when its card is not on the stage,
+its control has no line of its own,
+or its record, card or panel left the screen before the answer came.
+It is said in one of them alone, so a panel's page that left hears a refusal with no words.
+A lost press that was not made ends without words in one case: its task closed meanwhile, or a later press took over its place.
 Those words go as the card or the control is pressed again, and a card's as it is replied to;
 a message's go as the next message or take back is pressed.
 A button in a card's own body hears its refusal too,
@@ -195,6 +202,9 @@ A press whose answer was lost, in a part of Settings since left, is said there a
 
 ## Checks
 
+- [`../tests/browser/record-closed-before-answer.test.tsx`](../tests/browser/record-closed-before-answer.test.tsx):
+  a refusal or a lost answer that finds its record closed is said above the message box,
+  once.
 - [`../src/shared/changePresses.test.ts`](../src/shared/changePresses.test.ts): every change request a window can send has a class or is named as not yet moved.
 - [`../src/renderer/src/app/pressLedger.bounded.test.ts`](../src/renderer/src/app/pressLedger.bounded.test.ts):
   every order of one or two presses on two cards,

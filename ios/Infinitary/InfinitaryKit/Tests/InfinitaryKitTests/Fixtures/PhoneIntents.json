@@ -204,7 +204,7 @@
     ]
   },
   "tasks": {
-    "about": "A task with a press drawn over it (src/shared/taskIntents.ts), each press made at `at`. `shows` names the fields the press moves; null says the field is gone. Start, Done, Decline and Stop settle as the phones settle them.",
+    "about": "A task with a press drawn over it (src/shared/taskIntents.ts), each press made at `at`. `shows` names the fields the press moves; null says the field is gone. Start, Done, Decline and Stop settle as the phones settle them, except Done with a `note`, whose task stays open for another card: there the answer leaving settles it, where the phones wait for the task to close.",
     "at": 1791210000000,
     "home": [
       {"id": "t-chart", "projectId": "p-harbor", "key": "HAR-1", "title": "Chart the northern entrance", "status": "open", "activity": "idle", "startPolicy": "on-request", "priority": 2, "parentId": null, "blockedBy": [], "flags": {"blocked": false, "held": false, "needsYou": false}, "waitingCardId": null, "children": {"total": 0, "closed": 0}, "closedReason": null, "createdAt": 1791200000000, "updatedAt": 1791203600000},

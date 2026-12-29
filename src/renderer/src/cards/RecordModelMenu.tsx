@@ -9,7 +9,7 @@ import {
 } from "@shared/modelSwitch";
 import { useCallback, useRef, useState } from "react";
 import { noteSwitchOptions } from "../app/homeTasks";
-import { sendChange } from "../app/predictedCards";
+import { useTaskChange } from "../app/useTaskChange";
 import { type CascadeItem, MenuCascade } from "../design/core/MenuCascade";
 import type { RowMenuItem } from "../design/core/MenuPanel";
 import { SlotBadge, SlotBars, slotWords } from "../design/quota/SlotBadge";
@@ -124,6 +124,7 @@ export function RecordModelValue({
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<SwitchOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const change = useTaskChange();
   const read = useRef(0);
 
   const show = useCallback(() => {
@@ -154,7 +155,7 @@ export function RecordModelValue({
 
   const pick = (to: ModelPick) => {
     setError(null);
-    sendChange(() => window.infinitary.task.switchModel(taskId, to))
+    change(taskId, () => window.infinitary.task.switchModel(taskId, to))
       .then((answer) => {
         if (!answer.ok) setError(answer.text);
       })

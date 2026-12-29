@@ -22,7 +22,8 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 // 4. A press is sent at most once.
 // 5. Every press ends, and the window then draws what the home holds.
 // 6. Once all has landed, a press that was not made says why, and one that was made says nothing;
-//    a control of its own is told once, never that a press was made that was not.
+//    a control of its own is told once, and that a press not made was made in one case alone: a lost
+//    one whose task closed, or whose place a later press took over, ends as if made, with no words.
 // 7. A lost press the home never made ends with a reading taken once the link is back, never by
 //    waiting out the timer.
 //
@@ -36,7 +37,9 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 // sends meanwhile, which reads as the one sent here arriving, as on the phones. Rule 3 is not read
 // while two presses share a place, except as a count of lines and messages, or a close ends what
 // the other pressed on. Rule 6 is read for the last press alone where the line above the message
-// box says it, which the next press takes down.
+// box says it, which the next press takes down, and its words are not read for a press that shares
+// its place with another or whose task the other closed, except that each refused or lost line says
+// so: those are the presses that may end as if made.
 
 const TASK_MOVES = [
   "start t",

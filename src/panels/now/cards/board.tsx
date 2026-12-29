@@ -829,7 +829,7 @@ export default function TaskBoardCard({
     const index = lane(from).findIndex((tile) => tile.task.id === task.id);
     followFrom(task.id, from, index);
     const why = await run(task, move.op, move.review);
-    if (!why) {
+    if (why === null) {
       say(move.done);
       return;
     }
@@ -1073,10 +1073,12 @@ export default function TaskBoardCard({
                   (caught: unknown) => (caught instanceof Error ? caught.message : String(caught)),
                 )
               : Promise.resolve(m.nowPanelBoardCannotPin())
-          ).then((why) => (why ? refused(task.id, why) : say(boardPinText(task.key, pinned))));
+          ).then((why) =>
+            why !== null ? refused(task.id, why) : say(boardPinText(task.key, pinned)),
+          );
         } else if (entry.id === "continue") {
           void run(task, "continue-task").then((why) =>
-            why ? refused(task.id, why) : say(boardDoneText(task, "continue-task")),
+            why !== null ? refused(task.id, why) : say(boardDoneText(task, "continue-task")),
           );
         } else if (entry.target) {
           void perform(task, tileLane, entry.target);

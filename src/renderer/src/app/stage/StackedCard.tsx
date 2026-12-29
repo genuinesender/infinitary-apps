@@ -105,7 +105,6 @@ import type { CardMount } from "../cardActions";
 import { endedUnsent } from "../cardDrafts";
 import { mainMessageRefusal } from "../composer";
 import { useCommandKeys } from "../keyHints";
-import { sendChange } from "../predictedCards";
 import { pressInputOf } from "../pressInput";
 import {
   folderAddedWords,
@@ -116,6 +115,7 @@ import {
 import { homeTakesReviewModels } from "../reviewModelPicks";
 import { withoutKey } from "../stack";
 import { useShellStore } from "../store";
+import { useTaskChange } from "../useTaskChange";
 import { drawnBody, factStripOf } from "./entryView";
 
 /**
@@ -1366,6 +1366,7 @@ function AnswerDone({ done }: { done: NonNullable<Card["answerDone"]> }) {
   const doneKeys = useCommandKeys("cards.done");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const change = useTaskChange();
   return (
     <div
       data-answer-done=""
@@ -1385,7 +1386,7 @@ function AnswerDone({ done }: { done: NonNullable<Card["answerDone"]> }) {
         note={done.restWords || undefined}
         onClick={() => {
           setBusy(true);
-          void sendChange(() => window.infinitary.task.run(done.taskId, "answer-done"))
+          void change(done.taskId, () => window.infinitary.task.run(done.taskId, "answer-done"))
             .then((result) => {
               if (!result.ok) setError(result.text);
             })

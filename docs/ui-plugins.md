@@ -855,7 +855,12 @@ Activity links every key on its lines and the Knowledge browser the keys in its 
 The captain's answer on FI3-1014: "Asked for once, agreed when you add it, then each move on your click or key".
 `manifest.json` `"moves": true` is a capability like `reads` (`capabilitiesSchema.moves`, `PLUGIN_HOST_SUPPORT.moves`): the consent card of a panel from elsewhere says in its Moves row "Your tasks when you click: queue, start and drop", and under Full details "Your tasks, each only when you click or press a key in it.
 It can never merge or discard.", and an update that adds it asks again, because the canonical block differs.
-A panel with the grant gets `PanelProps.tasks.run(taskId, move, review?)` (`panelTasks.ts`): one of the lifecycle moves (`TASK_LIFECYCLE_OPS`), run through the task record's own `inf:task:run` and its write-time checks, answering `{ ok: true }` or the app's words with nothing written.
+A panel with the grant gets `PanelProps.tasks.run(taskId, move, review?)` (`panelTasks.ts`):
+one of the lifecycle moves (`TASK_LIFECYCLE_OPS`),
+run through the task record's own `inf:task:run` and its write-time checks,
+answering `{ ok: true }` or the app's words with nothing written;
+a page that left the screen before the answer gets no words,
+since the line above the message box said them.
 A move counts only from the captain's click or key, gated as pointing is; one made otherwise answers "Only your own click or key in this panel moves a task.
 Nothing was written."
 It lands on the task's record as the captain's, naming the panel: `inf:task:run` carries `{ panel: <title> }`, every history entry the move writes records it (`data.panel`), the record's Activity line says so ("From the Task desk panel.", `condenseActivity`), and the first mate's context names it ("from the Task desk panel").
