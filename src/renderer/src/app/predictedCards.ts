@@ -1,6 +1,10 @@
 import type { Card, CardMessage } from "@shared/cards";
 import type { ChangeEvent, ChangeOutcome } from "@shared/changePresses";
-import type { ConversationRound } from "@shared/conversation";
+import {
+  CONVERSATION_PAGE_MAX,
+  type ConversationCursor,
+  type ConversationRound,
+} from "@shared/conversation";
 import type { CrewTranscript } from "@shared/crewTranscript";
 import type { FirstmateTurnView } from "@shared/firstmateTurn";
 import * as m from "@shared/i18n/messages.generated";
@@ -12,6 +16,7 @@ import {
   markedTriedAgain,
   type ShownTurn,
   turnEvidence,
+  turnHolds,
 } from "@shared/turnIntents";
 import { retainCardReadingPlaces } from "../cards/cardReadingPlace";
 import { noteMessageDrawn } from "../cards/drawnMessages";
@@ -619,6 +624,34 @@ export function predictionSlice(
   };
   drawGathered = draw;
 
+  /** Reads the conversation back to each message of a lost Try again that the last turn does not hold. */
+  const readTries = async (): Promise<void> => {
+    let sought = get().presses.flatMap(({ state, intent }) =>
+      state === "lost" &&
+      intent.kind === "tryAgain" &&
+      !turnHolds(homeTurnOf(get()).turn, intent.ask)
+        ? [intent.ask]
+        : [],
+    );
+    if (sought.length === 0) return;
+    const reading = askingFor("pages");
+    const pages: ConversationRound[] = [];
+    let before: ConversationCursor | undefined;
+    do {
+      const { rounds, more } = await window.infinitary.conversation.thread({
+        limit: CONVERSATION_PAGE_MAX,
+        ...(before ? { before } : {}),
+      });
+      pages.push(...rounds);
+      sought = sought.filter((ask) => !rounds.some(({ id }) => id === ask));
+      const oldest = rounds.at(-1);
+      before = more && oldest ? { at: oldest.at, id: oldest.id } : undefined;
+    } while (sought.length > 0 && before);
+    get().noteReading(reading, { pages });
+    // One that was made stays drawn until an open conversation has read its own page again.
+    if (drawnTries(get()).length > 0) set((s) => ({ lastTurnReplySeq: s.lastTurnReplySeq + 1 }));
+  };
+
   return {
     presses: [],
     homeCards: null,
@@ -709,7 +742,8 @@ export function predictionSlice(
         askThread(get, cardId, () => window.infinitary.cards.thread(cardId)),
       );
       if (cardPressIds(lost) !== "") reads.push(readCardsAgain(get));
-      if (lost.some(({ intent }) => isTurnIntent(intent))) reads.push(get().loadLastTurn());
+      if (lost.some(({ intent }) => isTurnIntent(intent)))
+        reads.push(get().loadLastTurn().then(readTries));
       if (lost.some(({ intent }) => isInterrupt(intent))) reads.push(get().loadFirstmateBusy());
       for (const id of new Set(taskIds(lost))) {
         const reading = askingFor({ task: id });

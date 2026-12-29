@@ -1,4 +1,5 @@
 import { noteDoneOf } from "@shared/cardLeave";
+import type { ConversationPageRequest, ConversationRound } from "@shared/conversation";
 import type { CrewTranscript } from "@shared/crewTranscript";
 import type { FirstmateTurnView } from "@shared/firstmateTurn";
 import * as m from "@shared/i18n/messages.generated";
@@ -6,11 +7,20 @@ import type { LastTurn } from "@shared/lastTurn";
 import { recordOffersCloseDone } from "@shared/recordCloseDone";
 import { foldTask, foldTranscript, type ShownTask, unreadTranscript } from "@shared/taskIntents";
 import type { TaskBoard, TaskView } from "@shared/tasks";
+import { foldPage } from "@shared/turnIntents";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { heldCrew, heldTasks, holdReading, noteSwitchOptions, releaseReading } from "./homeTasks";
-import { drawnSteers, drawnTaskPresses, homeTurnOf, sendChange, sendPress } from "./predictedCards";
+import {
+  drawnSteers,
+  drawnTaskPresses,
+  drawnTries,
+  homeTurnOf,
+  sendChange,
+  sendPress,
+} from "./predictedCards";
 import { PRESS_WAIT_MS } from "./pressLedger";
 import { copy, exploreOrders, REFUSAL, SlowHome, type Step, said, shell } from "./pressOrdersKit";
+import { useShellStore } from "./store";
 import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 
 // The rules pressLedger.bounded.test.ts holds for cards, for messages and tasks
@@ -23,8 +33,9 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 // 4. A press is sent at most once.
 // 5. Every press ends, and the window then draws what the home holds.
 // 6. Once all has landed, a press that was not made says why, and one that was made says nothing;
-//    a control of its own is told once, and that a press not made was made in one case alone: a lost
-//    one whose task closed, or whose place a later press took over, ends as if made, with no words.
+//    a control of its own is told once. A lost press not made ends as if made, with no words, in
+//    these cases alone: its task closed, a later press took over its place, the turn an interrupt
+//    named ended, or its message was tried again elsewhere.
 // 7. A lost press the home never made ends with a reading taken once the link is back, never by
 //    waiting out the timer.
 //
@@ -64,6 +75,8 @@ const ANSWER_MOVES = ["done a", "done b"] as const;
 const MESSAGE_MOVES = ["send", "take back"] as const;
 /** The first mate's turn-1 runs beside a message an earlier interrupt set aside, and may end by itself. */
 const TURN_MOVES = ["interrupt", "try again", "the turn ends"] as const;
+/** Try again on a message only a page of the conversation holds, with that conversation open. */
+const OLDER = "try an older one";
 type Move =
   | (typeof TASK_MOVES)[number]
   | (typeof CREW_MOVES)[number]
@@ -72,6 +85,7 @@ type Move =
   | "close b"
   | (typeof MESSAGE_MOVES)[number]
   | (typeof TURN_MOVES)[number]
+  | typeof OLDER
   /** Another window puts the message set aside back, and the first mate starts on it. */
   | "tried again elsewhere";
 
@@ -99,13 +113,14 @@ const PLACE: Record<Move, string> = {
   "take back": "a message",
   interrupt: "the turn",
   "try again": "the message set aside",
+  [OLDER]: "an older message",
   "the turn ends": "nowhere",
   "tried again elsewhere": "nowhere",
 };
 /** The moves whose request the link asks about after a drop (docs/connection.md, "A message whose answer was lost"). */
 const ASKED_ABOUT: readonly Move[] = ["steer r", "steer i", "send"];
 /** A message's refusal, and one about the first mate's turn, comes by an error. */
-const BY_ERROR: readonly Move[] = ["send", "take back", "interrupt", "try again"];
+const BY_ERROR: readonly Move[] = ["send", "take back", "interrupt", "try again", OLDER];
 const UNCONFIRMED = m.phoneJoinUnconfirmed();
 const STEER = "Use the second workspace";
 const MESSAGE = "Call the survey boat back";
@@ -149,7 +164,7 @@ const SAID_BEFORE: CrewTranscript["lines"][number] = {
 
 type TaskId = "t" | "r" | "i" | "a" | "b";
 /** What the window has open beside the board, and whether the crewmates' transcripts are still being read. */
-type Opened = { record?: TaskId; unread?: true; neverDrops?: true };
+type Opened = { record?: TaskId; unread?: true; neverDrops?: true; conversation?: true };
 type List =
   | { of: "board"; tasks: TaskView[] }
   | { of: "record"; task: TaskView }
@@ -166,6 +181,11 @@ const noteOf = (id: "a" | "b") =>
     taskId: id,
     noteDone: noteDoneOf(`HAR-${id}`, id === "a"),
   });
+
+const round = (id: string, reply: { text: string; interrupted?: true } | null) =>
+  ({ id, at: AT, kind: "message", you: "Which lamps are out?", reply }) as ConversationRound & {
+    reply: typeof reply;
+  };
 
 const boardOf = (tasks: TaskView[]) =>
   ({
@@ -192,6 +212,7 @@ class Home extends SlowHome<Move, List> {
     previous: null,
   };
   running: FirstmateTurnView | null = { id: "turn-1", offered: true };
+  older = round("ask-0", { text: "Interrupted", interrupted: true });
   private asked = 1;
   private clock = AT;
 
@@ -223,6 +244,7 @@ class Home extends SlowHome<Move, List> {
     this.hears({ of: "board", tasks: Object.values(copy(this.tasks)) });
     const { record, unread, neverDrops } = opened;
     if (neverDrops) this.dropped = true;
+    page = [copy(this.older)];
     if (record) this.hears({ of: "record", task: copy(this.tasks[record]) });
     const reading = unread && (script.some((move) => move.endsWith("i")) ? "i" : "r");
     for (const id of ["r", "i"])
@@ -241,6 +263,18 @@ class Home extends SlowHome<Move, List> {
       (transcript) => this.hears({ of: "crew", transcript }),
       () => {
         this.lostRead = () => this.readCrew(id);
+      },
+    );
+  }
+  /** An open conversation reads its page again at each sign of a new round (./ConversationCard.tsx). */
+  readPage(): void {
+    void this.request(() => [this.older]).then(
+      (rounds) => {
+        page = rounds;
+        shell().heardPage(rounds);
+      },
+      () => {
+        this.lostRead = () => this.readPage();
       },
     );
   }
@@ -336,7 +370,11 @@ class Home extends SlowHome<Move, List> {
   }
 
   /** No list tells of it but the turn the first mate then starts, once it is free. */
-  tryAgain(): void {
+  tryAgain(ask = "ask-1"): void {
+    if (ask === this.older.id) {
+      this.older = { ...this.older, reply: null };
+      return;
+    }
     const { previous } = this.turn;
     if (this.turn.reply?.interrupted) this.turn = { ...this.turn, reply: null };
     else if (previous?.reply?.interrupted)
@@ -373,6 +411,9 @@ const RUNS = {
 
 /** What each press's own sender was told, as its control would say it. */
 let told: Partial<Record<Move, string>> = {};
+/** The page of the conversation this window has open, and what ends reading it. */
+let page: readonly ConversationRound[] = [];
+let stopReading = () => {};
 /** The presses whose sender has heard nothing yet. */
 let unanswered: Move[] = [];
 
@@ -400,6 +441,7 @@ function press(move: Move): void {
   } else if (move === "take back") void shell().takeBackLast();
   else if (move === "interrupt") void shell().interruptFirstmate();
   else if (move === "try again") void shell().tryAgain("ask-1");
+  else if (move === OLDER) void shell().tryAgain("ask-0");
   else if (move === "steer r" || move === "steer i") {
     const id = move === "steer r" ? "r" : "i";
     const unconfirmed = () => {
@@ -465,10 +507,17 @@ function connect(script: readonly Move[], opened: Opened): Home {
             () => ({ outcome: "interrupted" }),
             () => home.interrupt(id),
           ),
-        tryAgain: () =>
+        tryAgain: (ask: string) =>
           home.request(
             () => ({ outcome: "trying" }),
-            () => home.tryAgain(),
+            () => home.tryAgain(ask),
+          ),
+        // The newest page ends short of the older message, which the one before it holds.
+        thread: (request: ConversationPageRequest) =>
+          home.request(() =>
+            request.before
+              ? { rounds: [home.older], more: false }
+              : { rounds: [round("ask-9", null)], more: true },
           ),
       },
       task: {
@@ -489,6 +538,10 @@ function connect(script: readonly Move[], opened: Opened): Home {
       app: { firstRun: async () => null },
     }),
   });
+  if (opened.conversation)
+    stopReading = useShellStore.subscribe((now, was) => {
+      if (now.lastTurnReplySeq !== was.lastTurnReplySeq) home.readPage();
+    });
   const small = { key: "tide-small", name: "Tide Small" };
   const large = { key: "tide-large", name: "Tide Large" };
   for (const id of ["r", "i"])
@@ -505,7 +558,9 @@ type Shown = {
   crew: Record<string, CrewTranscript>;
   turn: LastTurn | null;
   running: FirstmateTurnView | null | undefined;
+  page: readonly ConversationRound[];
 };
+
 const TASKS = ["t", "r", "i", "a", "b"] as const;
 /** The home's own lists, as they last reached the window. */
 const landed = (): Shown => ({
@@ -513,6 +568,7 @@ const landed = (): Shown => ({
   crew: heldCrew(["r", "i"]),
   turn: homeTurnOf(shell()).turn,
   running: (shell().homeRunning ?? { turn: shell().firstmateTurn }).turn,
+  page,
 });
 /** The same with the presses the window draws over them (../plugins/reads/appExecutor.ts). */
 const drawing = (): Shown => {
@@ -536,6 +592,7 @@ const drawing = (): Shown => {
     ),
     turn: shell().lastTurn,
     running: shell().firstmateTurn,
+    page: foldPage(page, drawnTries(shell())),
   };
 };
 const row = (id: TaskId) => drawing().tasks[id][0] as ShownTask;
@@ -602,6 +659,8 @@ function shows(move: Move, shown: Shown, count = 1): boolean {
   if (move === "send") return messagesOf(shown) >= count;
   if (move === "take back") return roundsOf(shown).some(({ takenBack }) => takenBack === true);
   if (move === "try again") return triedAgain(shown);
+  if (move === OLDER)
+    return shown.page.every((each) => "reply" in each && !each.reply?.interrupted);
   if (move === "interrupt")
     return shown.running?.stopping === true || shown.running?.id !== "turn-1";
   if (move === "steer r") return linesOf(shown, "r") >= count;
@@ -675,6 +734,7 @@ async function run(
       const same =
         now.turn === own.turn &&
         now.running === own.running &&
+        now.page === own.page &&
         TASKS.every((id) => now.tasks[id].every((one, at) => one === own.tasks[id][at])) &&
         ["r", "i"].every((id) => now.crew[id] === own.crew[id]);
       if (!same) wrong("Drawn over with none pending");
@@ -757,16 +817,22 @@ async function run(
   for (const id of TASKS) for (const one of end.tasks[id]) expect(one).toEqual(home.tasks[id]);
   expect(end.crew).toEqual(home.crew);
   expect(end.running).toEqual(home.running);
+  expect(end.page).toEqual([home.older]);
   if (JSON.stringify(end.turn) !== JSON.stringify(home.turn))
     expect(end.turn, `${script.join(" + ")}: ${path.map(said).join(", ")}`).toEqual(home.turn);
   checkWords();
-  for (const one of home.pressed) reached.add(`${one.move}: ${one.heard}`);
+  for (const one of home.pressed) {
+    reached.add(`${one.move}: ${one.heard}`);
+    if (one.heard === "lost" && one.made) reached.add(`${one.move}: lost, though made`);
+  }
   return { steps: [], home };
 }
 
 /** The reads this window has open, closed after each run, one that failed included. */
 const open = new Set<object>();
 function closeReads(): void {
+  stopReading();
+  stopReading = () => {};
   for (const reader of open) releaseReading(reader);
   open.clear();
 }
@@ -856,6 +922,13 @@ describe("the press ledger over messages and tasks, in every order of its presse
     },
     120_000,
   );
+
+  it("keeps its rules from a Try again on a message older than the last turn, made or not", async () => {
+    const reached: Reached = new Set();
+    await everyOrder([OLDER], { conversation: true }, reached);
+    for (const heard of ["accepted", "refused", "lost", "lost, though made"])
+      expect(reached).toContain(`${OLDER}: ${heard}`);
+  }, 120_000);
 
   it.each([
     ["send", "steer r"],

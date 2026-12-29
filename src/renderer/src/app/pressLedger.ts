@@ -29,6 +29,7 @@ import {
   type TurnIntent,
   turnAfter,
   turnEvidence,
+  turnHolds,
   turnMark,
 } from "@shared/turnIntents";
 
@@ -90,7 +91,14 @@ export type HomeLists = {
  * made. A push says nothing of the kind, since the home may have sent it before.
  */
 export type Reading = {
-  of: "cards" | "turn" | "running" | { thread: string } | { task: string } | { crew: string };
+  of:
+    | "cards"
+    | "turn"
+    | "pages"
+    | "running"
+    | { thread: string }
+    | { task: string }
+    | { crew: string };
   asked: number;
 };
 
@@ -213,8 +221,13 @@ function evidenceOf({ intent }: Press, home: HomeLists): IntentEvidence {
 
 function readSince(press: Press, reading: Reading | undefined): boolean {
   if (!reading || press.answeredAt === undefined || reading.asked <= press.answeredAt) return false;
+  if (reading.of === "pages") return press.intent.kind === "tryAgain";
   return placeOf(reading.of) === placeOf(readingOf(press.intent));
 }
+
+/** Whether what was read holds the message a Try again is about: one older than the last turn's two is only on a page. */
+const speaksOf = (intent: Intent, read: HomeLists): boolean =>
+  intent.kind !== "tryAgain" || read.pages !== undefined || turnHolds(read.turn, intent.ask);
 
 /** Whether the one more line a reading shows is this lost press's own, or a later one's; nothing while neither is told. */
 function lineOf(
@@ -249,6 +262,7 @@ function endOf(
   if (evidence === "void") return "void";
   if (press.due) return "waited";
   if (press.state !== "lost" || !readSince(press, reading)) return undefined;
+  if (!speaksOf(press.intent, overtaken)) return undefined;
   const seen = evidenceOf(press, overtaken);
   if (seen === "lacks") {
     // The place stands as a later press there asked, so what came of this one is past telling and past asking.

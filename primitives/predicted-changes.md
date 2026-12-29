@@ -85,6 +85,7 @@ A press is `sent`, then `accepted`, `refused` or `lost`:
   a message or a line to a crewmate,
   since the link then asks what became of it (`docs/connection.md`, "A message whose answer was lost").
   It stays drawn until a list asked for after that says whether it was done, or ends quietly when a list had shown it already.
+  For a Try again on a message older than the last turn's two rounds, that is the conversation, read back to the page that holds it.
   One lost while such a list is being read gets the next, asked for as soon as that one is in.
   One that was not brings the card, the task or the words back with "Could not confirm the change", and is never sent again.
   One that a later press on the same place has undone since ends with nothing said.
@@ -189,7 +190,7 @@ A collapsed panel that keeps its page running, as the Tasks panel does,
 still says it under its own row,
 where it waits until the panel is opened;
 once that page is let go, the line above the message box says it.
-A lost press that was not made ends without words in one case:
+A lost press that was not made ends without words in four cases alone:
 its task closed meanwhile,
 the first mate's turn it named ended,
 its message was tried again elsewhere,

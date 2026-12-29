@@ -60,6 +60,10 @@ export function turnAfter(before: TurnMark, turn: LastTurn | null): TurnMark | u
 
 const roundsOf = (turn: LastTurn): LastRound[] => [turn, ...(turn.previous ? [turn.previous] : [])];
 
+/** Whether the last turn's two rounds hold the message `ask`, and so can say what became of it. */
+export const turnHolds = (turn: LastTurn | null, ask: string): boolean =>
+  turn !== null && roundsOf(turn).some((round) => round.askId === ask);
+
 /**
  * `pages` are rounds of the conversation just read: a message that waits for Try
  * again may be older than the last turn's two, and only a page then says it went.
