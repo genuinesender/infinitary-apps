@@ -375,3 +375,38 @@ it("refuses a press made out of the home's reach, naming that computer, and send
   expect(pin).not.toHaveBeenCalled();
   expect(state().presses).toEqual([]);
 });
+
+// primitives/predicted-changes.md, "Failure and recovery": the words go as the control is pressed again.
+it("takes down what an unconfirmed message said as the next one, or a take back, is pressed", async () => {
+  const { answers } = shown();
+  const turn = {
+    you: "Has the survey boat left?",
+    askId: "ask-1",
+    sentAt: Date.now(),
+    reply: null,
+    previous: null,
+  };
+  const held = () => new Promise((resolve, reject) => answers.push({ resolve, reject }));
+  vi.stubGlobal("window", {
+    infinitary: throughDoor({
+      conversation: { send: held, takeBack: held, lastTurn: async () => turn },
+      app: { firstRun: async () => null },
+    }),
+  });
+  const unconfirmed = async () => {
+    state().setInputText("Call the survey boat back");
+    state().submit();
+    await settle();
+    // The words of the one before are gone while this one is on its way.
+    expect(state().pressNotice).toBeNull();
+    answers.at(-1)?.reject(lostAnswer());
+    await settle();
+    expect(state().pressNotice).toEqual({ words: m.phoneJoinUnconfirmed() });
+  };
+  state().applyTurn(turn);
+  await unconfirmed();
+  await unconfirmed();
+  void state().takeBackLast();
+  await settle();
+  expect(state().pressNotice).toBeNull();
+});

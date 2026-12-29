@@ -18,7 +18,8 @@ export type ShownTask = TaskView & { stopping?: true | undefined };
 
 export type TaskIntent = { task: string } & (
   | { kind: "start"; move: "start-task" | "continue-task" }
-  | { kind: "finish"; ending: "answer-done" | "dismiss-question" }
+  /** `note` is the answer it reads away where the task may stay open behind it, for another card that still asks. */
+  | { kind: "finish"; ending: "answer-done" | "dismiss-question"; note?: string }
   | { kind: "drop" | "closeDone" | "queue" | "unqueue" | "interrupt" }
   | { kind: "pin"; on: boolean }
   /** `tags` are the ones the window can name; the task then carries exactly `ids`. */
@@ -61,6 +62,8 @@ function closedAs(
 export function taskEvidence(intent: TaskIntent, task: ShownTask): IntentEvidence {
   switch (intent.kind) {
     case "finish":
+      if (intent.note !== undefined && !closed(task))
+        return when(task.answerNoteId !== intent.note);
       return closedAs(task, "done", "answered");
     case "closeDone":
       return closedAs(task, "done");
@@ -125,6 +128,7 @@ function changed(intent: TaskIntent, task: ShownTask, at: number): Partial<Shown
         queueWait: undefined,
       };
     case "finish":
+      if (intent.note !== undefined) return { answerNoteId: undefined, answerSince: undefined };
       return { status: "done", closedReason: "answered", closedAt: at };
     case "closeDone":
       return { status: "done", closedReason: "finished", closedAt: at };

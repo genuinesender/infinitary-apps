@@ -1,6 +1,8 @@
+import { noteDoneOf } from "@shared/cardLeave";
 import type { CrewTranscript } from "@shared/crewTranscript";
 import * as m from "@shared/i18n/messages.generated";
 import type { LastTurn } from "@shared/lastTurn";
+import { recordOffersCloseDone } from "@shared/recordCloseDone";
 import { foldTask, foldTranscript, type ShownTask } from "@shared/taskIntents";
 import type { TaskBoard, TaskView } from "@shared/tasks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +10,7 @@ import { heldCrew, heldTasks, holdReading, noteSwitchOptions, releaseReading } f
 import { drawnSteers, drawnTaskPresses, homeTurnOf, sendChange, sendPress } from "./predictedCards";
 import { PRESS_WAIT_MS } from "./pressLedger";
 import { copy, exploreOrders, REFUSAL, SlowHome, type Step, said, shell } from "./pressOrdersKit";
-import { resetShell, settle, throughDoor } from "./storeTestKit";
+import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 
 // The rules pressLedger.bounded.test.ts holds for cards, for messages and tasks
 // (primitives/predicted-changes.md, "Rules"), over every order of presses, lists and answers:
@@ -19,7 +21,8 @@ import { resetShell, settle, throughDoor } from "./storeTestKit";
 //    that shows it has heard it from the home.
 // 4. A press is sent at most once.
 // 5. Every press ends, and the window then draws what the home holds.
-// 6. Once all has landed, a press that was not made says why, and one that was made says nothing.
+// 6. Once all has landed, a press that was not made says why, and one that was made says nothing;
+//    a control of its own is told once, never that a press was made that was not.
 // 7. A lost press the home never made ends with a reading taken once the link is back, never by
 //    waiting out the timer.
 //
@@ -47,11 +50,15 @@ const TASK_MOVES = [
 ] as const;
 const CREW_MOVES = ["stop r", "steer r", "switch r", "home revises r"] as const;
 const IDLE_MOVES = ["close i", "switch i", "steer i"] as const;
+/** Done on the answer of `a`, which it closes, and of `b`, which another of its cards holds open. */
+const ANSWER_MOVES = ["done a", "done b"] as const;
 const MESSAGE_MOVES = ["send", "take back"] as const;
 type Move =
   | (typeof TASK_MOVES)[number]
   | (typeof CREW_MOVES)[number]
   | (typeof IDLE_MOVES)[number]
+  | (typeof ANSWER_MOVES)[number]
+  | "close b"
   | (typeof MESSAGE_MOVES)[number];
 
 /** Presses on one place settle in the order made. */
@@ -71,6 +78,9 @@ const PLACE: Record<Move, string> = {
   "close i": "i's place",
   "switch i": "i's model",
   "steer i": "i's transcript",
+  "done a": "a's place",
+  "done b": "b's place",
+  "close b": "b's place",
   send: "the messages",
   "take back": "a message",
 };
@@ -107,12 +117,22 @@ function task(id: string, more: Partial<TaskView>): TaskView {
   } as TaskView;
 }
 
-type TaskId = "t" | "r" | "i";
+type TaskId = "t" | "r" | "i" | "a" | "b";
 type List =
   | { of: "board"; tasks: TaskView[] }
   | { of: "record"; task: TaskView }
   | { of: "crew"; transcript: CrewTranscript }
   | { of: "turn"; words: string; ask: string; at: number };
+
+/** The answer of a task, whose own button says whether its Done closes the task. */
+const noteOf = (id: "a" | "b") =>
+  card({
+    id: `note-${id}`,
+    status: "ready",
+    title: "Which lamps the breakwater takes",
+    taskId: id,
+    noteDone: noteDoneOf(`HAR-${id}`, id === "a"),
+  });
 
 const boardOf = (tasks: TaskView[]) =>
   ({
@@ -154,6 +174,7 @@ class Home extends SlowHome<Move, List> {
         move === "send" || move === "take back" ? undefined : { ok: false, text: REFUSAL },
     });
     const model = { model: "tide-large" };
+    const answer = (id: string) => ({ answerNoteId: `note-${id}`, answerSince: AT });
     const started = { status: "active", startPolicy: "when-ready", startedAt: AT, ...model };
     this.tasks = {
       t: task("t", {
@@ -162,12 +183,15 @@ class Home extends SlowHome<Move, List> {
       }),
       r: task("r", { ...started, activity: "running" } as Partial<TaskView>),
       i: task("i", { ...started, activity: "idle" } as Partial<TaskView>),
+      a: task("a", { ...started, activity: "idle", ...answer("a") } as Partial<TaskView>),
+      b: task("b", { ...started, activity: "idle", ...answer("b") } as Partial<TaskView>),
     };
     this.hears({ of: "board", tasks: Object.values(copy(this.tasks)) });
     if (record) this.hears({ of: "record", task: copy(this.tasks[record]) });
     for (const id of ["r", "i"])
       this.hears({ of: "crew", transcript: copy(this.crew[id] as CrewTranscript) });
     shell().applyTurn(copy(this.turn));
+    shell().applyCards([noteOf("a"), noteOf("b")]);
   }
 
   private hears(list: List): void {
@@ -254,18 +278,26 @@ const RUNS = {
 
 /** What each press's own sender was told, as its control would say it. */
 let told: Partial<Record<Move, string>> = {};
+/** The presses whose sender has heard nothing yet. */
+let unanswered: Move[] = [];
 
 function press(move: Move): void {
   const { task: ask } = window.infinitary;
-  const hear = (sent: Promise<{ ok: boolean; text: string } | undefined>) =>
-    void sent.then(
-      (answer) => {
-        if (answer?.ok === false) told[move] = answer.text;
-      },
-      (error: Error) => {
-        told[move] = error.message;
-      },
-    );
+  const hear = (sent: Promise<{ ok: boolean; text: string } | undefined>) => {
+    unanswered.push(move);
+    void sent
+      .then(
+        (answer) => {
+          if (answer?.ok === false) told[move] = answer.text;
+        },
+        (error: Error) => {
+          told[move] = error.message;
+        },
+      )
+      .finally(() => {
+        unanswered = unanswered.filter((other) => other !== move);
+      });
+  };
   const change = (send: () => Promise<{ ok: boolean; text: string }>) => hear(sendChange(send));
   if (move === "send") {
     shell().setInputText(MESSAGE);
@@ -285,7 +317,10 @@ function press(move: Move): void {
     change(() => ask.pin("t", move === "pin t") as never);
   else if (move === "tag t") change(() => ask.tags("t", [TAG.id]) as never);
   else if (move === "stop r") change(() => ask.interrupt("r") as never);
-  else if (move === "close i") change(() => ask.closeDone("i") as never);
+  else if (move === "close i" || move === "close b")
+    change(() => ask.closeDone(move.slice(-1)) as never);
+  else if (move === "done a" || move === "done b")
+    change(() => ask.run(move.slice(-1), "answer-done") as never);
   else if (move === "switch r")
     change(() => ask.switchModel("r", { model: "tide-small" }) as never);
   else if (move === "switch i")
@@ -295,6 +330,7 @@ function press(move: Move): void {
 
 function connect(script: readonly Move[], record: TaskId | undefined): Home {
   told = {};
+  unanswered = [];
   const home = new Home(script, record);
   for (const reader of Object.values(home.reads)) open.add(reader);
   const ok = () => ({ ok: true, text: "" });
@@ -306,13 +342,19 @@ function connect(script: readonly Move[], record: TaskId | undefined): Home {
     "unqueue-task": { startPolicy: "on-request" },
     "drop-task": { status: "dropped", closedReason: "cancelled", closedAt: AT },
   } as Record<string, Partial<TaskView>>;
+  const read = { answerNoteId: undefined, answerSince: undefined };
+  const answered = {
+    a: { ...read, status: "done", closedReason: "answered", closedAt: AT },
+    b: read,
+  } as Record<"a" | "b", Partial<TaskView>>;
   vi.stubGlobal("window", {
     infinitary: throughDoor({
       conversation: {
-        send: (words: string) =>
+        // Beside a shown card the message goes with that card's name.
+        send: (turn: string | { text: string }) =>
           home.request(
             () => undefined,
-            () => home.converse(words),
+            () => home.converse(typeof turn === "string" ? turn : turn.text),
           ),
         takeBack: (ask: string) =>
           home.request(
@@ -322,7 +364,8 @@ function connect(script: readonly Move[], record: TaskId | undefined): Home {
         lastTurn: () => home.request(() => home.turn),
       },
       task: {
-        run: (id: string, op: string) => changing(id, run[op] ?? {}),
+        run: (id: string, op: string) =>
+          changing(id, op === "answer-done" ? answered[id as "a" | "b"] : (run[op] ?? {})),
         pin: (id: string, on: boolean) => changing(id, { pinnedAt: on ? AT : undefined }),
         tags: (id: string) => changing(id, { tags: [{ ...TAG, by: "captain" }] }),
         closeDone: (id: string) =>
@@ -354,7 +397,7 @@ type Shown = {
   crew: Record<string, CrewTranscript>;
   turn: LastTurn | null;
 };
-const TASKS = ["t", "r", "i"] as const;
+const TASKS = ["t", "r", "i", "a", "b"] as const;
 /** The home's own lists, as they last reached the window. */
 const landed = (): Shown => ({
   tasks: heldTasks(TASKS) as Shown["tasks"],
@@ -370,6 +413,8 @@ const drawing = (): Shown => {
       t: tasks.t.map(draw),
       r: tasks.r.map(draw),
       i: tasks.i.map(draw),
+      a: tasks.a.map(draw),
+      b: tasks.b.map(draw),
     },
     crew: Object.fromEntries(
       Object.entries(crew).map(([id, one]) => [id, foldTranscript(one, drawnSteers(shell()))]),
@@ -410,6 +455,11 @@ function canMake(move: Move): boolean {
     case "close i":
     case "steer i":
       return row("i").status === "active";
+    case "done a":
+    case "done b":
+      return row(move === "done a" ? "a" : "b").answerNoteId !== undefined;
+    case "close b":
+      return recordOffersCloseDone(row("b"));
     case "take back":
       return shell().lastTurn?.askId !== undefined && !shell().lastTurn?.takenBack;
     default:
@@ -447,7 +497,12 @@ function shows(move: Move, shown: Shown, count = 1): boolean {
       case "drop t":
         return one.status === "dropped";
       case "close i":
+      case "close b":
+      case "done a":
         return one.status === "done";
+      case "done b":
+        // The home closes it only once its other card is answered, so nothing says it is done.
+        return one.answerNoteId === undefined && one.status === "active";
       case "stop r":
         return one.stopping === true || one.activity === "idle";
       default:
@@ -516,6 +571,7 @@ async function run(
   };
   /** Rule 6. */
   const checkWords = () => {
+    if (unanswered.length > 0) wrong(`Nothing was heard of ${unanswered.join(" and ")}`);
     const failed = home.pressed.filter(
       (one) => one.heard === "refused" || (one.heard === "lost" && !one.made),
     );
@@ -528,7 +584,8 @@ async function run(
         wrong(`${one.move} was not made, and nothing says so`);
       if (outlived(one.move) || home.beside(one.move).length > 1) continue;
       const own = told[one.move];
-      if (one !== home.pressed.at(-1) && own === undefined) continue;
+      const byLine = one.move === "send" || one.move === "take back";
+      if (byLine && one !== home.pressed.at(-1) && own === undefined) continue;
       const words = own ?? wordsOf(one.move);
       const right = one.heard === "refused" ? REFUSAL : UNCONFIRMED;
       if (words !== right) wrong(`${one.move} says ${words}, ${one.heard}`);
@@ -610,7 +667,13 @@ async function everyOrder(
   });
 }
 
-const GROUPS: readonly (readonly Move[])[] = [TASK_MOVES, CREW_MOVES, IDLE_MOVES, MESSAGE_MOVES];
+const GROUPS: readonly (readonly Move[])[] = [
+  TASK_MOVES,
+  CREW_MOVES,
+  IDLE_MOVES,
+  ANSWER_MOVES,
+  MESSAGE_MOVES,
+];
 describe("the press ledger over messages and tasks, in every order of its presses, lists and answers", () => {
   it.each(GROUPS.flat())(
     "keeps its rules from %s and any press after it",
@@ -624,6 +687,8 @@ describe("the press ledger over messages and tasks, in every order of its presse
       if (TASK_MOVES.includes(first as never) || CREW_MOVES.includes(first as never))
         await everyOrder([first], first.at(-1) as TaskId, reached);
       if (first === "close i" || first === "switch i") await everyOrder([first], "i", reached);
+      if (ANSWER_MOVES.includes(first as never))
+        await everyOrder([first], first.at(-1) as TaskId, reached);
       for (const heard of ["accepted", "refused", "lost"])
         expect(reached).toContain(`${first}: ${heard}`);
     },
@@ -633,6 +698,8 @@ describe("the press ledger over messages and tasks, in every order of its presse
   it.each([
     ["send", "steer r"],
     ["stop r", "pin t"],
+    // Its answer read, a task held open by another card offers Close as done.
+    ["done b", "close b"],
   ] as const)(
     "keeps its rules from %s and %s together",
     async (first, second) => {

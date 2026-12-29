@@ -5,6 +5,7 @@ import { groupNavKey, rowNavKey } from "./nav";
 import { barSegments, barWords, PartsBar, useBarRest } from "./partsBar";
 import { RestSubline, restStartsOf } from "./restSubline";
 import { Row } from "./row";
+import { type RowPresses, rowPressOf } from "./rowPresses";
 import {
   type FoldedRows,
   failedStartCount,
@@ -26,14 +27,6 @@ import {
 import { failedCountWords, newCountWords } from "./words";
 
 export const NONE: ReadonlySet<string> = new Set();
-
-/** The last press on a row's Start or pin: the row as it stood, and the app's refusal once it answered. */
-export type RowPress = {
-  taskId: string;
-  updatedAt: number;
-  on: "start" | "pin";
-  refusal: string | null;
-};
 
 /** One group: its header, and its rows while it is open. Painted by the panel, and by panel.test.tsx. */
 export function Group({
@@ -59,7 +52,7 @@ export function Group({
   onLeave,
   onFocusRow,
   onBlurRow,
-  press,
+  presses,
   onStart,
   onFocusStart,
   onPin,
@@ -104,9 +97,9 @@ export function Group({
   onBlurRow?: (row: HTMLElement) => void;
   /**
    * Set where the panel moves tasks: backlog rows offer their Start, and
-   * this is the last press on a row's control (null before any).
+   * these are the presses on their controls the app has not made.
    */
-  press?: RowPress | null;
+  presses?: RowPresses | undefined;
   /** A row's Start was pressed, and it can start. */
   onStart?: (task: PanelTaskRow) => void;
   /** Focus reached a row's Start or its pin. */
@@ -133,10 +126,9 @@ export function Group({
       // A row in a gathered group reads as it does in the group it lists in by status.
       const controls = rowControlsOf(task, rowGroup, home);
       const navKey = rowNavKey(task.id, tagGroup);
-      const start = press !== undefined ? controls.start : null;
-      const pressed =
-        press?.taskId === task.id && press.updatedAt === task.updatedAt ? press : null;
-      const starting = pressed?.on === "start" ? pressed : null;
+      const start = presses !== undefined ? controls.start : null;
+      const starting = presses && rowPressOf(presses, task, "start");
+      const pinning = presses && rowPressOf(presses, task, "pin");
       const count = partsCountOf(task);
       const folds = onFold !== undefined && fold?.parents.has(task.id) === true;
       const shut = folds && collapsed.has(task.id);
@@ -161,8 +153,8 @@ export function Group({
           onBlurRow={onBlurRow}
           startLabel={start?.label}
           startReason={starting?.refusal ?? start?.reason ?? null}
-          startBusy={starting !== null && starting.refusal === null}
-          refusal={pressed?.refusal ?? undefined}
+          startBusy={starting?.refusal === null}
+          refusal={starting?.refusal ?? pinning?.refusal ?? undefined}
           onStart={onStart}
           onFocusStart={onFocusStart}
           onPin={controls.pin ? onPin : undefined}
@@ -193,7 +185,7 @@ export function Group({
     onLeave,
     onFocusRow,
     onBlurRow,
-    press,
+    presses,
     onStart,
     onFocusStart,
     onPin,

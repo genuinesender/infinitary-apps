@@ -361,7 +361,7 @@ export function stepLedger(
  * where the home alone can say what comes of it. A request's open-browser
  * choice keeps its card up beside the page (docs/task-browser.md, "The request
  * beside the page"), and a reply, a line to a crewmate or a change to a task
- * is drawn only over what this window has read. `named` adds the names a task
+ * is drawn only over what this window has read. `named` adds what a task
  * press's request leaves out.
  */
 export function drawnPress(
@@ -370,7 +370,7 @@ export function drawnPress(
   at: number,
   home: HomeLists,
   pending: readonly Press[],
-  named: (press: TaskPress, task: TaskView) => TaskIntent,
+  named: (press: TaskPress, task: TaskView, cards: readonly Card[]) => TaskIntent,
 ): Press | undefined {
   const drawn = (intent: Intent): Press => ({ id, at, state: "sent", intent });
   const ahead = (of: (intent: Intent) => boolean) =>
@@ -385,7 +385,7 @@ export function drawnPress(
   }
   if ("task" in change) {
     const task = home.tasks[change.task]?.[0];
-    return task && drawn(named(change, task));
+    return task && drawn(named(change, task, home.cards));
   }
   const card = home.cards.find((entry) => entry.id === change.card);
   if (!card) return undefined;

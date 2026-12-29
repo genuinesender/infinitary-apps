@@ -75,8 +75,9 @@ function steerLine(
 export type SteerPress = { kind: "steer"; task: string; line: SteerWords };
 
 /**
- * A change to a task as its request names it; the window adds the names the
- * request leaves out (`TaskIntent`): a tag's, a model's and the running model's.
+ * A change to a task as its request names it; the window adds what the request
+ * leaves out (`TaskIntent`): a tag's name, a model's and the running model's,
+ * and the answer a Done reads away from a task that may stay open.
  */
 export type TaskPress =
   | Exclude<TaskIntent, { kind: "tags" | "model" }>

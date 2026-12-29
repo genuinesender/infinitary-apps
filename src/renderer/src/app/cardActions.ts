@@ -657,8 +657,8 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
           sentHeld = true;
           // The body that asked still stands behind the press, so it hears no yes before a list shows one.
           if (source === "frame")
-            return pressed.made.then((made) => {
-              if (!made) throw new Error(m.phoneJoinUnconfirmed());
+            return pressed.ended.then((end) => {
+              if (end !== "held") throw new Error(m.phoneJoinUnconfirmed());
             });
           return;
         }

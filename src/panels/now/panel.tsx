@@ -24,7 +24,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Group, NONE, type RowPress } from "./group";
+import { Group, NONE } from "./group";
 import { tasksPlaceOf, tasksPlaceValue } from "./kept";
 import * as m from "./messages.generated";
 import { nowNavItems, nowNavMove, rovingKey, rowNavKey } from "./nav";
@@ -32,6 +32,7 @@ import styles from "./panel.css";
 import { barWords } from "./partsBar";
 import { reconcileBoard, reconcileRows } from "./reconcile";
 import { painted } from "./row";
+import { type RowControl, type RowPresses, withRowAnswer, withRowPress } from "./rowPresses";
 import {
   COLLAPSED_KEY,
   collapsedIdsOf,
@@ -269,22 +270,23 @@ export default function TasksPanel({ reads, point, view, asks, rail, tasks, stor
   const focusStart = useCallback((start: HTMLElement, row: HTMLElement, task: PanelTaskRow) => {
     focused.current = { row, task, ring: start.matches(":focus-visible") };
   }, []);
-  // The last press on a row's Start or pin, for the row as it stood then: busy
+  // The last press on each row's Start and pin, for the row as it stood then: busy
   // until the app answers, then the app's refusal, if any, until the row changes.
-  const [press, setPress] = useState<RowPress | null>(null);
+  const [presses, setPresses] = useState<RowPresses>({});
   const pressRow = useCallback(
     async (
       task: PanelTaskRow,
-      on: RowPress["on"],
+      on: RowControl,
       send: () => Promise<{ ok: true } | { ok: false; text: string }>,
     ) => {
-      const at = { taskId: task.id, updatedAt: task.updatedAt, on };
-      setPress({ ...at, refusal: null });
+      const press = { updatedAt: task.updatedAt, refusal: null };
+      setPresses((held) => withRowPress(held, task, on, press));
       const result = await send().catch((caught: unknown) => ({
         ok: false as const,
         text: caught instanceof Error ? caught.message : String(caught),
       }));
-      setPress({ ...at, refusal: result.ok ? null : result.text });
+      const refusal = result.ok ? null : result.text;
+      setPresses((held) => withRowAnswer(held, task, on, press, refusal));
     },
     [],
   );
@@ -1184,7 +1186,7 @@ export default function TasksPanel({ reads, point, view, asks, rail, tasks, stor
                   onLeave={leave}
                   onFocusRow={focusRow}
                   onBlurRow={blurRow}
-                  press={tasks ? press : undefined}
+                  presses={tasks ? presses : undefined}
                   onStart={startTask}
                   onFocusStart={focusStart}
                   onPin={tasks ? pinTask : undefined}

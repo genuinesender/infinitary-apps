@@ -1,3 +1,4 @@
+import type { Card } from "@shared/cards";
 import type { TaskPress } from "@shared/changePresses";
 import type { CrewTranscript } from "@shared/crewTranscript";
 import type { SwitchOptions } from "@shared/modelSwitch";
@@ -112,8 +113,18 @@ function namedModel(press: Extract<TaskPress, { kind: "model" }>, task: TaskView
   };
 }
 
-/** A task press with the names its request leaves out, as this window last read them. */
-export function namedTaskPress(press: TaskPress, task: TaskView): TaskIntent {
+/** A task press with what its request leaves out, as this window last read it. */
+export function namedTaskPress(
+  press: TaskPress,
+  task: TaskView,
+  cards: readonly Card[],
+): TaskIntent {
+  if (press.kind === "finish" && press.ending === "answer-done") {
+    const note = task.answerNoteId;
+    // The home alone knows whether another card holds the task open, and says so on the note's own button.
+    const closes = cards.find((card) => card.id === note)?.noteDone?.closesTask === true;
+    return closes || note === undefined ? press : { ...press, note };
+  }
   if (press.kind === "tags") return { ...press, tags: namedTags(press.ids, task) };
   return press.kind === "model" ? namedModel(press, task) : press;
 }
