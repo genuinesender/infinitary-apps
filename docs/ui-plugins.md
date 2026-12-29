@@ -870,7 +870,7 @@ one of the lifecycle moves (`TASK_LIFECYCLE_OPS`),
 run through the task record's own `inf:task:run` and its write-time checks,
 answering `{ ok: true }` or the app's words with nothing written;
 a page that is gone before the answer gets no words,
-since the line above the message box said them,
+since the line below the message box said them,
 while a collapsed panel's page that still runs gets them and shows them once the panel is opened.
 A move counts only from the captain's click or key, gated as pointing is; one made otherwise answers "Only your own click or key in this panel moves a task.
 Nothing was written."

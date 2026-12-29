@@ -11,7 +11,7 @@ import { openSize, openWindow } from "./window";
 /**
  * "A refused press returns with the home's words" (primitives/predicted-changes.md, "Failure and
  * recovery"): a record that left the screen before its tag or its model was answered can say
- * nothing, so the line above the message box says why the change was not made. One kept behind the
+ * nothing, so the line below the message box says why the change was not made. One kept behind the
  * task's Crewmate tab does not say it again as it returns, and one still open says it itself.
  */
 
@@ -19,7 +19,7 @@ const TASK = "summary-tags-crew";
 const REFUSAL = "This task changed while you edited its tags.";
 
 const record = () => document.querySelector<HTMLElement>(`[data-task-record="${TASK}"]`);
-const aboveMessageBox = () =>
+const belowMessageBox = () =>
   document.querySelector('[data-composer-notice="press"] span')?.textContent ?? null;
 const inRecord = () => record()?.querySelector('[role="alert"]')?.textContent ?? null;
 
@@ -79,22 +79,22 @@ async function untick(): Promise<void> {
   await userEvent.keyboard("{Escape}");
 }
 
-test("a tag refused after its record was closed is said above the message box", async () => {
+test("a tag refused after its record was closed is said below the message box", async () => {
   await untick();
   await closeRecord();
-  expect(aboveMessageBox()).toBeNull();
+  expect(belowMessageBox()).toBeNull();
   refuse(REFUSAL);
-  await expect.poll(aboveMessageBox).toBe(REFUSAL);
+  await expect.poll(belowMessageBox).toBe(REFUSAL);
 });
 
-test("a tag refused while its record waits behind the Crewmate tab is said above the message box alone", async () => {
+test("a tag refused while its record waits behind the Crewmate tab is said below the message box alone", async () => {
   await untick();
   const kept = record();
   (await shell()).openCrewmateView(TASK);
   await expect.poll(() => document.querySelector(`[data-task-crewmate="${TASK}"]`)).toBeTruthy();
   await stageAtRest();
   refuse(REFUSAL);
-  await expect.poll(aboveMessageBox).toBe(REFUSAL);
+  await expect.poll(belowMessageBox).toBe(REFUSAL);
   (await shell()).openRecord(TASK);
   await stageAtRest();
   // Still the record that was pressed: one drawn anew would have no refusal to say.
@@ -109,10 +109,10 @@ test("a tag refused while its record is open is said there alone", async () => {
   await untick();
   refuse(REFUSAL);
   await expect.poll(inRecord).toBe(REFUSAL);
-  expect(aboveMessageBox()).toBeNull();
+  expect(belowMessageBox()).toBeNull();
 });
 
-test("a model switch lost after its record was closed is said above the message box", async () => {
+test("a model switch lost after its record was closed is said below the message box", async () => {
   await userEvent.click(record()?.querySelector("[data-record-model-menu]") as HTMLElement);
   await userEvent.click(page.getByRole("menuitem", { name: m.uiSlotLow() }));
   await userEvent.click(page.getByRole("menuitemradio", { name: /Tide Small/ }));
@@ -121,5 +121,5 @@ test("a model switch lost after its record was closed is said above the message 
     .toEqual([[TASK, { level: "low" }]]);
   await closeRecord();
   lose();
-  await expect.poll(aboveMessageBox).toBe(m.phoneJoinUnconfirmed());
+  await expect.poll(belowMessageBox).toBe(m.phoneJoinUnconfirmed());
 });

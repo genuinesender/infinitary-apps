@@ -14,7 +14,7 @@ export type TaskChange = <T extends Answer>(
 
 /**
  * `sendChange` for a control that may go before its answer comes, as a record closed at once does
- * (primitives/predicted-changes.md, "Failure and recovery"): the line above the message box then
+ * (primitives/predicted-changes.md, "Failure and recovery"): the line below the message box then
  * says why the change was not made. The control is answered with no words, since its entry may
  * still be kept behind the shown one and would say them again as it returns.
  */

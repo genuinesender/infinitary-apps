@@ -183,14 +183,14 @@ on its card,
 under its reply, message or line to a crewmate with the words back in the field,
 under its row or in the record's footer,
 in the board's own line,
-or in a line above the message box when its card is not on the stage,
+or in a line below the message box when its card is not on the stage,
 its control has no line of its own,
 or its record, card or panel left the screen before the answer came.
 It is said in one of them alone, so a panel's page that left hears a refusal with no words.
 A collapsed panel that keeps its page running, as the Tasks panel does,
 still says it under its own row,
 where it waits until the panel is opened;
-once that page is let go, the line above the message box says it.
+once that page is let go, the line below the message box says it.
 A lost press that was not made ends without words in four cases alone:
 its task closed meanwhile,
 the first mate's turn it named ended,
@@ -223,7 +223,7 @@ A press whose answer was lost, in a part of Settings since left, is said there a
 ## Checks
 
 - [`../tests/browser/record-closed-before-answer.test.tsx`](../tests/browser/record-closed-before-answer.test.tsx):
-  a refusal or a lost answer that finds its record closed is said above the message box,
+  a refusal or a lost answer that finds its record closed is said below the message box,
   and a record kept behind the Crewmate tab does not say it again as it returns.
 - [`../tests/browser/crewmate-tab-unread-send.test.tsx`](../tests/browser/crewmate-tab-unread-send.test.tsx):
   a line sent before its transcript is read shows once, in the tab and beside the browser page, and a refusal gives its words back.

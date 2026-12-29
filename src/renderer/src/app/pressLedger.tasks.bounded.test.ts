@@ -55,7 +55,7 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 // sent here arriving, as on the phones. Rule 3 is not read while two presses share a place,
 // except as a count of lines and messages, or a close ends what the other pressed on, nor for an
 // interrupt beside the turn's own end or a Try again beside one made elsewhere. Rule 6 is
-// read for the last press alone where the line above the message box says it, which the next
+// read for the last press alone where the line below the message box says it, which the next
 // press takes down, and its words are not read for a press that shares its place with another,
 // whose task the other closed, or that stands in one of those last two pairs, except that each
 // refused or lost line says so: those are the presses that may end as if made.
@@ -708,7 +708,7 @@ function shows(move: Move, shown: Shown, count = 1): boolean {
 /** The moves that add a line or a message, so one can follow another. */
 const REPEATS: readonly Move[] = ["send", "steer r", "steer i"];
 
-/** What the window says of a press that was not made: its own control, or the line above the message box. */
+/** What the window says of a press that was not made: its own control, or the line below the message box. */
 function wordsOf(move: Move): string | undefined {
   const { composerNotice, pressNotice } = shell();
   if (move === "send" && composerNotice === "not-sent") return REFUSAL;

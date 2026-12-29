@@ -310,7 +310,7 @@ export function transcribeRecording(
 }
 
 export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
-  /** A refused press on the messages or the first mate's turn says why above the message box. */
+  /** A refused press on the messages or the first mate's turn says why below the message box. */
   const sayRefusal = (caught: unknown): void =>
     get().showPressNotice({ words: caught instanceof Error ? caught.message : String(caught) });
   return {

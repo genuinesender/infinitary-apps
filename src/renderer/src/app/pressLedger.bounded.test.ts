@@ -105,7 +105,7 @@ class Home extends SlowHome<Move, List> {
       replaceable: (list) => list.of === "cards",
       // The home words a refusal both ways: a choice's in its answer, any other's by an error.
       refusal: (move) => (move === "choose on a" ? { refusal: REFUSAL } : undefined),
-      // A reply takes down what its card says, never the line above the message box.
+      // A reply takes down what its card says, never the line below the message box.
       alsoClears: (move, earlier) =>
         move === "reply on a" &&
         PLACE[earlier] === "a's place" &&
@@ -224,7 +224,7 @@ function shows(move: Move, { cards, thread }: Shown, replies = 1): boolean {
 function wordsAt(move: Move): string | undefined {
   const { cardActionErrors, pressNotice, replyErrors } = shell();
   if (move === "reply on a") return replyErrors.a;
-  // Its card is off the stage, so the line above the message box says it.
+  // Its card is off the stage, so the line below the message box says it.
   if (move === "bring a back") return pressNotice?.words;
   return move === "put b aside" ? cardActionErrors.b : cardActionErrors.a;
 }
