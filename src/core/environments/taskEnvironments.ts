@@ -6,8 +6,7 @@ import {
   CLOUD,
   CONTAINER_RUNTIMES,
   type ContainerRuntime,
-  type EnvironmentKind,
-  isGuest,
+  isWindowsRuntime,
   RUNTIME_NAMES,
   type RuntimeFact,
 } from "@shared/runsIn";
