@@ -121,6 +121,19 @@ export function taskEvidence(intent: TaskIntent, task: ShownTask): IntentEvidenc
   }
 }
 
+/** A closed task waits for no start, so what its record said of one goes with the close, as the home's own reading leaves it out. */
+const closing = (
+  status: "done" | "dropped",
+  closedReason: TaskClosedReason,
+  at: number,
+): Partial<ShownTask> => ({
+  status,
+  closedReason,
+  closedAt: at,
+  startNotice: undefined,
+  queueWait: undefined,
+});
+
 function changed(intent: TaskIntent, task: ShownTask, at: number): Partial<ShownTask> {
   switch (intent.kind) {
     case "start":
@@ -131,11 +144,11 @@ function changed(intent: TaskIntent, task: ShownTask, at: number): Partial<Shown
       };
     case "finish":
       if (intent.note !== undefined) return { answerNoteId: undefined, answerSince: undefined };
-      return { status: "done", closedReason: "answered", closedAt: at };
+      return closing("done", "answered", at);
     case "closeDone":
-      return { status: "done", closedReason: "finished", closedAt: at };
+      return closing("done", "finished", at);
     case "drop":
-      return { status: "dropped", closedReason: "cancelled", closedAt: at };
+      return closing("dropped", "cancelled", at);
     case "queue":
       return { startPolicy: "when-ready" };
     case "unqueue":
