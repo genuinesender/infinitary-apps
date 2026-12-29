@@ -451,7 +451,11 @@ test("a task press is drawn on the row, the record and the board before the link
 
     // Only the first mate's computer can name the task a Start again files.
     await test.step("a press only the first mate's computer can judge reads as working, and draws nothing else", async () => {
-      await home.page.evaluate(() => window.infinitary.task.run("again", "drop-task"));
+      // Nothing hangs on this task, so the drop is agreed to with nothing listed.
+      const dropped = await home.page.evaluate(() =>
+        window.infinitary.task.run("again", "drop-task", { parts: [], waiting: [], underway: [] }),
+      );
+      expect(dropped).toEqual({ ok: true });
       await expect(nowRow(page, key("again"))).toHaveCount(0);
       const search = page
         .locator('[data-side-panel="now"]')
