@@ -5,6 +5,7 @@ import { type Card, onStage } from "./cards";
 import type { CrewTranscript } from "./crewTranscript";
 import { type CardIntent, cardEvidence, foldCards, type IntentEvidence } from "./intents";
 import type { LastTurn } from "./lastTurn";
+import { nowGroupOf } from "./nowPanel";
 import { recordAttentionOf } from "./recordAttention";
 import {
   foldTask,
@@ -148,6 +149,13 @@ describe("the tasks' half", () => {
         expect(shown[field] ?? null, field).toEqual(value);
       expect(task).toEqual(before);
     });
+  // docs/task-board.md: a done task lists under Done, never still under Waiting on you.
+  it("Done on an answer that closes its task moves its row out of Waiting on you", () => {
+    const task = { ...homeTask("t-lamps"), kind: "work" } as ShownTask;
+    expect(nowGroupOf(task)).toBe("waiting");
+    const intent = { task: task.id, kind: "finish", ending: "answer-done" } as const;
+    expect(nowGroupOf(foldTask(task, [{ intent, at }]))).toBe("landed");
+  });
   // Its box stands in place of the line saying how the task closed (docs/task-record.md).
   for (const id of ["t-chart", "t-horn"])
     it(`a drop leaves no box over how ${id} closed`, () => {

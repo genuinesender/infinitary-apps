@@ -121,8 +121,14 @@ export function taskEvidence(intent: TaskIntent, task: ShownTask): IntentEvidenc
   }
 }
 
-/** A closed task waits for nothing, as the home's own reading says: a wait left here would draw its box over the line saying how it closed. */
+/**
+ * A closed task waits for nothing, asks nothing and moves nowhere, as the home's own reading says: anything left here
+ * would still list it under Waiting on you, draw its box over the line saying how it closed, or offer a press the home
+ * refuses. A switch already running goes on through the close. src/core/tasks/pressedReading.test.ts reads a real close
+ * beside this one, so a field the home starts to leave out fails there.
+ */
 const closing = (
+  task: ShownTask,
   status: "done" | "dropped",
   closedReason: TaskClosedReason,
   at: number,
@@ -130,11 +136,37 @@ const closing = (
   status,
   closedReason,
   closedAt: at,
+  activity: null,
+  flags: { blocked: false, held: false, needsYou: false, ready: false },
   startNotice: undefined,
   queueWait: undefined,
   waits: [],
+  waitChain: undefined,
   blockedBy: [],
+  blockedSince: undefined,
+  backlogSince: undefined,
+  backlogStop: undefined,
+  captainWait: undefined,
+  answerNoteId: undefined,
+  answerSince: undefined,
+  crewFiling: undefined,
+  filingNew: undefined,
+  modelSwitch: task.modelSwitch?.state === "switching" ? task.modelSwitch : undefined,
+  modelSwitchable: undefined,
+  effortSwitch: undefined,
+  movable: undefined,
 });
+
+/** What unstarted work still waits on once its wait for Start or its failed start is over: other work, or a time. */
+function heldStill(task: ShownTask): Partial<ShownTask> {
+  const waits = task.waits?.filter((wait) => wait.kind !== "backlog");
+  return {
+    waits,
+    startNotice: undefined,
+    // A failed start leads its line, so that line goes with it whatever else holds the task.
+    queueWait: waits?.length && !task.startNotice ? task.queueWait : undefined,
+  };
+}
 
 function changed(intent: TaskIntent, task: ShownTask, at: number): Partial<ShownTask> {
   switch (intent.kind) {
@@ -146,23 +178,17 @@ function changed(intent: TaskIntent, task: ShownTask, at: number): Partial<Shown
       };
     case "finish":
       if (intent.note !== undefined) return { answerNoteId: undefined, answerSince: undefined };
-      return closing("done", "answered", at);
+      return closing(task, "done", "answered", at);
     case "closeDone":
-      return closing("done", "finished", at);
+      return closing(task, "done", "finished", at);
     case "drop":
-      return closing("dropped", "cancelled", at);
+      return closing(task, "dropped", "cancelled", at);
     case "queue":
-      return {
-        startPolicy: "when-ready",
-        startNotice: undefined,
-        queueWait: undefined,
-        // Its waits on other work still hold it; only the wait for Start ends with the press.
-        waits: task.waits?.filter((wait) => wait.kind !== "backlog"),
-      };
+      return { startPolicy: "when-ready", ...heldStill(task), crewFiling: undefined };
     case "unqueue":
       return task.status === "active"
         ? { backlogSince: at }
-        : { startPolicy: "on-request", startNotice: undefined, queueWait: undefined };
+        : { startPolicy: "on-request", ...heldStill(task) };
     case "interrupt":
       return { stopping: true };
     case "pin":
