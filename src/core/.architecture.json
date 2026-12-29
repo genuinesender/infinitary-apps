@@ -483,11 +483,7 @@
     {
       "name": "worker environments",
       "path": "worker-environments",
-      "about": "The draft standard, its container, Tart and cloud drivers and its check kit"
-    },
-    {
-      "name": "cloud sandbox providers",
-      "about": "E2B, boat.dev and Agent37, whose machines run a task's commands on the person's own account"
+      "about": "The draft standard, its container and Windows drivers and its check kit"
     }
   ],
   "links": [

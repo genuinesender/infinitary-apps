@@ -89,7 +89,7 @@ import { PanelOutsideData } from "./personal/panelOutsideData";
 import { PersonalStore } from "./personal/personalStore";
 import { standInCatalog } from "./pi/modelRuntime";
 import { PiAuthService } from "./pi/piAuth";
-import { containerAppsOf } from "./placed/containerApps";
+import { runtimesOf } from "./placed/containerApps";
 import { startHomeAutomaticPlacement } from "./placed/homeAutomaticPlacement";
 import { startHomeComputerWatches } from "./placed/homeComputerWatches";
 import { servePlacedToCrew } from "./placed/homePlacedCrew";
@@ -503,7 +503,7 @@ async function buildServices(
     placedWork,
     ledger,
     tasks,
-    contained: (taskId) => {
+    runsIn: (taskId) => {
       const task = tasks.get(taskId);
       return task ? runsInOf(task, task.repoId ? repos.get(task.repoId) : undefined) : null;
     },
@@ -1607,9 +1607,8 @@ async function buildServices(
   startTimings.finish();
   return {
     paths,
-    containerApps: (deviceId, guests) =>
-      containerAppsOf(deviceId, {
-        guests: Boolean(guests),
+    runtimes: (deviceId) =>
+      runtimesOf(deviceId, {
         fact: (runtime) => environments.fact(runtime),
         work: workDevices,
       }),

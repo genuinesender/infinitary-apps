@@ -1,5 +1,10 @@
 import * as m from "./i18n/messages.generated";
-import { CLOUD, environmentKindSchema, isGuest, RUNTIME_NAMES, type RuntimeFact } from "./runsIn";
+import {
+  containerRuntimeSchema,
+  isWindowsRuntime,
+  RUNTIME_NAMES,
+  type RuntimeFact,
+} from "./runsIn";
 
 /**
  * A project's Runs in, as its row and its change card name it. A saved name
@@ -13,7 +18,7 @@ export function runsInLabel(value: string | null | undefined): string {
   return known.data === CLOUD ? m.settingsProjectsRunsInCloud() : RUNTIME_NAMES[known.data];
 }
 
-/** Why an app holds no task on the computer that said this, in a few words; nothing where it is ready. */
+/** Why a container app holds no task on the computer that said this, in a few words; nothing where it is ready. */
 export function containerAppMark({ runtime, state }: RuntimeFact): string {
   switch (state) {
     case "ready":
@@ -22,9 +27,11 @@ export function containerAppMark({ runtime, state }: RuntimeFact): string {
       return m.settingsProjectsRunsInMissing();
     case "stopped":
       return m.settingsProjectsRunsInStopped();
+    case "needs-access":
+      return m.settingsProjectsRunsInNeedsAccess();
     case "unsupported":
-      return isGuest(runtime)
-        ? m.settingsProjectsRunsInNeedsMac()
+      return isWindowsRuntime(runtime)
+        ? m.settingsProjectsRunsInOnlyWindows()
         : m.settingsProjectsRunsInUnsupported();
   }
 }

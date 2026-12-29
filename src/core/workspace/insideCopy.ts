@@ -28,9 +28,7 @@ export type InsideCopy = {
   path: string;
   start: Start;
   /** Git's address for the copy, with git's own `options` for the side inside. */
-  address: (options?: readonly string[]) => string;
-  /** The clone here already holds all it does, and it has stopped: reading it would start it for nothing. */
-  home?: boolean;
+  address: (options?: readonly string[]) => Promise<string>;
 };
 
 type Find = (taskId: string) => Promise<InsideCopy | undefined>;
@@ -164,8 +162,9 @@ const TAKES = ["-c", "receive.denyCurrentBranch=ignore", "-c", "receive.shallowU
 const CARRIED = ["refs/heads/*", "refs/tags/*", "refs/remotes/*", "refs/infinitary/*"];
 const same = (ref: string) => `+${ref}:${ref}`;
 
-function push(cwd: string, copy: InsideCopy, refspecs: readonly string[]): Promise<string> {
-  return git(cwd, [...EXT, "push", "--quiet", "--no-verify", copy.address(TAKES), ...refspecs]);
+async function push(cwd: string, copy: InsideCopy, refspecs: readonly string[]): Promise<string> {
+  const address = await copy.address(TAKES);
+  return git(cwd, [...EXT, "push", "--quiet", "--no-verify", address, ...refspecs]);
 }
 
 /**
@@ -228,7 +227,7 @@ export async function bringOut(cwd: string, copy: InsideCopy): Promise<void> {
     // Nobody works in the mirror, so its checked-out branch moves like any other.
     "--update-head-ok",
     "--update-shallow",
-    copy.address(),
+    await copy.address(),
     ...CARRIED.map(same),
   ]);
   if (branch) {
