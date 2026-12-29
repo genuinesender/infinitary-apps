@@ -121,7 +121,7 @@ export function taskEvidence(intent: TaskIntent, task: ShownTask): IntentEvidenc
   }
 }
 
-/** A closed task waits for no start, so what its record said of one goes with the close, as the home's own reading leaves it out. */
+/** A closed task waits for nothing, as the home's own reading says: a wait left here would draw its box over the line saying how it closed. */
 const closing = (
   status: "done" | "dropped",
   closedReason: TaskClosedReason,
@@ -132,6 +132,8 @@ const closing = (
   closedAt: at,
   startNotice: undefined,
   queueWait: undefined,
+  waits: [],
+  blockedBy: [],
 });
 
 function changed(intent: TaskIntent, task: ShownTask, at: number): Partial<ShownTask> {
@@ -150,11 +152,17 @@ function changed(intent: TaskIntent, task: ShownTask, at: number): Partial<Shown
     case "drop":
       return closing("dropped", "cancelled", at);
     case "queue":
-      return { startPolicy: "when-ready" };
+      return {
+        startPolicy: "when-ready",
+        startNotice: undefined,
+        queueWait: undefined,
+        // Its waits on other work still hold it; only the wait for Start ends with the press.
+        waits: task.waits?.filter((wait) => wait.kind !== "backlog"),
+      };
     case "unqueue":
       return task.status === "active"
         ? { backlogSince: at }
-        : { startPolicy: "on-request", queueWait: undefined };
+        : { startPolicy: "on-request", startNotice: undefined, queueWait: undefined };
     case "interrupt":
       return { stopping: true };
     case "pin":

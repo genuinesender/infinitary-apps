@@ -5,6 +5,7 @@ import { type Card, onStage } from "./cards";
 import type { CrewTranscript } from "./crewTranscript";
 import { type CardIntent, cardEvidence, foldCards, type IntentEvidence } from "./intents";
 import type { LastTurn } from "./lastTurn";
+import { recordAttentionOf } from "./recordAttention";
 import {
   foldTask,
   foldTranscript,
@@ -146,6 +147,13 @@ describe("the tasks' half", () => {
       for (const [field, value] of Object.entries(fold.shows))
         expect(shown[field] ?? null, field).toEqual(value);
       expect(task).toEqual(before);
+    });
+  // Its box stands in place of the line saying how the task closed (docs/task-record.md).
+  for (const id of ["t-chart", "t-horn"])
+    it(`a drop leaves no box over how ${id} closed`, () => {
+      const reading = homeTask(id) as ShownTask & Parameters<typeof recordAttentionOf>[0];
+      const dropped = foldTask(reading, [{ intent: { task: id, kind: "drop" }, at }]);
+      expect(recordAttentionOf(dropped, at)).toBeNull();
     });
   for (const entry of evidence)
     it(entry.name, () => {
