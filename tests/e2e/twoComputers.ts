@@ -89,6 +89,9 @@ export async function distantHome(
   }
 }
 
+/** Past any press's budget by far: a press not drawn by then is not coming. */
+const NEVER_DRAWN_MS = 5_000;
+
 /**
  * Ms from `root`'s page hearing the press to the frame it draws the press in:
  * `selector` found there, or with `gone` no longer found. `root` is the
@@ -128,5 +131,15 @@ export async function drawnAfter(
     },
   );
   await press();
-  return waited.evaluate(({ after }) => after);
+  return waited.evaluate(
+    ({ after }, { selector, gone, limit }) =>
+      Promise.race([
+        after,
+        new Promise<never>((_, reject) => {
+          const what = `${selector} ${gone ? "still drawn" : "not drawn"}`;
+          setTimeout(() => reject(new Error(`${what} ${limit} ms after the press`)), limit);
+        }),
+      ]),
+    { selector: drawn.selector, gone: drawn.gone === true, limit: NEVER_DRAWN_MS },
+  );
 }

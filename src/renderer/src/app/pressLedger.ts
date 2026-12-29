@@ -17,7 +17,7 @@ import {
   taskEvidence,
   taskFacet,
 } from "@shared/taskIntents";
-import type { TaskView } from "@shared/tasks";
+import type { TaskDetail, TaskView } from "@shared/tasks";
 import {
   foldTurn,
   type ShownTurn,
@@ -59,6 +59,9 @@ export type Press = {
   counted?: true;
 };
 
+/** One reading of a task; its record's carries what happened to it as well. */
+type HeldTask = TaskView & Partial<Pick<TaskDetail, "events">>;
+
 /** What the home last said, untouched. */
 export type HomeLists = {
   cards: readonly Card[];
@@ -67,7 +70,7 @@ export type HomeLists = {
   /** The last turn above the message box. */
   turn: LastTurn | null;
   /** Each pressed task as every read of it still open holds it: its row on a board, its record. */
-  tasks: Readonly<Record<string, readonly TaskView[]>>;
+  tasks: Readonly<Record<string, readonly HeldTask[]>>;
   /** The transcript of each pressed crewmate that is open. */
   crew: Readonly<Record<string, CrewTranscript>>;
 };
@@ -356,6 +359,16 @@ export function stepLedger(
   return { presses, ended };
 }
 
+/** The newest time the home has put on a task, on its own clock, in any reading of it held. */
+function newestStamp(readings: readonly HeldTask[]): number {
+  return Math.max(
+    ...readings.flatMap(({ updatedAt, events }) => [
+      updatedAt,
+      ...(events ?? []).map(({ at }) => at),
+    ]),
+  );
+}
+
 /**
  * The press as the window draws it: named by the card it stood on, or nothing
  * where the home alone can say what comes of it. A request's open-browser
@@ -379,9 +392,19 @@ export function drawnPress(
   if (change.kind === "takeBack") return drawn(change);
   if (change.kind === "steer") {
     const transcript = home.crew[change.task];
-    if (!transcript) return undefined;
-    const waiting = ahead((intent) => isSteer(intent) && intent.task === change.task);
-    return drawn({ ...change, before: steersIn(transcript) + waiting });
+    if (transcript) {
+      const waiting = ahead((intent) => isSteer(intent) && intent.task === change.task);
+      return drawn({ ...change, before: steersIn(transcript) + waiting });
+    }
+    // With no lines to count yet, it stands behind the last one sent, or behind all the home had stamped.
+    const last = pending
+      .flatMap(({ intent }) => (isSteer(intent) && intent.task === change.task ? [intent] : []))
+      .at(-1);
+    if (last) return drawn({ ...change, before: last.before + 1, since: last.since });
+    const readings = home.tasks[change.task];
+    return readings?.length
+      ? drawn({ ...change, before: 0, since: newestStamp(readings) })
+      : undefined;
   }
   if ("task" in change) {
     const task = home.tasks[change.task]?.[0];

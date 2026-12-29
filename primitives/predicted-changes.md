@@ -97,6 +97,7 @@ the lines to one crewmate,
 and, each apart from the others, a task's place in the work, its pin, its tags, its model, its reasoning level and its crewmate's stop.
 A list only counts lines, so one more of them, heard while an earlier line's answer is out and a later one waits behind it, may be either's:
 the earlier is drawn no more, and waits for its own answer, or for a reading that tells the two apart, before anything is said of it.
+A line to a crewmate sent before its transcript has been read counts only the lines stamped later than all the window then held of the task (`since` on `SteerIntent`), and is drawn alone until the transcript lands (`unreadTranscript`).
 Done on a saved answer closes its task only where the answer's own button says so (`Card.noteDone`);
 where another of its cards still asks, the answer alone goes and the task stays open.
 A task shows in several places, each read on its own, so its press stays drawn until every one of them shows it.
@@ -209,6 +210,8 @@ A press whose answer was lost, in a part of Settings since left, is said there a
 - [`../tests/browser/record-closed-before-answer.test.tsx`](../tests/browser/record-closed-before-answer.test.tsx):
   a refusal or a lost answer that finds its record closed is said above the message box,
   and a record kept behind the Crewmate tab does not say it again as it returns.
+- [`../tests/browser/crewmate-tab-unread-send.test.tsx`](../tests/browser/crewmate-tab-unread-send.test.tsx):
+  a line sent before its transcript is read shows once, in the tab and beside the browser page, and a refusal gives its words back.
 - [`../src/shared/changePresses.test.ts`](../src/shared/changePresses.test.ts): every change request a window can send has a class or is named as not yet moved.
 - [`../src/renderer/src/app/pressLedger.bounded.test.ts`](../src/renderer/src/app/pressLedger.bounded.test.ts):
   every order of one or two presses on two cards,

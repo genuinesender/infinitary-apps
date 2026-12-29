@@ -3,7 +3,7 @@ import type { CrewTranscript } from "@shared/crewTranscript";
 import * as m from "@shared/i18n/messages.generated";
 import type { LastTurn } from "@shared/lastTurn";
 import { recordOffersCloseDone } from "@shared/recordCloseDone";
-import { foldTask, foldTranscript, type ShownTask } from "@shared/taskIntents";
+import { foldTask, foldTranscript, type ShownTask, unreadTranscript } from "@shared/taskIntents";
 import type { TaskBoard, TaskView } from "@shared/tasks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { heldCrew, heldTasks, holdReading, noteSwitchOptions, releaseReading } from "./homeTasks";
@@ -28,18 +28,22 @@ import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 //    waiting out the timer.
 //
 // Bounded check: every order of the steps below, on the window's real store, message box, change
-// door and ledger, for every script of one or two moves on one task, one crewmate or the messages,
-// with the board open, for two that cross them, and for each move alone with the task's record open
-// beside the board; at most one drop of the link. The first mate's computer and the link are the
+// door and ledger, for every script of one or two moves on one task, one crewmate or the
+// messages, with the board open, for two that cross them, and for each move alone with the
+// task's record open beside the board; for a line to a crewmate alone, with another, or with a
+// close or a change at the home beside it, also from the tab's opening on, its transcript still
+// being read; at most one drop of the link. The first mate's computer and the link are the
 // stand-in in ./pressOrdersKit.ts; the link asks after a drop about a message and a line to a
 // crewmate.
-// Not reached: three presses under way, two drops, the real socket, and a message another window
-// sends meanwhile, which reads as the one sent here arriving, as on the phones. Rule 3 is not read
-// while two presses share a place, except as a count of lines and messages, or a close ends what
-// the other pressed on. Rule 6 is read for the last press alone where the line above the message
-// box says it, which the next press takes down, and its words are not read for a press that shares
-// its place with another or whose task the other closed, except that each refused or lost line says
-// so: those are the presses that may end as if made.
+// Not reached: a stop or a switch beside a line whose transcript is still being read; a
+// crewmate's own computer whose clock runs behind the first mate's; three presses under way, two
+// drops, the real socket, and a message another window sends meanwhile, which reads as the one
+// sent here arriving, as on the phones. Rule 3 is not read while two presses share a place,
+// except as a count of lines and messages, or a close ends what the other pressed on. Rule 6 is
+// read for the last press alone where the line above the message box says it, which the next
+// press takes down, and its words are not read for a press that shares its place with another or
+// whose task the other closed, except that each refused or lost line says so: those are the
+// presses that may end as if made.
 
 const TASK_MOVES = [
   "start t",
@@ -120,7 +124,19 @@ function task(id: string, more: Partial<TaskView>): TaskView {
   } as TaskView;
 }
 
+/** A line the crewmate had from the person before this window opened. */
+const SAID_BEFORE: CrewTranscript["lines"][number] = {
+  kind: "sent",
+  id: "0",
+  at: AT - 6_000_000,
+  from: "captain",
+  queued: false,
+  text: "Start with the north basin",
+};
+
 type TaskId = "t" | "r" | "i" | "a" | "b";
+/** What the window has open beside the board, and whether the crewmates' transcripts are still being read. */
+type Opened = { record?: TaskId; unread?: true };
 type List =
   | { of: "board"; tasks: TaskView[] }
   | { of: "record"; task: TaskView }
@@ -151,8 +167,8 @@ class Home extends SlowHome<Move, List> {
   readonly reads = { board: {}, record: {}, r: {}, i: {} };
   readonly tasks: Record<TaskId, TaskView>;
   readonly crew: Record<string, CrewTranscript> = {
-    r: { taskId: "r", earlier: 0, lines: [], revision: "1" },
-    i: { taskId: "i", earlier: 0, lines: [], revision: "1" },
+    r: { taskId: "r", earlier: 0, lines: [SAID_BEFORE], revision: "1" },
+    i: { taskId: "i", earlier: 0, lines: [SAID_BEFORE], revision: "1" },
   };
   turn: LastTurn = {
     you: "Has the survey boat left?",
@@ -162,10 +178,11 @@ class Home extends SlowHome<Move, List> {
     previous: null,
   };
   private asked = 1;
+  private clock = AT;
 
   constructor(
     script: readonly Move[],
-    readonly record: TaskId | undefined,
+    readonly opened: Opened,
   ) {
     super({
       place: (move) => PLACE[move],
@@ -190,11 +207,32 @@ class Home extends SlowHome<Move, List> {
       b: task("b", { ...started, activity: "idle", ...answer("b") } as Partial<TaskView>),
     };
     this.hears({ of: "board", tasks: Object.values(copy(this.tasks)) });
+    const { record, unread } = opened;
     if (record) this.hears({ of: "record", task: copy(this.tasks[record]) });
+    const reading = unread && (script.some((move) => move.endsWith("i")) ? "i" : "r");
     for (const id of ["r", "i"])
-      this.hears({ of: "crew", transcript: copy(this.crew[id] as CrewTranscript) });
+      if (id === reading) this.readCrew(id);
+      else this.hears({ of: "crew", transcript: copy(this.crew[id] as CrewTranscript) });
     shell().applyTurn(copy(this.turn));
     shell().applyCards([noteOf("a"), noteOf("b")]);
+  }
+
+  /** The tab's own read of its transcript; one a drop lost is asked for again. */
+  private readCrew(id: string): void {
+    void this.request(() => this.crew[id]).then(
+      (transcript) => this.hears({ of: "crew", transcript }),
+      () => {
+        this.lostRead = () => this.readCrew(id);
+      },
+    );
+  }
+  private lostRead: (() => void) | undefined;
+
+  override async step(step: Step): Promise<void> {
+    await super.step(step);
+    if (step.do !== "link back") return;
+    this.lostRead?.();
+    this.lostRead = undefined;
   }
 
   private hears(list: List): void {
@@ -211,24 +249,34 @@ class Home extends SlowHome<Move, List> {
     else if (list.of === "record") holdReading(this.reads.record, "tasks.detail", list.task);
     else {
       const { transcript } = list;
+      const held = heldCrew([transcript.taskId])[transcript.taskId];
+      // The window reads again at each push, so a list on its way never takes a newer reading's place.
+      if (held && Number(held.revision) >= Number(transcript.revision)) return;
       holdReading(this.reads[transcript.taskId as "r" | "i"], "tasks.crewmate", transcript);
     }
     shell().heardTasks();
   }
 
   change(id: TaskId, more: Partial<TaskView>): void {
-    const next = Object.entries({ ...this.tasks[id], ...more, updatedAt: AT });
+    const next = Object.entries({ ...this.tasks[id], ...more, updatedAt: ++this.clock });
     this.tasks[id] = Object.fromEntries(
       next.filter(([, value]) => value !== undefined),
     ) as TaskView;
     this.tell({ of: "board", tasks: Object.values(this.tasks) });
-    if (this.record === id) this.tell({ of: "record", task: this.tasks[id] });
+    if (this.opened.record === id) this.tell({ of: "record", task: this.tasks[id] });
   }
 
   steer(id: string, text: string): void {
     const held = this.crew[id] as CrewTranscript;
     const revision = String(Number(held.revision) + 1);
-    const line = { kind: "sent", id: revision, at: AT, from: "captain", queued: false, text };
+    const line = {
+      kind: "sent",
+      id: revision,
+      at: ++this.clock,
+      from: "captain",
+      queued: false,
+      text,
+    };
     this.crew[id] = {
       ...held,
       revision,
@@ -331,10 +379,10 @@ function press(move: Move): void {
   else change(() => ask.run("t", RUNS[move as keyof typeof RUNS]) as never);
 }
 
-function connect(script: readonly Move[], record: TaskId | undefined): Home {
+function connect(script: readonly Move[], opened: Opened): Home {
   told = {};
   unanswered = [];
-  const home = new Home(script, record);
+  const home = new Home(script, opened);
   for (const reader of Object.values(home.reads)) open.add(reader);
   const ok = () => ({ ok: true, text: "" });
   const changing = (id: string, more: Partial<TaskView>) =>
@@ -420,7 +468,12 @@ const drawing = (): Shown => {
       b: tasks.b.map(draw),
     },
     crew: Object.fromEntries(
-      Object.entries(crew).map(([id, one]) => [id, foldTranscript(one, drawnSteers(shell()))]),
+      ["r", "i"].flatMap((id) => {
+        const steers = drawnSteers(shell());
+        const read = crew[id];
+        const drawn = read ? foldTranscript(read, steers) : unreadTranscript(id, steers);
+        return drawn ? [[id, drawn]] : [];
+      }),
     ),
     turn: shell().lastTurn,
   };
@@ -529,15 +582,15 @@ type Reached = Set<string>;
 /** Runs these steps in a fresh window, checking the rules after each, and answers what can come next. */
 async function run(
   script: readonly Move[],
-  record: TaskId | undefined,
+  opened: Opened,
   path: readonly Step[],
   reached: Reached,
 ) {
-  const home = connect(script, record);
+  const home = connect(script, opened);
   let made = 0;
   const wrong = (what: string) =>
     expect.fail(
-      `${what}\n${script.join(" + ")}${record ? `, ${record}'s record open` : ""}: ${path.map(said).join(", ")}`,
+      `${what}\n${script.join(" + ")}${opened.record ? `, ${opened.record}'s record open` : ""}${opened.unread ? ", transcript unread" : ""}: ${path.map(said).join(", ")}`,
     );
   /** Another press closed the task under this one. */
   const outlived = (move: Move) =>
@@ -660,11 +713,11 @@ afterEach(() => {
 
 async function everyOrder(
   script: readonly Move[],
-  record: TaskId | undefined,
+  opened: Opened,
   reached: Reached,
 ): Promise<void> {
   await exploreOrders(async (path) => {
-    const { steps, home } = await run(script, record, path, reached);
+    const { steps, home } = await run(script, opened, path, reached);
     await finish(home);
     return steps;
   });
@@ -685,15 +738,35 @@ describe("the press ledger over messages and tasks, in every order of its presse
       const beside = GROUPS.find((group) => group.includes(first)) ?? [];
       for (const second of beside)
         if (second !== first || REPEATS.includes(second))
-          await everyOrder([first, second], undefined, reached);
+          await everyOrder([first, second], {}, reached);
       if (first.startsWith("home revises")) return;
       if (TASK_MOVES.includes(first as never) || CREW_MOVES.includes(first as never))
-        await everyOrder([first], first.at(-1) as TaskId, reached);
-      if (first === "close i" || first === "switch i") await everyOrder([first], "i", reached);
+        await everyOrder([first], { record: first.at(-1) as TaskId }, reached);
+      if (first === "close i" || first === "switch i")
+        await everyOrder([first], { record: "i" }, reached);
       if (ANSWER_MOVES.includes(first as never))
-        await everyOrder([first], first.at(-1) as TaskId, reached);
+        await everyOrder([first], { record: first.at(-1) as TaskId }, reached);
       for (const heard of ["accepted", "refused", "lost"])
         expect(reached).toContain(`${first}: ${heard}`);
+    },
+    120_000,
+  );
+
+  const UNREAD: readonly (readonly Move[])[] = [
+    ["steer r"],
+    ["steer r", "steer r"],
+    ["steer r", "home revises r"],
+    ["home revises r", "steer r"],
+    ["close i", "steer i"],
+  ];
+  it.each(UNREAD.map((script) => [script.join(", then "), script] as const))(
+    "keeps its rules from %s, while the transcript is still being read",
+    async (_name, script) => {
+      const reached: Reached = new Set();
+      await everyOrder(script, { unread: true }, reached);
+      const line = script.find((move) => move.startsWith("steer"));
+      for (const heard of ["accepted", "refused", "lost"])
+        expect(reached).toContain(`${line}: ${heard}`);
     },
     120_000,
   );
@@ -706,7 +779,7 @@ describe("the press ledger over messages and tasks, in every order of its presse
   ] as const)(
     "keeps its rules from %s and %s together",
     async (first, second) => {
-      await everyOrder([first, second], undefined, new Set());
+      await everyOrder([first, second], {}, new Set());
     },
     120_000,
   );

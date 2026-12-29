@@ -1,4 +1,4 @@
-import type { CrewTranscript } from "./crewTranscript";
+import { type CrewTranscript, emptyTranscript } from "./crewTranscript";
 import type { IntentEvidence } from "./intents";
 import type { Slot } from "./modelSlots";
 import type { TaskTagView } from "./tags";
@@ -240,26 +240,43 @@ export function foldTask<T extends ShownTask>(
   return (moves ? { ...rest, moves } : rest) as T;
 }
 
-/** A line to a crewmate, held once its transcript has more of the person's lines than `before`. */
+/**
+ * A line to a crewmate, held once its transcript has more of the person's lines than `before`.
+ * `since` stands in for the lines a transcript not read yet at the press already had: the newest
+ * time the home had put on the task by then, so only lines it stamped later are counted.
+ */
 export type SteerWords = {
   text: string;
   files?: { name: string; bytes: number; pasted?: true }[];
   words?: string;
 };
-export type SteerIntent = { kind: "steer"; task: string; line: SteerWords; before: number };
+export type SteerIntent = {
+  kind: "steer";
+  task: string;
+  line: SteerWords;
+  before: number;
+  since?: number | undefined;
+};
 
 /** The id prefix of a line the home has not shown yet, as the phone writes it. */
 export const SENDING_PREFIX = "sending-";
 
-export function steersIn(transcript: Pick<CrewTranscript, "lines">): number {
-  return transcript.lines.filter((line) => line.kind === "sent" && line.from === "captain").length;
+export function steersIn(
+  transcript: Pick<CrewTranscript, "lines">,
+  since = Number.NEGATIVE_INFINITY,
+): number {
+  return transcript.lines.filter(
+    (line) => line.kind === "sent" && line.from === "captain" && line.at > since,
+  ).length;
 }
 
 export function steerEvidence(
   intent: SteerIntent,
   transcript: Pick<CrewTranscript, "taskId" | "lines">,
 ): IntentEvidence {
-  return when(transcript.taskId === intent.task && steersIn(transcript) > intent.before);
+  return when(
+    transcript.taskId === intent.task && steersIn(transcript, intent.since) > intent.before,
+  );
 }
 
 /** A crewmate's transcript with the lines on their way to it at its end; itself with none. */
@@ -285,4 +302,14 @@ export function foldTranscript(
       })),
     ],
   };
+}
+
+/** The lines on their way to a crewmate whose transcript has not been read yet; null with none. */
+export function unreadTranscript(
+  taskId: string,
+  presses: Parameters<typeof foldTranscript>[1],
+): CrewTranscript | null {
+  const unread = emptyTranscript(taskId);
+  const drawn = foldTranscript(unread, presses);
+  return drawn === unread ? null : drawn;
 }

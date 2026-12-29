@@ -578,6 +578,8 @@ test("a message or task press is drawn within a tenth of a second on a distant l
       held("crew-2", "Survey the bay"),
       ...rounds.flatMap((round) => [
         planned(`start-${round}`, `Chart leg ${round}`),
+        planned(`beside-${round}`, `Buoy leg ${round}`),
+        planned(`begun-${round}`, `Light leg ${round}`),
         waiting(`move-${round}`, `Sound leg ${round}`),
         idle(`close-${round}`, `Fold leg ${round}`),
         planned(`drop-${round}`, `Coil leg ${round}`),
@@ -689,6 +691,15 @@ test("a message or task press is drawn within a tenth of a second on a distant l
       await expect.poll(async () => (await detail(home, move)).startPolicy).toBe("when-ready");
       await boardMove(page, key(move), "unqueue");
       await time("unqueue by key", board, lane("backlog"), () => page.keyboard.press("Enter"));
+      // The board stands open beside the panel, and its last press is answered as these are made.
+      const beside = `beside-${round}`;
+      await time("row pin beside the board", list, row(beside, "pinned"), () =>
+        pressKey(pin(page, beside), "Enter"),
+      );
+      const begun = `begun-${round}`;
+      await time("row start beside the board", list, { ...row(begun, "backlog"), gone: true }, () =>
+        pressInPanel(start(page, begun)),
+      );
     }
 
     for (const [index, id] of ["crew", "crew-2"].entries()) {

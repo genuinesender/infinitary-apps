@@ -14,7 +14,7 @@ import { isSafeCardHref } from "@shared/linkify";
 import { messagePicturesGo, picturesBytes, toTurnFile } from "@shared/pictureSets";
 import { browserDriverOf } from "@shared/taskBrowser";
 import { taskFactsOf } from "@shared/taskFacts";
-import type { ShownTask } from "@shared/taskIntents";
+import { type ShownTask, unreadTranscript } from "@shared/taskIntents";
 import type { TaskDetail } from "@shared/tasks";
 import type React from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -24,7 +24,7 @@ import { backInBox, takenFromBox } from "../app/cardActions";
 import { picturesRefusal, takesAnyFiles, takesPictureSets } from "../app/composer";
 import { useDictationField } from "../app/dictationField";
 import { useCommandKeys } from "../app/keyHints";
-import { sendChange, sendPress } from "../app/predictedCards";
+import { drawnSteers, sendChange, sendPress } from "../app/predictedCards";
 import { useShellStore } from "../app/store";
 import { useModelNames } from "../app/useModelNames";
 import { VoiceNotice } from "../app/VoiceNotice";
@@ -600,9 +600,15 @@ export function CrewmateView({
   dock?: BrowserDock;
 }) {
   const { value: detail, failures } = useTaskRead<TaskDetail & ShownTask>("tasks.detail", taskId);
-  const { value: transcript, failures: transcriptFailures } = useTaskRead<CrewTranscript>(
+  const { value: read, failures: transcriptFailures } = useTaskRead<CrewTranscript>(
     "tasks.crewmate",
     taskId,
+  );
+  const steers = useShellStore(drawnSteers);
+  // The read draws the lines on their way over what it holds; until it has landed they stand alone.
+  const transcript = useMemo(
+    () => read ?? unreadTranscript(taskId, steers),
+    [read, taskId, steers],
   );
   const { value: live } = useTaskRead<CrewLive>("tasks.crewmate.live", taskId);
   const modelName = useModelNames();

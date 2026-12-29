@@ -252,6 +252,7 @@ Older events have no original caption, which is unknown rather than reconstructe
 When the line passes one of the app's holds or tells the crewmate to go on without asking, the crewmate relays it with `needs_firstmate`, and the first mate records it as the captain's override with `from` as `crewmate-tab`, the words read from that steer (`docs/delivery-rigor.md`, "The holds").
 A Pi or Claude crewmate takes it at its next step inside the running turn; an idle one takes it as a new turn.
 A line sent joins the transcript at the press, marked Sending… until the home shows it, and the box empties with it (`primitives/predicted-changes.md`).
+Sent before the transcript has been read, it stands there alone until the transcript arrives under it.
 A refused line leaves the transcript,
 brings its draft,
 chips and notes back to the box and says why under the prompt,
