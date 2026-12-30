@@ -411,7 +411,8 @@ function renote(cwd: string, change: Partial<TaskClone>): Promise<boolean> {
  * Forgets the clone a cleanup found another folder in the place of, unless a
  * copy inside its container can still hold the task's latest work: with the
  * clone's note gone, the next sweep takes that container for one with nothing
- * to bring, and destroys it. Only a discard lets that work go.
+ * to bring, and destroys it. A discard at the home comes through here too;
+ * a joined computer's forgets the clone (`forgetTaskClone`).
  */
 export async function forgetReplacedClone(cwd: string): Promise<void> {
   const clone = taskCloneAt(cwd);

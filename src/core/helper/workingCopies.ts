@@ -953,25 +953,29 @@ export class WorkingCopies {
     task: string,
     pushed?: string,
   ): Promise<WorkOrderResponse<"inf:working-copy:status">> {
-    const { workspace, left: notTheTasks } = await this.workspaceOf(task).then(
-      (found) => ({ workspace: found, left: undefined }),
-      async (caught: unknown) => {
-        const toGo = await this.copyToGo(task);
-        if (!toGo.left) throw caught;
-        return toGo;
-      },
-    );
-    // Named as there, so a cleanup asks for it and hears that it stands.
-    if (notTheTasks) {
+    try {
+      return await this.copyStatus(task, pushed);
+    } catch (caught) {
+      const { workspace, left } = await this.copyToGo(task);
+      if (!left) throw caught;
+      // Named as there, so a cleanup asks for it and hears that it stands.
       const held = workspace && (await this.workspace.taskWorkStatus(workspace));
       return {
         present: true,
         dirty: false,
         unlandedCommits: held?.unlandedCommits ?? 0,
         ...(workspace ? await this.originOf(workspace.repoDir) : {}),
-        folder: notTheTasks,
+        folder: left,
       };
     }
+  }
+
+  /** `status` of the task's own copy; another folder in its place is refused, by the lookup or by the clone's sync. */
+  private async copyStatus(
+    task: string,
+    pushed?: string,
+  ): Promise<WorkOrderResponse<"inf:working-copy:status">> {
+    const workspace = await this.workspaceOf(task);
     if (!workspace) {
       const left = await this.leftoverOf(task);
       if (!left) return { present: false, dirty: false, unlandedCommits: 0 };
