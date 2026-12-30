@@ -170,6 +170,10 @@ export function sshLaunch(
     IdentityFile: `"${gitPath(key).replaceAll("%", "%%")}"`,
     BatchMode: "yes",
     ConnectTimeout: "10",
+    // A machine that turns off need not end its connections, and ssh then waits for good. This ends it with
+    // `NO_CONNECTION` after three unanswered asks, long enough for a machine that is only busy to answer one.
+    ServerAliveInterval: "15",
+    ServerAliveCountMax: "3",
     IdentitiesOnly: "yes",
     LogLevel: "ERROR",
     // Hyper-V alone decides which machine answers, and a new one's key is known to nobody.
