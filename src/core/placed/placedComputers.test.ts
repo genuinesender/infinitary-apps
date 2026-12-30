@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { join } from "node:path";
 import type { DeviceView } from "@shared/devices";
 import { englishOf } from "@shared/i18n/said";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   adoptHere,
   commit,
@@ -17,6 +17,7 @@ import {
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { Computers } from "../devices/computers";
 import { removeFromHome } from "../helper/fromHome";
+import { WorkingCopies } from "../helper/workingCopies";
 import { SettingsStore } from "../storage/settingsStore";
 import { HANDOVER_IN_DIR_NAME } from "../tasks/handoverFiles";
 import { KeptFilesElsewhere } from "../tasks/keptFilesElsewhere";
@@ -147,6 +148,9 @@ describe("leftovers on a computer that runs work", () => {
     renameSync(work, join(scratchDir("infinitary-moved-copy-"), "moved"));
     mkdirSync(work);
     writeFileSync(join(work, "plan.txt"), "typed by hand\n");
+    // Asked last at each contact, after anything the feed says of the folder.
+    const removals = vi.spyOn(WorkingCopies.prototype, "needsTaskData");
+    onTestFinished(() => removals.mockRestore());
 
     await home.supervisor.purgeAllTasks();
 
@@ -157,6 +161,14 @@ describe("leftovers on a computer that runs work", () => {
         "working copy on Mac mini not in its place - the folder there is not marked as this task's, so it was left as it is",
       ]);
     await expect.poll(() => at.holds().tasks).toEqual([]);
+
+    // The folder still stands at the next contact, which goes over it again.
+    const before = removals.mock.calls.length;
+    await home.drop();
+    await expect.poll(() => home.devices.inReach(at.deviceId)).toBe(false);
+    await home.listen();
+    await expect.poll(() => removals.mock.calls.length).toBeGreaterThan(before);
+    expect(said()).toHaveLength(1);
     expect(readFileSync(join(work, "plan.txt"), "utf8")).toBe("typed by hand\n");
   });
 

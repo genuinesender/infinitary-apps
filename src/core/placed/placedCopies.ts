@@ -211,6 +211,8 @@ export class PlacedCopies {
   private readonly retiredThere = new Set<string>();
   /** Leftover working copies the feed said stay there, by computer and task: said once. */
   private readonly saidLeftover = new Set<string>();
+  /** Folders there the feed said are not their task's copy, by computer and task: said once. */
+  private readonly saidNotInPlace = new Set<string>();
   /** Closed tasks whose kept copy a contact listed: listed once while this Mac runs, as its own are at boot. */
   private readonly listedKept = new Set<string>();
 
@@ -1577,12 +1579,15 @@ export class PlacedCopies {
     if (retired.outcome === "removed" && retired.kept)
       this.options.log(`${taskId}'s leftover work there is saved here at ${keptRefFor(taskId)}`);
     // The feed says it, since a leftover copy may have no task record here to note it on.
-    if (retired.left)
+    const place = `${deviceId}:${taskId}`;
+    if (retired.left && !this.saidNotInPlace.has(place)) {
+      this.saidNotInPlace.add(place);
       this.options.broadcastEvent({
         type: "firstmate_note",
         ...saidLine(notInPlace({ name: this.options.deviceName(deviceId) })),
         taskId,
       });
+    }
     const placement = this.options.tasks.get(taskId)?.placement;
     if (placement)
       this.options.tasks.placement.releasePlacement(taskId, placement.snapshot.orderId, "ended");
