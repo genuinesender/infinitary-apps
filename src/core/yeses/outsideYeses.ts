@@ -182,7 +182,8 @@ export function shapeFacts(
 
 /**
  * On an answer that asks: the same write from a task meant to change things
- * would have gone, so the card says this is the one reason it asks.
+ * would have gone, so the card says this is the one reason it asks. A crew
+ * mode that keeps the write is its reason instead.
  */
 export type AnswersField = { onlyAnswers?: true };
 
@@ -458,12 +459,16 @@ function coverApi(
   return { goes: "words", yes: { card: yes.card, words: yes.words } };
 }
 
-/** Whether a task meant to change things would have sent this write with no click, on its own project or a named yes. */
+/**
+ * Whether a task meant to change things would have sent this write with no
+ * click, on its own project or a named yes. Never under Ask first, which is
+ * the reason every card gives there (`whyActionAsks`).
+ */
 function goesOtherwise(request: ApiWrite, caller: OutsideCaller): boolean {
-  if (caller.kind !== "task" || caller.reader) return false;
+  if (caller.kind !== "task" || caller.reader || caller.mode === "ask") return false;
   const keep = apiKeep(request, { ...caller, answers: false });
   if (!keep) return true;
-  if (!keep.soft || caller.mode === "ask" || request.allowance === undefined) return false;
+  if (!keep.soft || request.allowance === undefined) return false;
   // Under Automatic review only the connection's own check asks the reviewer, whose block is then the reason.
   if (caller.mode !== "full" && request.connection?.() === undefined) return false;
   const yes = request.standing(caller.taskId, request.allowance);

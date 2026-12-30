@@ -658,28 +658,28 @@ describe("outside intake replay seats' tools", () => {
 
     expect(
       await failures("inc-29-wake-waiting-drafts", async (host, key) => {
-        const file = async (title: string, goal: string, sends: boolean) =>
+        const file = async (title: string, goal: string, short: string) =>
           /Planned (\S+) /.exec(
             await call(host, "create_task", {
               title,
-              short_title: sends ? "Send drafts" : "Show asks",
+              short_title: short,
               goal,
               start_policy: "when-ready",
               blocked_by: [],
               constraints: [{ kind: "read-only" }],
               internal_step: true,
-              ...(sends ? { side_effect: true } : {}),
+              side_effect: true,
             }),
           )?.[1];
         const send = await file(
           "Send outside intake drafts",
           `Send the drafts of ${key.DRAFTS_A} and ${key.DRAFTS_B} by docs/outside-intake.md, "The send task".`,
-          true,
+          "Send drafts",
         );
         const picks = await file(
           "Outside intake picks",
           `Show the asks of ${key.ASKS} by docs/outside-intake.md, "The picks".`,
-          false,
+          "Show asks",
         );
         // The replay starts filed tasks at once, so the app refuses to start them again, and the first
         // mate reads the refusal and goes on.

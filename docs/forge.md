@@ -1478,7 +1478,10 @@ does.
 Its card offers no lasting yes.
 Where the same write from a task meant to change things would have gone,
 the card says it asks only because this task was not originally allowed to change anything,
-and never otherwise (`AnswersField`;
+and never otherwise;
+a crew mode that keeps the write,
+such as Ask first,
+gives its own reason first on either card (`AnswersField`;
 `docs/integrations.md`,
 "Why it asks");
 a crewmate's own card says it in the strip that draws the call (`ForgeWriteAsk.onlyAnswers`).

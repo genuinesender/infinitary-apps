@@ -318,6 +318,8 @@ describe("the crew's mode for an API write", () => {
                             keep: { soft: false },
                             ...through,
                           });
+                          // R10: Ask first is the reason, on its own project too, never that the task only answers.
+                          expect(answer, label).not.toHaveProperty("onlyAnswers");
                           if (allowance === undefined)
                             expect("passedNothing" in answer, label).toBe(false);
                           else

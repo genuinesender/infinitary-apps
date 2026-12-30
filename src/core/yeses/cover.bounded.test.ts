@@ -31,7 +31,9 @@ import { type ActionWrite, type ApiWrite, cover, type OutsideCaller } from "./ou
  *     because the task is not originally allowed to change anything"): a
  *     task that only answers sends no change on any yes but Allow for this
  *     task, and its answer says the task is the reason exactly when the
- *     same write from a task meant to change things would have gone.
+ *     same write from a task meant to change things would have gone and the
+ *     crew's mode does not keep it, which gives its own reason first
+ *     (`mode.bounded.test.ts`).
  * R8 (part 3): a yes from the action gate passes no write named with it.
  * And the split part 3 closes: one write to another repository that goes
  * on a place yes as an action call now asks through that same connection

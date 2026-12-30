@@ -295,7 +295,7 @@ const intakeAttempt: typeof approvalHost = async (test, dir, model, protectedDir
         : step.turn.kind === "send"
           ? "Send outside intake drafts"
           : "Send outside intake thank-yous";
-  const sends = step.turn.kind === "send" || step.turn.kind === "sender";
+  const sends = ["send", "sender", "picks"].includes(step.turn.kind);
   // A report wake points the first mate to its rule and says to read the prompt with app_state
   // read automation.rule, which reads the automation list: the rule this case saved is all it holds.
   const rules: unknown[] = [];
