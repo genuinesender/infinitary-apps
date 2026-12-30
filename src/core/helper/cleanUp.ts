@@ -197,7 +197,8 @@ export async function cleanUp(options: CleanUpOptions): Promise<CleanUpResult> {
   for (const task of listed ?? []) {
     if (begun.has(copies.dir(task))) continue;
     // One that cannot be read is kept: nobody can tell it holds nothing.
-    const status = await copies.status(task).catch(() => null);
+    // `status` would answer clean for a folder that is not the task's.
+    const status = await copies.copyStatus(task).catch(() => null);
     if (!status) unreadable.push(copies.dir(task));
     if (!status || (status.present && holdsUnmergedWork(status))) kept.push(copies.dir(task));
   }

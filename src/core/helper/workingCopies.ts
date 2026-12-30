@@ -56,6 +56,7 @@ import {
   renamedFrom,
   unpushedPast,
 } from "../workspace/git";
+import { mayBeInside } from "../workspace/insideCopy";
 import { diskFreeBytes, spaceSaid } from "../workspace/landingRehearsal";
 import { clearOtherFormat, initRepository } from "../workspace/objectFormat";
 import { copyToCleanUp, type FolderLeft, removeLeftBranch } from "../workspace/ownCopy";
@@ -307,16 +308,27 @@ export class WorkingCopies {
     }
   }
 
-  /** Whether the task's own folder is here; one a cleanup left as not its copy is not. */
-  hasOwnFolder(task: string): boolean {
-    const folder = this.has(task);
-    if (!folder) this.notCopies.delete(task);
-    return folder && !this.notCopies.has(task);
-  }
-
   /** Whether the task has a working copy here to retire: its folder, or its branch left with none. */
   holdsCopy(task: string): boolean {
-    return this.hasOwnFolder(task) || this.leftover(task);
+    const folder = this.has(task);
+    if (!folder) this.notCopies.delete(task);
+    return (folder && !this.notCopies.has(task)) || this.leftover(task);
+  }
+
+  /**
+   * What still needs the task's data folder: its own working copy (`copy`),
+   * or, with another folder in the place of its clone, a copy inside its
+   * container (`inside`). That data names the container, and the next start
+   * destroys one nothing names, with work only it may hold. The folder is
+   * read each time: a retire answered from memory after a restart notes
+   * nothing in `notCopies`.
+   */
+  needsTaskData(task: string): Promise<"copy" | "inside" | undefined> {
+    return this.serial(task, async () => {
+      if (!this.has(task)) return undefined;
+      if (!(await this.copyToGo(task)).left) return "copy";
+      return (await mayBeInside(task)) ? "inside" : undefined;
+    });
   }
 
   /** The branch the home named for the task's working copy here, or null without one. */
@@ -970,8 +982,13 @@ export class WorkingCopies {
     }
   }
 
-  /** `status` of the task's own copy; another folder in its place is refused, by the lookup or by the clone's sync. */
-  private async copyStatus(
+  /**
+   * `status` of the folder read as the task's copy, for the removal of this
+   * computer (`cleanUp`), which keeps what this refuses: a folder with no
+   * history, or any other in the place of a task's own clone. A person's
+   * worktree in the place of an ordinary working copy is read as the copy.
+   */
+  async copyStatus(
     task: string,
     pushed?: string,
   ): Promise<WorkOrderResponse<"inf:working-copy:status">> {

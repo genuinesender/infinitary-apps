@@ -20,6 +20,9 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { MemoryComputer } from "../../../tests/worker-environments/memoryRuntime";
 import { ContainerDriver } from "../../../worker-environments/drivers/container/driver.ts";
 import { providerFailed } from "../../../worker-environments/lib/protocol.ts";
+import { PlacedTasks } from "../helper/placedTasks";
+import { SessionHost } from "../helper/sessionHost";
+import { WorkingCopies } from "../helper/workingCopies";
 import { configureGitRoute } from "../hostEnv";
 import { appPathsFor } from "../paths";
 import { APP_KEPT_PARTS, removeTaskLeftovers } from "../tasks/taskLeftovers";
@@ -478,6 +481,56 @@ describe.skipIf(process.platform === "win32")("a working copy inside its contain
     expect(await here.sweep(() => false)).toEqual(["docker"]);
     expect(computer.containers.size).toBe(1);
     expect(readFileSync(join(cwd, "notes.txt"), "utf8")).toBe("typed by hand\n");
+    renameSync(cwd, join(root, "theirs"));
+    renameSync(away, cwd);
+    await here.sweep(() => false);
+    expect(computer.containers.size).toBe(0);
+    expect(await git(repo, ["log", "-1", "--format=%s", "inf/task"])).toBe("last");
+  });
+
+  // Outside report #3591: with another folder in the clone's place, the container can hold the
+  // only copy of the work, and the task's data on a computer that runs work is what names it.
+  it("keeps a container past the removal of its task's data while a person's folder stands in its copy's place", async () => {
+    const { repo, task, cwd } = await project(join(root, "worktrees", TASK));
+    await markCopy(cwd, TASK);
+    const here = environments();
+    const { enter } = await here.open(task);
+    await run(enter, "git commit -q --allow-empty -m last", cwd);
+    const away = join(root, "moved-copy");
+    renameSync(cwd, away);
+    mkdirSync(cwd);
+    writeFileSync(join(cwd, "plan.txt"), "typed by hand\n");
+    /** The service that runs work here, as each of its starts makes it. */
+    const service = () => {
+      const copies = new WorkingCopies(root, { pool: false });
+      const host = new SessionHost({
+        tasks: new PlacedTasks(root),
+        copies,
+        factories: {},
+        bind: async () => {
+          throw new Error("No conversation opens in this check.");
+        },
+        log: () => {},
+        ask: () => Promise.reject(new Error("The home is out of reach.")),
+      });
+      return { copies, host };
+    };
+    const first = service();
+    await first.host.answer("inf:session:close", [{ orderId: "close:1", task: TASK }]);
+    await expect(here.close(TASK)).rejects.toThrow("it is not marked as a task's own working copy");
+    expect(await first.copies.retire(TASK, null)).toBe("folder-left");
+
+    // The service restarted, so the removal has only the folder to go by.
+    const { host } = service();
+    const remove = () => host.answer("inf:session:remove", [{ orderId: "remove:1", task: TASK }]);
+    expect(await remove()).toEqual({ ok: true });
+    quit = true;
+    expect(await remove()).toEqual({ ok: true });
+    quit = false;
+    await here.sweep(() => false);
+    expect(computer.containers.size).toBe(1);
+    expect(readFileSync(join(cwd, "plan.txt"), "utf8")).toBe("typed by hand\n");
+
     renameSync(cwd, join(root, "theirs"));
     renameSync(away, cwd);
     await here.sweep(() => false);

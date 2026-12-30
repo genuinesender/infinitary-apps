@@ -22,6 +22,7 @@ import {
   type InsideCopy,
   insideCopyOf,
   leftInside,
+  mayBeInside,
 } from "./insideCopy";
 import { lacking, localFetch } from "./localFetch";
 import { stashesOf } from "./stashes";
@@ -417,8 +418,7 @@ function renote(cwd: string, change: Partial<TaskClone>): Promise<boolean> {
 export async function forgetReplacedClone(cwd: string): Promise<void> {
   const clone = taskCloneAt(cwd);
   if (!clone) return;
-  const inside = await insideCopyOf(clone.taskId).then(Boolean, () => true);
-  if (!inside) await forgetTaskClone(cwd);
+  if (!(await mayBeInside(clone.taskId))) await forgetTaskClone(cwd);
 }
 
 /** Once the clone's folder is gone: its note, and the refs its other commits came home on. */
