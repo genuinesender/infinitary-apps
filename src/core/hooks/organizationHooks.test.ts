@@ -132,10 +132,15 @@ describe("an organization's hooks at the gate", () => {
     expect(stopped.stop?.hook).toBe(`Organization policy: ${deny}`);
   });
 
-  it("runs a shell's code that sets a variable to a path before its program", async () => {
-    const guard = script(installed, "guard.sh", `echo "logged to $LOG" >&2; exit 2`);
-    const command = `/bin/sh -c 'LOG=/var/log/guard.log ${guard}'`;
-    const policy = policyOf([source("/policy.json", { hooks: pre(command) })]);
+  it.each([
+    ["sets a variable to a path first", "/bin/sh -c 'LOG=/var/log/guard.log GUARD'"],
+    ["follows a long option with one dash", "/bin/bash -noprofile -c '. /dev/null; GUARD'"],
+    ["starts with a dash", `/usr/bin/perl -e '-f "GUARD" and exec "GUARD"' 2>/dev/null`],
+  ])("runs a guard from inline code that %s", async (_case, command) => {
+    const guard = script(installed, "guard.sh", "exit 2");
+    const policy = policyOf([
+      source("/policy.json", { hooks: pre(command.replaceAll("GUARD", guard)) }),
+    ]);
     const stopped = await beforeCall(
       crewHooks(
         store({}, () => policy),
@@ -146,7 +151,8 @@ describe("an organization's hooks at the gate", () => {
       "Bash",
       { command: "ls" },
     );
-    expect(stopped.stop?.words).toContain("logged to /var/log/guard.log");
+    expect(stopped.stop?.answer).toBe("deny");
+    expect(ran()).toEqual(["guard.sh"]);
   });
 
   it("runs ahead of the person's hooks, and a stop leaves the person's unrun", async () => {

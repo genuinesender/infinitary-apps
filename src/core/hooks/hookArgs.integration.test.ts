@@ -167,6 +167,8 @@ describe("a person's hook that cannot run as written", () => {
     ["node", "--watch-path"],
     ["bun", "--cwd"],
     ["bash", "--rcfile"],
+    ["bash", "-rcfile"],
+    ["bash", "-init-file"],
     ["python3", "-X"],
     ["ruby", "-I"],
     ["perl", "-wI"],
@@ -184,12 +186,15 @@ describe("a person's hook that cannot run as written", () => {
     expect((await hooks.view()).rows.map(reason)).toEqual(["working-copy-file", undefined]);
   });
 
-  // The bug: an option's attached value was searched for the letter of the option that takes code.
+  // The bug: an option's attached value, or a long option bash takes with one dash, was searched
+  // for the letter of an option that takes code or a value.
   it.each([
     ["ruby", "-rfileutils"],
     ["perl", "-Mautodie"],
     ["python3", "-Wonce"],
     ["zsh", "-onoclobber"],
+    ["bash", "-login"],
+    ["bash", "-restricted"],
   ])(
     "is one whose script follows %s's %s, unless Infinitary keeps a copy of it",
     async (command, option) => {
@@ -232,6 +237,8 @@ describe("a person's hook that cannot run as written", () => {
         { type: "command", command: "bash", args: ["-euo", "pipefail", "/opt/guards/guard.sh"] },
         { type: "command", command: "node", args: ["-e", "process.exit(0)"] },
         { type: "command", command: "perl", args: ["-eprint", "notes.txt"] },
+        // perl's code may start with a dash, as its file tests do.
+        { type: "command", command: "perl", args: ["-e", '-f "/etc/freeze"', "notes.txt"] },
         { type: "command", command: "npx", args: ["eslint", "src/"] },
         // Claude Code reads no shell beside args, and bash is its own default.
         { type: "command", command: "node", args: ["-e", "0"], shell: "powershell" },
@@ -240,7 +247,7 @@ describe("a person's hook that cannot run as written", () => {
     );
     const hooks = person.open();
     await hooks.change({ kind: "enabled", enabled: true });
-    expect((await hooks.view()).rows.map(reason)).toEqual(Array(7).fill(undefined));
+    expect((await hooks.view()).rows.map(reason)).toEqual(Array(8).fill(undefined));
   });
 });
 
@@ -307,10 +314,16 @@ describe("a person's hook whose shell is given code", () => {
       "PATH=/opt/bin:$PATH guard",
       "LOG=logs/guard.log /opt/guards/guard.sh",
     ];
-    person.writeUser(bash(codes.flatMap((code) => forms(code))));
+    const options = [
+      { type: "command", command: "bash", args: ["-login", "-c", codes[0]] },
+      { type: "command", command: `bash -login -c '${codes[0]}'` },
+    ];
+    person.writeUser(bash([...codes.flatMap((code) => forms(code)), ...options]));
     const hooks = person.open();
     await hooks.change({ kind: "enabled", enabled: true });
-    expect((await hooks.view()).rows.map(reason)).toEqual(Array(codes.length * 2).fill(undefined));
+    expect((await hooks.view()).rows.map(reason)).toEqual(
+      Array(codes.length * 2 + options.length).fill(undefined),
+    );
   });
 });
 

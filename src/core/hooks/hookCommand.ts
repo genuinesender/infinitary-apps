@@ -72,6 +72,13 @@ function fromProject({ word, runs, code }: LineWord): boolean {
 const PLAIN_SHELLS = ["sh", "bash", "dash"];
 const SHELLS = [...PLAIN_SHELLS, "zsh"];
 
+/**
+ * bash's long options that hold an o or a c. It takes each with one dash too,
+ * where those letters are not its `-o` and `-c`.
+ */
+const NOT_BASH_LONG =
+  "(?!-(?:login|noediting|noprofile|norc|posix|protected|rcfile|restricted|version|wordexp)$)";
+
 /** Each program's short options that take no value, which may stand before one that does, as in `-ne`. */
 const FLAGS = {
   python: "-[bBdEiIOPqRsStuvx]*",
@@ -86,7 +93,10 @@ const FLAGS = {
  * with a value attached, such as `ruby -rset`, holds no other option's letter.
  */
 const RUNS_SCRIPT = new Map<string, RegExp>([
-  ...PLAIN_SHELLS.map((shell): [string, RegExp] => [shell, /^-[A-Za-z]*c[A-Za-z]*$/]),
+  ...PLAIN_SHELLS.map((shell): [string, RegExp] => [
+    shell,
+    new RegExp(`^${NOT_BASH_LONG}-[A-Za-z]*c[A-Za-z]*$`),
+  ]),
   ["zsh", /^-[A-Za-np-z]*c[A-Za-z]*$/],
   ["node", /^(?:-e|-p|-pe|--print|--eval(?:=(.*))?)$/s],
   ["bun", /^(?:-[ep]|--(?:eval|print)(?:=|$))(.*)$/s],
@@ -127,7 +137,7 @@ const PYTHON_VALUE = new RegExp(`^(?:${FLAGS.python}[WX]|--check-hash-based-pycs
 const OPTION_VALUE = new Map<string, RegExp>([
   ...PLAIN_SHELLS.map((shell): [string, RegExp] => [
     shell,
-    /^(?:[-+][A-Za-z]*[oO][A-Za-z]*|--rcfile|--init-file)$/,
+    new RegExp(`^(?:${NOT_BASH_LONG}[-+][A-Za-z]*[oO][A-Za-z]*|--?rcfile|--?init-file)$`),
   ]),
   ["zsh", /^(?:[-+][A-Za-np-z]*o|--emulate)$/],
   [
@@ -176,7 +186,8 @@ const OPTION_VALUE = new Map<string, RegExp>([
  * Reads the arguments of the program `name` in their order: the script it
  * runs, the code it is given inline, or neither. Only a shell takes more
  * options between `-c` and its code; `node -p` before another option runs a
- * script.
+ * script, and every other program takes the next word as its code even when
+ * that starts with a dash.
  */
 function argumentReader(name: string): (text: string) => "script" | InlineCode | undefined {
   const inline = RUNS_SCRIPT.get(name);
@@ -188,8 +199,11 @@ function argumentReader(name: string): (text: string) => "script" | InlineCode |
       value = false;
       return undefined;
     }
-    const option = text.startsWith("-") || (shell && /^\+[A-Za-z]/.test(text));
-    if (option || (name === "bun" && text === "run")) {
+    const option =
+      text.startsWith("-") ||
+      (shell && /^\+[A-Za-z]/.test(text)) ||
+      (name === "bun" && text === "run");
+    if (option && (next !== "other" || name === "node")) {
       const code = inline?.exec(text);
       if (code) next = code[1] ? undefined : shell ? "shell" : "other";
       else if (next === "other") next = "script";
