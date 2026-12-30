@@ -379,6 +379,8 @@ describe("a renewal held as its server is removed", () => {
       await app.add();
       release();
       await Promise.all([removing, listing]);
+      // Remove, through only now, dropped what was allowed under this id since.
+      allowIntegrationReads(app.service);
       world.asked.length = 0;
       expect((await app.list()).refused).toBeUndefined();
       expect(new Set(world.asked)).toEqual(new Set([NEW]));
