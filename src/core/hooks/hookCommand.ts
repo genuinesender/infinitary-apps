@@ -77,7 +77,7 @@ const SHELLS = [...PLAIN_SHELLS, "zsh"];
  * where those letters are not its `-o` and `-c`.
  */
 const NOT_BASH_LONG =
-  "(?!-(?:login|noediting|noprofile|norc|posix|protected|rcfile|restricted|version|wordexp)$)";
+  "(?!-(?:login|noediting|noprofile|norc|posix|protected|rcfile|restricted|verbose|version|wordexp)$)";
 
 /** Each program's short options that take no value, which may stand before one that does, as in `-ne`. */
 const FLAGS = {

@@ -195,6 +195,7 @@ describe("a person's hook that cannot run as written", () => {
     ["zsh", "-onoclobber"],
     ["bash", "-login"],
     ["bash", "-restricted"],
+    ["bash", "-verbose"],
   ])(
     "is one whose script follows %s's %s, unless Infinitary keeps a copy of it",
     async (command, option) => {
