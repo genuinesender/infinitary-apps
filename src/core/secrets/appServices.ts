@@ -262,13 +262,17 @@ export class SecretAppServices {
     }
   }
 
-  /** Forget a host consumer's hidden entry; the captain's own entries are never touched. */
+  /**
+   * Forget a host consumer's hidden entry, answering whether it is gone; the
+   * captain's own entries are never touched. A store that cannot open lists no
+   * entries at all, so one it does not list is gone only where it was read.
+   */
   async forgetHidden(ref: string): Promise<boolean> {
     try {
       const owner = await this.host.ready();
       if (!owner) return false;
       const current = (await owner.protected.metadata()).find((entry) => entry.ref === ref);
-      if (!current) return true;
+      if (!current) return ["available", "uninitialized"].includes(await owner.protected.status());
       if (current.discoverable) return false;
       return await owner.protected.forgetSecret(ref, current.version, current.revision);
     } catch {

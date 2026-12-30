@@ -619,6 +619,7 @@ export const CONTRACT_DEPENDENCIES: ReadonlyArray<ContractDependency> = [
       "src/core/integrations/providers/mcp/mcpIntegration.keys.test.ts",
       "src/core/integrations/providers/mcp/mcpIntegration.signIn.test.ts",
       "src/core/integrations/providers/mcp/mcpIntegration.signInAgain.bounded.test.ts",
+      "src/core/integrations/providers/mcp/mcpIntegration.signInEnding.bounded.test.ts",
     ],
   },
   // The binding keeps its sign-ins in an owner only it imports, so the tests
@@ -632,6 +633,7 @@ export const CONTRACT_DEPENDENCIES: ReadonlyArray<ContractDependency> = [
       "src/core/integrations/providers/mcp/mcpIntegration.keys.test.ts",
       "src/core/integrations/providers/mcp/mcpIntegration.signIn.test.ts",
       "src/core/integrations/providers/mcp/mcpIntegration.signInAgain.bounded.test.ts",
+      "src/core/integrations/providers/mcp/mcpIntegration.signInEnding.bounded.test.ts",
       "src/core/integrations/providers/mcp/mcpIntegration.test.ts",
       "src/core/integrations/providers/mcp/mcpMedia.test.ts",
       "src/core/integrations/providers/mcp/readResource.test.ts",

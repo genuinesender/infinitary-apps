@@ -455,6 +455,7 @@ export function mcpIntegration(
     signIns,
     signInsReadWhole,
     saveSignIns,
+    endLeft,
     signInOf,
     pendingSignIns,
     access,
@@ -467,12 +468,14 @@ export function mcpIntegration(
     signInFor,
     endSignIn,
     takePlace,
+    takeFirst,
     dropPending,
     renewal,
     givenApps,
     stillNamed,
   } = mcpSignIns(options, {
     servers: () => servers,
+    serversReadWhole: launched !== undefined,
     nameOf,
     networkOf,
     setHealth,
@@ -723,12 +726,8 @@ export function mcpIntegration(
   const { keepValues, forgetKept, moveKeys } = mcpProgramKeys({
     keysOf: () => options.keys,
     servers: () => servers,
-    signIns,
     serversReadWhole: launched !== undefined,
-    signInsReadWhole,
-    stillNamed,
     adding,
-    saveSignIns,
     update,
     runsLength: RUNS_LENGTH,
   });
@@ -938,21 +937,19 @@ export function mcpIntegration(
           // A sign-in its wait ended (cancelled, replaced or past its time
           // limit) while the server answered is never saved.
           if (pendingSignIns.has(id)) signIn?.signal.throwIfAborted();
-          // The sign-in first: one left without its server is forgotten at the next start.
-          const made = pendingSignIns.get(id);
-          if (made) saveSignIns([...signIns().filter((entry) => entry.id !== id), made.record]);
-          pendingSignIns.delete(id);
-          save([
-            ...servers,
-            {
-              id,
-              name,
-              runs,
-              ...(network ? { network } : {}),
-              health: "ok",
-              ...lists,
-            },
-          ]);
+          takeFirst(id, () =>
+            save([
+              ...servers,
+              {
+                id,
+                name,
+                runs,
+                ...(network ? { network } : {}),
+                health: "ok",
+                ...lists,
+              },
+            ]),
+          );
         } catch (error) {
           await link.client.close().catch(() => undefined);
           throw new McpConnectError(wordsOf(error, link));
@@ -961,7 +958,7 @@ export function mcpIntegration(
         installLink(id, link);
         return id;
       } finally {
-        await dropPending(id, network ?? "public", mine);
+        await dropPending(id, mine);
         adding.delete(id);
         if (!servers.some((entry) => entry.id === id)) challenges.delete(id);
         if (kept.length > 0 && options.keys) await forgetKept(options.keys, kept);
@@ -1045,7 +1042,7 @@ export function mcpIntegration(
       let replaced: ReturnType<typeof takePlace>;
       try {
         mine = await signInFor(id, server.name, url, network, challenge, handle, earlier, trying);
-        const { record } = mine;
+        const made = mine;
         const { link, lists } = await connectSignedIn({ ...server, id: trying }, () =>
           m.integrationsMcpSignInNotListed({ name: server.name }),
         );
@@ -1060,15 +1057,15 @@ export function mcpIntegration(
           void stop(id);
           // The lists first: a row left with them and the earlier sign-in lists again at its next use.
           update(id, { ...takeLists(link, lists, serverOf(id)), health: "ok" });
-          replaced = takePlace(trying, record);
+          replaced = takePlace(trying, made);
         });
       } finally {
-        await dropPending(trying, network, mine);
+        await dropPending(trying, mine);
         adding.delete(trying);
         challenges.delete(trying);
       }
       // The sign-in this one replaced: the server forgets it, and so does Secrets.
-      if (replaced) await forgetSignIn(replaced.signIn, network, replaced.tokens, server.name);
+      if (replaced) await forgetSignIn(replaced.signIn, replaced.tokens, replaced.renewal);
     },
 
     check: async (id) => {
@@ -1090,14 +1087,9 @@ export function mcpIntegration(
       void stop(id);
       save(servers.filter((entry) => entry.id !== id));
       // Its sign-in goes with it: the server forgets it where it offers that, and Secrets either way.
-      const ended = endSignIn(id);
-      if (ended)
-        await forgetSignIn(
-          ended.signIn,
-          removed?.network ?? "public",
-          ended.tokens,
-          removed?.name ?? id,
-        );
+      const { name = id, network = "public" } = removed ?? {};
+      const ended = endSignIn(id, { name, network });
+      if (ended) await forgetSignIn(ended.signIn, ended.tokens, ended.renewal);
       // Its keys go with it, unless another line names them.
       const keys = options.keys;
       if (launched !== undefined) await givenApps.sweep(servers, now());
@@ -1237,7 +1229,8 @@ export function mcpIntegration(
     },
 
     moveKeys: async () => {
-      await moveKeys();
+      // Side by side: a server slow to answer about a sign-in holds no other server's keys back.
+      await Promise.all([endLeft(), moveKeys()]);
       if (launched !== undefined) await givenApps.sweep(servers, now());
     },
 

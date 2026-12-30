@@ -1201,7 +1201,10 @@ A hidden entry is written with `discoverable: false`: Settings → Secrets lists
 A fresh reference, from `keepHidden` or `reference`, stays reserved until its entry is written, and its write lands only where no entry stands, so two keeps under one label at the same moment get two references, and a secret saved meanwhile under the picked one sends the keep to the next.
 With `forProgram` it marks a key the service hands a program it starts ("Programs that keep running"), and `programKeys` lists those references, so the service can forget one no saved setting names.
 It forgets one only after reading every saved setting whole: a damaged file, or one a newer build wrote, names nothing the service can see, so it forgets nothing.
-`forgetHidden` forgets only a hidden entry.
+`forgetHidden` forgets only a hidden entry,
+and answers that one is gone only once Secrets opened and lists it no more:
+while Secrets is locked it answers no,
+so a service that keeps its record of the entry until a yes can forget it later.
 `use` runs through the service's own registered broker and waits for the use to end with the broker's private result.
 The Google integration's sign-in,
 MCP servers' keys,

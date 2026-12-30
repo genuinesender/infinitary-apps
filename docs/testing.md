@@ -109,7 +109,8 @@ Record the version, selection reasons, files or parts, required platforms or dev
   The MCP binding,
   `src/core/integrations/providers/mcp/mcpIntegration.ts`,
   and each module it imports select `mcpIntegration.keys.test.ts`,
-  `mcpIntegration.signIn.test.ts` and `mcpIntegration.signInAgain.bounded.test.ts` beside it,
+  `mcpIntegration.signIn.test.ts`,
+  `mcpIntegration.signInAgain.bounded.test.ts` and `mcpIntegration.signInEnding.bounded.test.ts` beside it,
   which build the binding through `tests/helpers/mcpIntegrationHome.ts`.
   Each action module the app action catalog `src/shared/actions.ts` imports selects `src/core/core.projects.test.ts`, whose project, panel and theme cases change settings through the started core's dispatcher.
   The outside-data inventory in `src/core/integrations/outsideDataInventory.ts` selects the saved-data and hold-rule inbox tests that exercise retention through the integration service.

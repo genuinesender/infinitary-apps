@@ -770,11 +770,11 @@ so a yes never lets a call run under another sign-in than its own.
 The server refusing such a request, or an event's look under the earlier key, ends that request alone:
 only a refusal of the sign-in the row holds now signs it out (`signedOut` in `mcpSignIns.ts`).
 Sign in again pressed twice keeps the later press's sign-in: the earlier one, once its wait ended, takes back only its own keys and pending sign-in, never the later one's, however late its browser or its server answers.
-Removing the server revokes its keys at the sign-in where it offers revocation (RFC 7009) and forgets them in Secrets either way.
-A sign-in removed or replaced stays in `mcp-sign-ins.json`, under an id no server has, until both are done (`endSignIn`):
-an app that closes before then forgets its keys in Secrets at its next start,
-except one another sign-in still names,
-and asks the server for no revocation again.
+Removing the server revokes its keys at the sign-in where it offers revocation (RFC 7009), those a renewal still running brings included, and forgets them in Secrets either way.
+A sign-in being tried, removed or replaced stays in `mcp-sign-ins.json`, under an id no server has, until its keys left Secrets,
+and `mcp-sign-ins-ending.json` keeps its server's name and network class (`docs/saved-data/mcp-sign-in-ending.md`):
+after a close before then, the next start revokes it and forgets its keys (`endLeft`),
+and one that finds Secrets locked leaves it to the start after.
 A revocation does not take the registered app off every service's list, and Notion kept listing such entries.
 So after Remove, and after Sign in again on a row signed in before, Settings says where to clear Infinitary at the service (`src/renderer/src/settings/mcpLeftover.ts`).
 For Notion's address it names Disconnect under Manage workspace clients in Notion's MCP settings, since Remove under Enabled clients left such entries listed.
@@ -798,7 +798,7 @@ Its copy holds the secret as it was kept, so Replace can write a new one into it
 Sign in again uses the same app: its code is traded for keys through the `mcp-sign-in` broker's `exchange`, which adds the kept secret inside Secrets with no card and sends only a code trade's own fields, back to the fixed return address, and only to the token address saved with the sign-in it replaces, refusing one the server's documents name in its place; the new sign-in shares the secret's entry with the one it replaces, which is forgotten only once nothing names it.
 A second row at the same address may sign in with the app another row keeps: `app` names that row as `{ keptFrom }` (the `x-integration` change), and the binding refuses it unless that row's sign-in used an app of the person's own at the same address; the new sign-in then runs as Sign in again does, sharing the app's secret entry.
 Who a sign-in is, when the service names it (X's @handle), is kept in `mcp-sign-in-accounts.json`, 0600 beside `mcp-sign-ins.json`, so the sign-ins file keeps its shape for older builds.
-A sign-in whose server is gone is forgotten at launch, only when both files read whole.
+A sign-in whose server a build without sign-ins removed ends at launch the same way, only when both files read whole.
 Answers and event summaries from a server at an address reach agents fenced as data from outside (`mcp-data`, "Data from outside"), kept for no days, so a read ties no conversation or panel to another kind's deletion; a program's stay unfenced.
 An older build reads `mcp.json` as before and still lists the server; its requests are refused until it signs in, which it cannot.
 
@@ -1739,7 +1739,10 @@ It also refuses a handshake of the earlier sign-in, asked again with a key just 
 and renews the new one's key as it is kept,
 and finds the row connected with the new sign-in's key in use.
 `slackEvents.test.ts` and `xEvents.test.ts` refuse an event's look the same way,
-and `ownApp.test.ts` closes the app while a sign-in is being revoked, by Sign in again and by Remove, and finds its keys gone from Secrets after the next start and the app's shared secret kept.
+and `ownApp.test.ts` closes the app while a sign-in is being revoked, by Sign in again and by Remove, and finds it revoked and its keys gone after the next start and the app's shared secret kept.
+`mcpIntegration.signInEnding.bounded.test.ts` closes the app at every step a sign-in ends or is tried through,
+before a start that finds Secrets open or locked,
+and holds a renewal as its server is removed.
 `src/core/secrets/programBroker.test.ts` starts nothing once the program changed after its use was prepared, still starts after its data file changed, and hides the key in a failed start's words.
 `tests/e2e/integrations-mcp.spec.ts` adds the stand-in by keyboard, reads through an Always allow card, refuses one change with Not now, runs another with Only this time, and changes the read’s state by keyboard; it also opens Edit command from the menu at the end of the row, verifies focus on Runs, and checks that Escape closes the editor and returns focus to the menu button.
 It then adds the stand-in that asks for a sign-in by keyboard, signs in through the stand-in's page, and sees the row open on its tools.
