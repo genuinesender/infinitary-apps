@@ -282,8 +282,8 @@ type PendingMove = BoardAsk & {
   busy: boolean;
 };
 
-/** The live line: the last move's effect or refusal, announced once. */
-type LiveLine = { text: string; tone: "said" | "refused" };
+/** The live line: the last move's effect or refusal, announced once; `refused` names the task a refusal is about. */
+type LiveLine = { text: string; tone: "said" | "refused"; refused?: string };
 
 /** What Find's words found earlier: the answer once it came, or that none came. */
 type Found = { query: string; tasks: PanelFoundTask[] | null; failed: boolean };
@@ -611,6 +611,18 @@ export default function TaskBoardCard({
   };
 
   const say = (text: string, tone: LiveLine["tone"] = "said") => setLive({ text, tone });
+  const sayRefused = (taskId: string, text: string) =>
+    setLive({ text, tone: "refused", refused: taskId });
+  /**
+   * A refusal can come just before the reading that shows why, such as a task another window
+   * started: where the tile then went follows the reason, and does not take its place.
+   */
+  const sayMoved = (taskId: string, text: string) =>
+    setLive((last) =>
+      last.refused === taskId
+        ? { text: `${last.text} ${text}`, tone: "refused" }
+        : { text, tone: "said" },
+    );
   /**
    * Focus back on a tile once it is drawn again - after a refusal, a cancel,
    * a drop that changed nothing, or a turn to its page - as soon as the
@@ -770,7 +782,8 @@ export default function TaskBoardCard({
     if (next) turnTo(next);
     const where = laneHolding(was.taskId);
     if (where !== was.lane) {
-      say(
+      sayMoved(
+        was.taskId,
         where
           ? m.nowPanelBoardMovedTo({ key: was.key, lane: laneName(where) })
           : m.nowPanelBoardOffBoard({ key: was.key }),
@@ -833,7 +846,7 @@ export default function TaskBoardCard({
       say(move.done);
       return;
     }
-    say(why, "refused");
+    sayRefused(task.id, why);
     const drawnIn = tileOf(task.id)?.getAttribute("data-board-lane") as BoardLane | undefined;
     if (drawnIn && drawnIn !== from) followFrom(task.id, drawnIn, index);
     else {
@@ -842,7 +855,7 @@ export default function TaskBoardCard({
     }
   };
   const refused = (taskId: string, text: string) => {
-    say(text, "refused");
+    sayRefused(taskId, text);
     backTo(taskId);
   };
 
