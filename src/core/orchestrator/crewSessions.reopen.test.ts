@@ -27,6 +27,7 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import type { FakeSessionOptions } from "../../../tests/helpers/fakeSession";
+import { seededWorkFolder } from "../../../tests/helpers/madeFolder";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { PI_CONTROL_PROFILE } from "../pi/controlProfile";
 import type { CrewMachines } from "../placed/crewMachines";
@@ -362,7 +363,7 @@ describe("CrewSupervisor", () => {
       prompt: "old work",
       repoId: null,
       repoDir: "/tmp/repo",
-      worktreeDir: "/tmp/wt",
+      worktreeDir: seededWorkFolder(),
       branch: "fm/task-t-resume",
       sessionFile: "/tmp/old-session.jsonl",
       accountId: "acct_dead",
@@ -1392,7 +1393,7 @@ describe("CrewSupervisor", () => {
       prompt: "old work",
       repoId: null,
       repoDir: "/tmp/repo",
-      worktreeDir: "/tmp/wt",
+      worktreeDir: seededWorkFolder(),
       branch: "fm/task-t-foreign",
       sessionFile: "0f3a2c1e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
       status: "idle",
@@ -1470,7 +1471,7 @@ describe("CrewSupervisor", () => {
         prompt: "old work",
         repoId: null,
         repoDir: "/tmp/repo",
-        worktreeDir: "/tmp/wt",
+        worktreeDir: seededWorkFolder(),
         branch: "fm/task-t-lost",
         sessionFile: from,
         accountId: "acct_signed_in",
@@ -1521,7 +1522,7 @@ describe("CrewSupervisor", () => {
       prompt: "old work",
       repoId: null,
       repoDir: "/tmp/repo",
-      worktreeDir: "/tmp/wt",
+      worktreeDir: seededWorkFolder(),
       branch: "fm/task-t-renew",
       sessionFile: earlier,
       status: "idle",
@@ -1600,7 +1601,7 @@ describe("CrewSupervisor", () => {
       prompt: "old work",
       repoId: null,
       repoDir: "/tmp/repo",
-      worktreeDir: "/tmp/wt",
+      worktreeDir: seededWorkFolder(),
       branch: "fm/task-t-renew-restart",
       sessionFile: earlier,
       status: "idle",
@@ -1708,7 +1709,7 @@ describe("CrewSupervisor", () => {
       prompt: "old work",
       repoId: null,
       repoDir: "/tmp/repo",
-      worktreeDir: "/tmp/wt",
+      worktreeDir: seededWorkFolder(),
       branch: "fm/task-t-cursor",
       sessionFile: "chat-0f3a",
       accountId: "acct_cursor",

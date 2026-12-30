@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { HOME_MOVE_MANIFEST, type HomeMoveManifest } from "@shared/homeMove";
-import { formatList } from "@shared/i18n/format";
+import { formatList, formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { wordSaid } from "@shared/i18n/said";
 import {
@@ -572,7 +572,7 @@ export function withLeft(text: string, left: WorkLeft | undefined): string {
     formatList([
       ...items.slice(0, shown),
       ...(items.length > shown
-        ? [m.settingsTakeOverMore({ count: String(items.length - shown) })]
+        ? [m.settingsTakeOverMore({ count: formatNumber(items.length - shown) })]
         : []),
     ]);
   const begun = left.projects.length

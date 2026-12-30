@@ -19,6 +19,7 @@ import {
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
+import { seededWorkFolder } from "../../../tests/helpers/madeFolder";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { PI_CONTROL_PROFILE } from "../pi/controlProfile";
 import type { CrewMachines } from "../placed/crewMachines";
@@ -267,7 +268,7 @@ describe("a started task with no saved conversation", () => {
     seedTask(h.tasks, {
       id: "t1",
       title: "Fix the meter test",
-      ...(each.where === "the home" ? { worktreeDir: "/tmp/wt" } : {}),
+      ...(each.where === "the home" ? { worktreeDir: seededWorkFolder() } : {}),
       ...(each.where === "the PC" ? { deviceId: PC } : {}),
       branch: "fm/task-t1",
       model: SOL,

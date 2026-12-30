@@ -9,6 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeCrewmate, reboot, setup } from "../../../tests/helpers/crewHarness";
+import { seededWorkFolder } from "../../../tests/helpers/madeFolder";
 import { THERE, workComputerCrew } from "../../../tests/helpers/workComputerCrew";
 import type { SessionSpec } from "../session/session";
 import { JobStore } from "../storage/jobStore";
@@ -72,7 +73,7 @@ describe("a start that finds many finished jobs", () => {
         title: `Run suite ${index + 1}`,
         status: "idle",
         sessionFile: `/sessions/${id}.jsonl`,
-        worktreeDir: `/worktrees/${id}`,
+        worktreeDir: seededWorkFolder(),
       });
       jobs.keep({
         id: `job-${id}`,
@@ -130,7 +131,7 @@ it("opens no conversation a move's stay overtook while it waited its turn, and o
       title: `Run ${id}`,
       status: "idle",
       sessionFile: `/sessions/${id}.jsonl`,
-      worktreeDir: `/worktrees/${id}`,
+      worktreeDir: seededWorkFolder(),
     });
   const [first = "", second = ""] = pair;
   const { note, tasks } = journal();

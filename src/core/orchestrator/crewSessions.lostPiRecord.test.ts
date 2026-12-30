@@ -13,6 +13,7 @@ import {
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
+import { seededWorkFolder } from "../../../tests/helpers/madeFolder";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedTask } from "../tasks/seedTask";
 import { crewmateRestartText } from "./crewSession";
@@ -46,7 +47,7 @@ describe("a Pi crewmate's recorded conversation", () => {
         prompt: "old work",
         repoId: null,
         repoDir: "/tmp/repo",
-        worktreeDir: "/tmp/wt",
+        worktreeDir: seededWorkFolder(),
         branch: "fm/task-t-pi",
         sessionFile: from,
         status: "idle",

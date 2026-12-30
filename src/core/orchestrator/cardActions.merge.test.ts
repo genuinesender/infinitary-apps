@@ -238,7 +238,7 @@ describe("CrewSupervisor", () => {
     vi.spyOn(supervisor.facts, "taskAutonomy").mockReturnValue(false);
     specs[0]?.onCard?.({
       requiredActions: [],
-      title: "Ready to land",
+      title: "The meter fix is done",
       body: completionBody("<p>The work is ready to land.</p>"),
       actions: [
         { id: "land", label: "Land locally", default: true, effect: SETTLE_MERGE },

@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { UNPUSHED_LIMIT } from "@shared/workCopies";
 import type { CrewMachines } from "../placed/crewMachines";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -56,7 +58,7 @@ export async function unpushedCommits(
     return there === null ? null : there && { pushed, ...there };
   }
   const dir = record.worktreeDir;
-  if (!dir) return null;
+  if (!dir || !existsSync(join(dir, ".git"))) return null;
   const commitAt = (ref: string) =>
     git(dir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).catch(() => "");
   const head = await commitAt("HEAD");
@@ -133,7 +135,7 @@ export async function otherCheckedOutBranch(
   const dir = record.worktreeDir;
   const branch = record.deviceId
     ? (await options.machines?.checkedOut(record.id))?.branch
-    : dir
+    : dir && existsSync(join(dir, ".git"))
       ? await git(dir, ["symbolic-ref", "--quiet", "--short", "HEAD"]).catch(() => undefined)
       : undefined;
   return branch && branch !== record.branch ? branch : undefined;

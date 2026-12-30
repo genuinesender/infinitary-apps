@@ -50,7 +50,9 @@ describe("a started task whose folder is gone from the first mate's computer", (
     await loseFolder();
     const opened = h.sessions.open.mock.calls.length;
 
-    expect(await h.supervisor.steer.steerCrewmate(taskId, "Count long presses too")).toBe(said());
+    await expect(
+      h.supervisor.steer.steerCrewmate(taskId, "Count long presses too"),
+    ).rejects.toThrow(said());
 
     expect(h.inbox.allFor(taskId).filter((row) => row.text?.includes("long presses"))).toEqual([]);
     expect(h.sessions.open.mock.calls).toHaveLength(opened);

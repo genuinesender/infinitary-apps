@@ -30,6 +30,7 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import { pngImage } from "../../../tests/helpers/images";
+import { seededWorkFolder } from "../../../tests/helpers/madeFolder";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { keepImages } from "../attachments";
 import { seatTool } from "../axi/appToolWords";
@@ -110,7 +111,7 @@ function started(
     title: fields.title ?? "Fix the meter",
     repoId: fields.repoId ?? h.repo.id,
     branch: `fm/task-${id}`,
-    worktreeDir: `/work/${id}`,
+    worktreeDir: seededWorkFolder(),
     sessionFile: `/sessions/${id}.jsonl`,
     model: CODEX,
     status: fields.status ?? "completed",
