@@ -13,8 +13,8 @@ import { streamSimple as streamAnthropic } from "@earendil-works/pi-ai/api/anthr
 import { streamSimple as streamCompletions } from "@earendil-works/pi-ai/api/openai-completions";
 import { streamSimple as streamResponses } from "@earendil-works/pi-ai/api/openai-responses";
 import { afterEach, describe, expect, it } from "vitest";
-import { CustomApiError } from "./customApiPolicy";
 import { customApiStream } from "./customApiStream";
+import { createCustomApiTransport } from "./customApiTransport";
 import type { ObservedRequest } from "./piEvents";
 import { observeRequests } from "./requestObserver";
 import type { ModelRuntime } from "./types";
@@ -27,11 +27,12 @@ const stream = (...events: { type: string }[]): Answer => ({
   body: events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
 });
 
-let server: Server | undefined;
+const servers: Server[] = [];
 afterEach(async () => {
-  server?.closeAllConnections();
-  await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
-  server = undefined;
+  for (const server of servers.splice(0)) {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 const CLIENTS = {
@@ -72,21 +73,27 @@ async function failedRequest(
   return observed.requests.at(-1);
 }
 
-/** The same through Pi's own client for `api`, from a server that gives `answer`. */
-async function answered(api: ClientApi, answer: Answer): Promise<ObservedRequest | undefined> {
-  server = createServer((request, response) => {
+/** A loopback server that gives every request `answer`; its address. */
+async function serving(answer: Answer): Promise<string> {
+  const server = createServer((request, response) => {
     request.resume();
     request.on("end", () => {
       response.writeHead(answer.status, { "Content-Type": answer.type ?? "application/json" });
       response.end(answer.body);
     });
   });
-  await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** The same through Pi's own client for `api`, from a server that gives `answer`. */
+async function answered(api: ClientApi, answer: Answer): Promise<ObservedRequest | undefined> {
   const serve = CLIENTS[api] as unknown as ModelRuntime["streamSimple"];
   return failedRequest(
     (model, context, options) =>
       serve(model, context, { ...options, apiKey: "made-up", maxRetries: 0 }),
-    modelOf(api, `http://127.0.0.1:${(server.address() as AddressInfo).port}`),
+    modelOf(api, await serving(answer)),
   );
 }
 
@@ -147,14 +154,27 @@ describe("whether a failed request was refused", () => {
     expect((await openai("server_error"))?.refused).toBeUndefined();
   });
 
-  it("reads a custom connection's status, whose words for a 404 name none", async () => {
-    const custom = (status: number) =>
-      failedRequest(
-        customApiStream(async () => {
-          throw new CustomApiError("server", status);
-        }) as unknown as ModelRuntime["streamSimple"],
-        modelOf("openai-completions", "http://127.0.0.1:9/v1"),
-      );
+  it("reads a custom connection's status, since its words for a 404 name none", async () => {
+    const custom = async (status: number) => {
+      const baseUrl = await serving(json(status, { error: BUSY }));
+      const transport = createCustomApiTransport({
+        baseUrl,
+        mode: "local",
+        credential: { kind: "local-no-key" },
+      });
+      const model = modelOf("openai-completions", baseUrl);
+      const stream = customApiStream(async () => ({
+        transport,
+        release: () => transport.close(),
+        generation: {
+          protocol: "openai-completions",
+          model: model.id,
+          limits: { context: model.contextWindow, output: model.maxTokens },
+          storage: { kind: "no-store" },
+        },
+      }));
+      return failedRequest(stream as unknown as ModelRuntime["streamSimple"], model);
+    };
     expect((await custom(400))?.refused).toBe(true);
     expect((await custom(404))?.refused).toBe(true);
     expect((await custom(503))?.refused).toBeUndefined();
