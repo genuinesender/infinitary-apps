@@ -15,7 +15,7 @@ The last group is left out only when the computer named in Runs on says it can h
 So it is also there with Automatic, for a computer that is out of reach, and until a computer answers, even for a person with no Windows PC.
 A value this build does not know stays shown as a disabled option, never as a working copy.
 
-When Runs on names one computer, each choice that cannot hold a task there carries why after a gap, the way Runs on marks a computer: "Docker not installed", "Podman not running", "Docker not on Windows yet", "Tart (macOS) needs a Mac with Apple silicon", "WSL only on Windows", "WSL no answer from Windows", "Hyper-V needs Git for Windows", or "Hyper-V not allowed for your account", where Windows does not let the person's account use it.
+When Runs on names one computer, each choice that cannot hold a task there carries why after a gap, the way Runs on marks a computer: "Docker not installed", "Podman not running", "Docker not on Windows yet", "Tart (macOS) needs a Mac with Apple silicon", "WSL only on Windows", "WSL no answer from Windows", "Hyper-V needs Git for Windows", or "Hyper-V not allowed for your account", where Windows does not let the person's account use it.
 A ready one carries nothing, and a marked one can still be chosen, since it may be installed, started or allowed later.
 With Automatic, or a computer that is out of reach, gone or older than the read, nothing is marked.
 The marks are what the computer said when the page opened or Runs on changed, so one can be a moment old; each start checks again.
