@@ -55,6 +55,7 @@ import { heldForSourceHome, SourceNotHome, stopForSourceHome } from "./sourceHom
 import { noModelHere, noModelThere, SpentStarts } from "./spentStarts";
 import { StartFailure, StartSettle, startFailureReason } from "./startSettle";
 import { StartsBehind } from "./startsBehind";
+import { refusedWrite } from "./unsavedWrites";
 import { withAttachmentsKept } from "./wakes";
 import { branchFromSource, deliverableOf, mergeFromSources, restartWork } from "./workShape";
 
@@ -169,6 +170,8 @@ export class CrewStarts {
   private readonly startingBranches = new Map<string, string>();
   /** Dispatches running now, by task, so a sweep never starts the same row twice at once. */
   private readonly dispatching = new Map<string, Promise<boolean | undefined>>();
+  /** Starts past their claim, by task, until each has settled (`startTask`). */
+  private readonly starting = new Map<string, Promise<unknown>>();
   /** The tasks among them whose start still waits for its `after`, which a ready sweep passes over. */
   private readonly waitingOnAfter = new Set<string>();
   /**
@@ -365,9 +368,60 @@ export class CrewStarts {
 
   /**
    * Start (or dispatch) one task: worktree, routing, account, session,
-   * first turn. Shared by immediate commissions and the ready sweep.
+   * first turn. Shared by immediate commissions and the ready sweep. A start
+   * that cannot even write its own failure still ends here (`startRefused`).
    */
-  async startTask(spec: {
+  async startTask(
+    spec: Parameters<CrewStarts["startOnce"]>[0],
+  ): Promise<{ taskId: string; crewmate: string }> {
+    const { taskId } = spec;
+    const before = this.core.tasks.get(taskId);
+    const start = this.startOnce(spec);
+    const first = !this.starting.has(taskId);
+    if (first) this.starting.set(taskId, start);
+    try {
+      return await start;
+    } catch (caught) {
+      if (!refusedWrite(caught) || this.core.disposed()) throw caught;
+      await this.startRefused(taskId, before, caught);
+      throw new StartFailure(startFailureReason(caught), { cause: caught });
+    } finally {
+      if (first) this.starting.delete(taskId);
+    }
+  }
+
+  /** Lets go of the crewmate a refused start made, then puts its task back as Could not start. */
+  private async startRefused(
+    taskId: string,
+    before: TaskRuntime | undefined,
+    caught: unknown,
+  ): Promise<void> {
+    const { unsaved } = this.core;
+    const made = this.core.tasks.get(taskId);
+    if (made && made !== before) {
+      this.core.sessions.releaseSession(made);
+      this.core.tasks.delete(taskId);
+    }
+    unsaved.attempt(taskId, "its cards' end", () => this.core.cards.deleteRowsForTask(taskId));
+    const machine = this.core.facts.machineOf(taskId);
+    unsaved.attempt(taskId, "its failed start", () => {
+      const record = this.core.options.tasks.get(taskId);
+      if (!record || TaskService.isClosed(record) || this.core.tasks.has(taskId)) return;
+      this.settle.settleFailedStart(taskId, caught, machine, true);
+    });
+  }
+
+  /** A start of the task running now, whoever asked for it. */
+  running(taskId: string): Promise<unknown> | undefined {
+    return this.starting.get(taskId) ?? this.dispatching.get(taskId);
+  }
+
+  /** Whether a start of the task runs or is on its way. */
+  underWay(taskId: string): boolean {
+    return this.running(taskId) !== undefined || this.startingBehind(taskId) !== undefined;
+  }
+
+  private async startOnce(spec: {
     taskId: string;
     title: string;
     brief: string | (() => string);
@@ -1034,7 +1088,9 @@ export class CrewStarts {
       if (claim && this.startingBranches.get(claim) === taskId) this.startingBranches.delete(claim);
     }
     this.lostAt.delete(taskId);
-    this.spent.started(taskId);
+    this.core.unsaved.attempt(taskId, "the end of its wait for room", () =>
+      this.spent.started(taskId),
+    );
     this.core.options.broadcastEvent({
       type: "task_started",
       taskId,

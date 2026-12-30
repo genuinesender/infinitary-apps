@@ -613,6 +613,7 @@ export class CrewSteer {
     source: Parameters<CrewSteer["steerCrewmate"]>[3] = {},
   ): Promise<void> {
     const checked = this.checkSteer(taskId, "firstmate", source);
+    this.settleRecord(taskId);
     const refused = this.steerRefusal(taskId, "firstmate");
     if (refused) throw new Error(refused);
     // What only the source task decides answers now, even while the target
@@ -867,6 +868,15 @@ export class CrewSteer {
     });
   }
 
+  /** A record a refused write left behind is brought up to date first; one that waits to close takes nothing. */
+  private settleRecord(taskId: string): void {
+    const { unsaved } = this.core;
+    unsaved.settle(taskId);
+    if (!this.core.tasks.has(taskId)) unsaved.endLeft(taskId);
+    if (unsaved.waits(taskId, "close"))
+      throw new Error(`Task ${taskId} is closing. Spawn a follow-up crewmate instead.`);
+  }
+
   /** A steer recorded on the task's lane, its pictures past those that ride counted on its row as still crossing. */
   private async steerRecorded(
     taskId: string,
@@ -891,6 +901,7 @@ export class CrewSteer {
     attachments: readonly AttachmentRef[] | undefined,
     onRecorded?: (inboxId: number, durable: WakeBody) => void,
   ): Promise<SteerDelivery> {
+    this.settleRecord(taskId);
     let message = renderWake(body);
     // A reply the captain typed under a card: the record reads the captain's words in the message.
     const words = replyWordsSpan(body);
@@ -1126,7 +1137,8 @@ export class CrewSteer {
         if (sentByHost) this.tellBacklogNews(taskId, message);
         return "recorded-held";
       }
-      if (task.turn.busy && !task.turn.running) {
+      // Before its prompt, or after a turn whose end waits to be saved, nothing reads a steer.
+      if (task.turn.busy && (!task.turn.running || this.core.unsaved.waits(taskId, "end"))) {
         const id = enqueue();
         task.queuedSteers.push({ inboxId: id, since: this.core.now() });
         this.recordSteer(taskId, message, source, "queued-next-turn", id);

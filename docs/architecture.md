@@ -1677,6 +1677,30 @@ The per-phase documents are the authority on their parts: `docs/task-capture.md`
 
 Standing rules that must not regress: a task is a record, never a handle; one writer, one transaction, one event; derive (blocked, held, ready, needs-you) rather than store; the panel and the card are display; setup and unregister stay conversational while Settings → Projects may set delivery, autonomy, and rigor (captain 2026-09-19); the D-13 purge is the only thing that removes a session.
 
+### A refused write of a crewmate's record
+
+A full or failing disk can refuse any one commit of a crewmate's start, of its turn's end or of its close.
+`src/core/orchestrator/unsavedWrites.ts` owns what was refused, so no task goes on saying it runs or starts with no crewmate behind it:
+
+- **The record comes first.**
+  A turn's end is one commit, and what announces it or acts on it runs once that commit is in; a close is written before its crewmate is let go.
+- **A refused write waits whole.**
+  The turn is put back as it stood, report and rows included, and each pass of the watch tries the waiting writes again in their order, as does a message, a stop or a cancel for that task.
+  Trying again never runs the prompt again, and a finished turn never closes its task as failed because its end could not be saved.
+- **The pass ends what is left.**
+  A record that reads running or starting on two passes in a row,
+  with no crewmate,
+  start or open conversation behind it on this computer,
+  ends as interrupted with its rows back on the lane;
+  a start that had begun nothing goes back in line instead.
+  An interrupt or a cancel does the same at once.
+- **The first mate is told once.**
+  The `record-refused` wake says what happened, and the idle ladder counts the task as stalled.
+
+What waits is held in memory, and a quit tries it one last time: when the disk still refuses, the restart reads the turn as cut and runs it again.
+A failure that is no refusal of the disk is never tried again as it stands: the turn ends without it.
+`src/core/orchestrator/refusedWrites.bounded.test.ts` refuses each commit of a start, an end and a close in turn.
+
 ## Notes moved from AGENTS.md
 
 Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.

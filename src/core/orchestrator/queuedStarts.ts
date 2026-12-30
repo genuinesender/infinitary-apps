@@ -600,26 +600,31 @@ export class QueuedStarts {
       const after = this.core.options.tasks.get(taskId);
       if (after && TaskService.isClosed(after)) return;
       const message = caught instanceof Error ? caught.message : String(caught);
-      this.settle.settleOutsideStart(taskId, caught, asked, !options.requested);
-      const current = this.core.options.tasks.get(taskId);
-      if (!this.spent.failed(taskId, caught))
-        this.core.routeCrewEvent(
-          taskId,
-          this.settle.failedWake(
-            {
-              task: { id: taskId, title: record?.title ?? originalTitle },
-              error: capWithOverflow(
-                options.requested?.behind ? startFailureReason(caught) : message,
-                "queue-start-failure",
-              ),
-              ...(options.requested?.by === "captain" ? { by: "captain" } : {}),
-              ...(options.requested?.behind ? { asked: true } : {}),
-              ...(asked && current?.status === "open" ? { open: true } : {}),
-            },
-            caught,
-          ),
-          "agent",
-        );
+      const { unsaved } = this.core;
+      unsaved.attempt(taskId, "its failed start", () =>
+        this.settle.settleOutsideStart(taskId, caught, asked, !options.requested),
+      );
+      unsaved.attempt(taskId, "the word of its failed start", () => {
+        const current = this.core.options.tasks.get(taskId);
+        if (!this.spent.failed(taskId, caught))
+          this.core.routeCrewEvent(
+            taskId,
+            this.settle.failedWake(
+              {
+                task: { id: taskId, title: record?.title ?? originalTitle },
+                error: capWithOverflow(
+                  options.requested?.behind ? startFailureReason(caught) : message,
+                  "queue-start-failure",
+                ),
+                ...(options.requested?.by === "captain" ? { by: "captain" } : {}),
+                ...(options.requested?.behind ? { asked: true } : {}),
+                ...(asked && current?.status === "open" ? { open: true } : {}),
+              },
+              caught,
+            ),
+            "agent",
+          );
+      });
       this.core.facts.broadcastCrewCounts();
       return true;
     }

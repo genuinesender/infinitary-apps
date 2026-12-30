@@ -1403,6 +1403,18 @@ export class CrewSessions {
     this.disposeSession(runtime, ended);
   }
 
+  /** Whether the task's conversation is opening now. */
+  opening(taskId: string): boolean {
+    return this.resuming.has(taskId);
+  }
+
+  /** A turn that ended without its record: a session at rest takes the next one, any other goes (`UnsavedWrites`). */
+  releaseLost(runtime: TaskRuntime): void {
+    if (runtime.session && !runtime.session.isStreaming()) return;
+    this.releaseSession(runtime);
+    this.core.tasks.delete(runtime.id);
+  }
+
   /** The session goes; a turn it is still settling is owed to the usage ledger (`releaseSession`). */
   private disposeSession(runtime: TaskRuntime, ended = false): void {
     const session = runtime.session;
@@ -1435,8 +1447,11 @@ export class CrewSessions {
     // told its client's background tasks ended, and one that stops or
     // closes has nobody waiting, so their rows go (`JobEnds`). A quit marked
     // them first (`CrewSupervisor.disposeAll`).
-    if (ended || runtime.turn.closing) this.core.jobEnds.clientClosed(runtime.id);
-    else this.core.jobEnds.clientEnded(runtime.id);
+    this.core.unsaved.attempt(runtime.id, "the end of its background tasks", () =>
+      ended || runtime.turn.closing
+        ? this.core.jobEnds.clientClosed(runtime.id)
+        : this.core.jobEnds.clientEnded(runtime.id),
+    );
     if (following) {
       const released = following.finally(() => this.releasing.delete(released));
       this.releasing.add(released);

@@ -178,6 +178,8 @@ export type SettleServiceHost = {
   stopRuntime(taskId: string): Promise<void> | undefined;
   /** Something reached the task's crewmate: the center's spark flies to it (INF-759). */
   announceReach?: (taskId: string) => void;
+  /** Runs one step that writes; one the disk refuses is tried again later (`UnsavedWrites.attempt`). */
+  attempt?: (taskId: string, what: string, write: () => void) => boolean;
   killJobs?: (taskId: string) => void;
   hasRunningJobs?: (taskId: string) => boolean;
   /**

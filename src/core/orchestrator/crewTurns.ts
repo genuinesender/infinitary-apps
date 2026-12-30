@@ -26,7 +26,6 @@ import { verifyHandoverFiles } from "../tasks/handoverFiles";
 import { TaskService } from "../tasks/taskService";
 import type { ReportDeclaration } from "../tasks/taskTurns";
 import { installSaid } from "../workspace/installText";
-import { syncTaskClone } from "../workspace/taskClone";
 import type { DependencyInstall } from "../workspace/workspaceService";
 import { AccountRefusals } from "./accountRefusals";
 import { takeAppReport } from "./appTakenReports";
@@ -62,7 +61,9 @@ import { refusalsToStop } from "./refusalsToStop";
 import { implausibleReport } from "./reportPlausibility";
 import type { ReportSortResult } from "./reportSort";
 import { filedFacts, ReportSorting } from "./reportSorting";
+import { leavesJobUnsaid, turnEnded } from "./turnTail";
 import { refusedUnread, type ToldPrompt, tellAgain } from "./unreadPrompt";
+import { refusedWrite } from "./unsavedWrites";
 import { approvalLeftOut, boundLeftOut, endTurnLeftOut, releaseLeftOut } from "./useOnHold";
 import {
   batchWakeKind,
@@ -131,7 +132,13 @@ export class CrewTurns {
    * recorded on the lane like any mid-start steer. A failed install is a
    * timeline fact, never a failed task - the crewmate can still run it.
    */
-  async prepareFirstTurn(
+  async prepareFirstTurn(...given: Parameters<CrewTurns["prepareFirstTurnOnce"]>): Promise<void> {
+    await this.prepareFirstTurnOnce(...given).catch((caught: unknown) =>
+      this.core.unsaved.turnLost(given[0], caught),
+    );
+  }
+
+  private async prepareFirstTurnOnce(
     task: TaskRuntime,
     brief: readonly BriefPart[],
     inboxIds: number[],
@@ -156,13 +163,15 @@ export class CrewTurns {
       );
       if (install.outcome !== "skipped" && this.core.options.tasks.get(task.id)) {
         // A failed install is news: the crewmate's first turn runs without it.
-        this.core.options.tasks.note(task.id, installSaid(install), {
-          news: install.outcome === "failed",
-          data: {
-            install: install.outcome,
-            ms: install.ms,
-            ...(install.outcome === "failed" ? { error: install.error } : {}),
-          },
+        this.core.unsaved.attempt(task.id, "its install's line", () => {
+          this.core.options.tasks.note(task.id, installSaid(install), {
+            news: install.outcome === "failed",
+            data: {
+              install: install.outcome,
+              ms: install.ms,
+              ...(install.outcome === "failed" ? { error: install.error } : {}),
+            },
+          });
         });
       }
     }
@@ -174,12 +183,14 @@ export class CrewTurns {
       this.core.sessions.finish(task, "cancelled");
       return;
     }
-    this.core.options.tasks.recordBrief(task.id, brief, inboxIds[0]);
+    this.core.unsaved.attempt(task.id, "its brief", () =>
+      this.core.options.tasks.recordBrief(task.id, brief, inboxIds[0]),
+    );
     if (task.turn.takeStop()) {
       this.core.options.inbox.reparkUndelivered(task.turn.takeRows());
       task.turn.rest("stopped");
       this.core.options.tasks.turns.setActivity(task.id, "idle");
-      this.turnEnded(task.id);
+      turnEnded(this.core, task.id);
       this.core.facts.broadcastCrewCounts();
       this.turnOver(task.id);
       this.afterTurn(task);
@@ -203,9 +214,17 @@ export class CrewTurns {
   }
 
   /**
-   * One crewmate turn: prompt to completion, then idle (multi-turn).
+   * One crewmate turn: prompt to completion, then idle (multi-turn). It never
+   * rejects: a run that fails outside the turn's own ends still ends it
+   * (`UnsavedWrites.turnLost`), or the task would say it runs for good.
    */
-  async runTurn(
+  async runTurn(...given: Parameters<CrewTurns["runTurnOnce"]>): Promise<void> {
+    await this.runTurnOnce(...given).catch((caught: unknown) =>
+      this.core.unsaved.turnLost(given[0], caught),
+    );
+  }
+
+  private async runTurnOnce(
     task: TaskRuntime,
     text: string,
     inboxIds: number[] = [],
@@ -216,7 +235,9 @@ export class CrewTurns {
     // client can go on by itself as it opens. A session refuses a second prompt, which would close
     // the task as failed: these rows go back unspent, for the running turn or the one after it.
     if (task.turn.running) {
-      this.core.options.inbox.reparkUndelivered(inboxIds);
+      this.core.unsaved.attempt(task.id, "its rows", () =>
+        this.core.options.inbox.reparkUndelivered(inboxIds),
+      );
       return;
     }
     // Use on (docs/subscriptions-tab.md) now leaves the project out of this account, or the crew's
@@ -285,6 +306,8 @@ export class CrewTurns {
         holdsPending: (snapshot) =>
           !servesDirections(task.heldPending, task.session?.sessionId, snapshot, foldsHeard),
       });
+    // Set once the model answered: from there no failure is the turn's own.
+    let answered = false;
     try {
       // The one place a crewmate is told its directions: the
       // brief holds none, so a first turn carries them once, and a brief
@@ -382,6 +405,7 @@ export class CrewTurns {
       else if (laneImages?.length) await task.session?.prompt(served, laneImages, order);
       else if (order) await task.session?.prompt(served, undefined, order);
       else await task.session?.prompt(served);
+      answered = true;
       this.core.facts.yesWaitEnded(task.id);
       if (this.core.disposed()) return;
       if (promptUnread) tellAgain(this.core, task, told);
@@ -442,7 +466,10 @@ export class CrewTurns {
           });
         }
       }
-      if (!task.turn.pause) this.core.restarts.recordRestartOutcome(task.id, "stopped", message);
+      if (!task.turn.pause)
+        this.core.unsaved.attempt(task.id, "its restart's outcome", () =>
+          this.core.restarts.recordRestartOutcome(task.id, "stopped", message),
+        );
       if (task.turn.closing) {
         this.core.sessions.finish(task, "cancelled");
       } else if (task.turn.takeStop()) {
@@ -477,6 +504,9 @@ export class CrewTurns {
         // as one reported mid-turn. Neither closes the task or its working copy.
         task.lastTurnError ??= message;
         this.turnComplete(task);
+      } else if (answered || refusedWrite(caught)) {
+        // The app's own record failed it, never its crewmate: the task stays open.
+        this.core.unsaved.turnLost(task, caught);
       } else {
         this.core.sessions.finish(task, "failed", message);
       }
@@ -545,10 +575,14 @@ export class CrewTurns {
    */
   undeliveredSteerRows(task: TaskRuntime): number[] {
     // A fold line no request took stays untold, so the next turn tells it.
-    const unheard = (task.session?.takeUndeliveredSteers() ?? []).filter(
-      (text) => text !== task.foldSteer,
-    );
+    const unheard = this.unheardSteers(task).filter((text) => text !== task.foldSteer);
+    task.unheardSteers = undefined;
     return task.turn.takeUnheard(unheard);
+  }
+
+  /** The session hands its unheard steers back once; an end not saved yet keeps them (`turnComplete`). */
+  unheardSteers(task: TaskRuntime): readonly string[] {
+    return [...(task.unheardSteers ?? []), ...(task.session?.takeUndeliveredSteers() ?? [])];
   }
 
   /** What a turn that moves the task ends: its idle episode, and what its last report declared. */
@@ -781,6 +815,8 @@ export class CrewTurns {
    */
   startAutonomousTurn(task: TaskRuntime, inboxIds: number[] = []): void {
     if (this.core.tasks.get(task.id) !== task || task.turn.closing) return;
+    // The turn before it still waits to be saved: refused again, the two end as one.
+    if (this.core.unsaved.waits(task.id, "end")) this.core.unsaved.retry(task.id);
     if (task.turn.busy) {
       task.turn.adoptPrompt(inboxIds);
       return;
@@ -806,7 +842,12 @@ export class CrewTurns {
     leftOut?: boolean,
     cut?: { unexpected: boolean },
   ): void {
-    if (task.turn.stage !== "continuation" || this.core.tasks.get(task.id) !== task) return;
+    if (this.core.tasks.get(task.id) !== task) return;
+    if (this.core.unsaved.waits(task.id, "end")) {
+      this.core.unsaved.retry(task.id);
+      return;
+    }
+    if (task.turn.stage !== "continuation") return;
     // A stop or crash of the computer that ran it cut it, as the home's own
     // quit cuts one (`continuation-cut.md`): no provider failed it. One
     // with no lane row to deliver again is carried on by a turn-resumed
@@ -816,8 +857,10 @@ export class CrewTurns {
       task.lastTurnCut = true;
       task.lastTurnUnexpected = cut.unexpected ? true : undefined;
       if (task.turn.rows.length === 0 && task.turn.pause?.row === undefined)
-        this.core.options.inbox.enqueue(task.id, {
-          facts: { kind: "turn-resumed", stopped: "quit" },
+        this.core.unsaved.attempt(task.id, "the word of its cut", () => {
+          this.core.options.inbox.enqueue(task.id, {
+            facts: { kind: "turn-resumed", stopped: "quit" },
+          });
         });
     }
     // A prompt its computer refused for Use on, after this home lost its answer (`UseOnRefusal`).
@@ -826,7 +869,10 @@ export class CrewTurns {
       task.lastTurnError = error;
       task.lastTurnCutOff = cutOff;
     }
-    if (unheard) this.core.options.tasks.note(task.id, UNHEARD_END_SAID, { news: true });
+    if (unheard)
+      this.core.unsaved.attempt(task.id, "its unheard end's line", () => {
+        this.core.options.tasks.note(task.id, UNHEARD_END_SAID, { news: true });
+      });
     const interrupted = task.turn.takeStop() || unheard === true;
     this.turnComplete(task, { interrupted, promptUnread });
   }
@@ -871,15 +917,23 @@ export class CrewTurns {
     task: TaskRuntime,
     options: { interrupted?: boolean; promptUnread?: boolean } = {},
   ): void {
+    task.unheardSteers = this.unheardSteers(task);
+    const save = () => this.core.unsaved.saveEnd(task, () => this.endTurn(task, options));
     const step = this.core.options.step;
-    if (step) step("turn-end", () => this.endTurn(task, options));
-    else this.endTurn(task, options);
+    if (step) step("turn-end", save);
+    else save();
   }
 
+  /**
+   * Writes a turn's end, inside the one commit `UnsavedWrites.saveEnd` opens,
+   * and answers what announces the end or acts on it. A refused commit runs it
+   * again from the same turn, so what outlives a rollback - a wake, another
+   * owner's count, a broadcast - belongs in what it answers.
+   */
   private endTurn(
     task: TaskRuntime,
     options: { interrupted?: boolean; promptUnread?: boolean },
-  ): void {
+  ): () => void {
     this.clearWait(task);
     const placement = this.core.options.tasks.get(task.id)?.placement;
     if (placement)
@@ -1082,12 +1136,13 @@ export class CrewTurns {
       // A pause's carry-on row would run the look again as an ordinary turn.
       if (paused?.row !== undefined) this.core.options.inbox.withdraw([paused.row]);
       task.turn.rest();
-      this.turnOver(task.id);
       this.core.options.tasks.turns.setActivity(task.id, "idle");
-      this.turnEnded(task.id);
-      this.core.facts.broadcastCrewCounts();
-      this.afterTurn(task);
-      return;
+      return () => {
+        this.turnOver(task.id);
+        turnEnded(this.core, task.id);
+        this.core.facts.broadcastCrewCounts();
+        this.afterTurn(task);
+      };
     }
     const consumed = inFlight.filter((id) => !unread.has(id));
     // The same provider refusal three times in a row makes the lane stuck
@@ -1156,7 +1211,6 @@ export class CrewTurns {
         this.core.options.inbox.reparkUndelivered(inFlight.filter((id) => unread.has(id)));
       }
     }
-    if (crashHeld) void this.renewals.tellCrashHeld(task.id);
     // The first provider failure of an outage wakes the Firstmate; the rest
     // are the retry's, and each is still its own line on the task's
     // timeline. A failed turn that carried no guidance has its carry-on row
@@ -1180,80 +1234,11 @@ export class CrewTurns {
             ...(stuck ? { stuck: true as const } : {}),
           }
         : undefined;
-    // A lost connection is told once per computer (docs/inbox.md, "A
-    // computer that cannot reach the provider"), and so is its end: the
-    // first turn there that goes through.
-    const machine = computerOfTask(this.core, task.id);
-    const outages = this.core.ladder.computerOutages;
-    const answeredThere = !providerError && !paused && !cut;
-    const connectionBack = answeredThere ? outages.answered(machine, task.id) : undefined;
-    // Only a lane the host retries joins the computer's outage: its back
-    // wake sends every failed crewmate's guidance again.
-    const computerOutage =
-      retrying && !cutOff && !recoverContext && isConnectionFailure(providerError)
-        ? outages.failed(machine, task.id)
-        : undefined;
-    const computer = this.core.moves.computerName(machine);
-    const sameComputer: SameComputer | undefined = computerOutage?.first
-      ? {
-          computer,
-          tasks: openTasksOn(this.core, machine).filter((other) => other.id !== task.id),
-        }
-      : undefined;
-    if (answeredThere && outage.failures > 0)
-      this.core.ladder.endOutage(
-        task,
-        outage.failures,
-        outage.since,
-        connectionBack?.spokenFor === true,
-      );
-    if (connectionBack?.ended) tellConnectionBack(this.core, task, computer, connectionBack.ended);
-    // A refusal is told once per account and words (docs/inbox.md, "The
-    // same refusal on one account"); a turn that went through ends that.
-    // A model's typed refusal belongs to its conversation, never the
-    // account, so only a refusal read from its words counts here.
-    const account = this.core.ladder.accountOf(task.id);
-    if (account && !providerError && !paused && !cut) this.accountRefusals.answered(account);
-    const ran = task.session?.modelRef();
-    if (ran) {
-      const { refusedModels } = this.core;
-      const on = account ?? ran.provider;
-      if (
-        refusal !== undefined &&
-        !modelRefused &&
-        !bypassWithheld &&
-        !replyRefused?.conversation &&
-        !cutOff &&
-        !signInFailure &&
-        !overflowed
-      )
-        refusedModels.note(on, ran.id);
-      else if (!providerError && !paused && !cut) refusedModels.answered(on, ran.id);
-    }
-    const accountRefusal =
-      account &&
-      !disconnecting &&
-      providerError !== undefined &&
-      !signInFailure &&
-      !cutOff &&
-      !overflowed &&
-      isProviderRefusal(providerError)
-        ? this.accountRefusals.tell(account, refusalWords(providerError, serverReason), task.id)
-        : undefined;
-    const sameAccount =
-      account && accountRefusal?.first
-        ? this.core.ladder.tasksOnAccount(account).filter((other) => other.id !== task.id)
-        : undefined;
-    // Another task on the account already woke the first mate in these words.
-    const toldForAccount = accountRefusal !== undefined && !accountRefusal.first;
-    // A lane stuck in those words is not told either: that task's wake named it.
-    const stuckToldElsewhere = toldForAccount && accountRefusal.teller !== task.id;
     // A paused turn that reported needs no carrying on: its report stands.
     // Nor does one its model never took: its own rows carry it.
     if (paused?.row !== undefined && (report || paused.unstarted))
       this.core.options.inbox.withdraw([paused.row]);
     task.turn.rest();
-    this.turnOver(task.id);
     if (report) task.lastCompleteText = report;
     const { tasks, inbox } = this.core.options;
     // The record carries the report (task-system P0): crew_status reads the
@@ -1326,9 +1311,6 @@ export class CrewTurns {
       !(report && filedFacts(filed).filedToRead)
         ? personal
         : undefined;
-    // One commit for all a turn's end writes: each commit runs every listener
-    // to a task change, and none may hear a turn that is half over. What
-    // announces the end or acts on it comes after.
     let leftJob = false;
     const missing = tasks.together(() => {
       const reportEventId = recordEnd();
@@ -1357,7 +1339,7 @@ export class CrewTurns {
         !paused &&
         !quiet &&
         !ongoing &&
-        this.leavesJobUnsaid(task, declared);
+        leavesJobUnsaid(this.core, task, declared);
       if (leftJob) tasks.turns.leaveJobRunning(task.id);
       // A backend that mints its conversation id when the first turn starts
       // only becomes resumable here. Re-reading the token every turn
@@ -1371,203 +1353,282 @@ export class CrewTurns {
         );
       return noted;
     });
-    if (missing.length) this.core.hooks().pokeInbox?.();
-    this.turnEnded(task.id);
-    // Going idle is the crewmate's close-out: a card the captain already had
-    // comes back or redraws with its last write, and a new card no report
-    // released reaches the stage.
-    this.core.cards.closeOut({ kind: "crewmate", taskId: task.id }, "idle");
-    if (report) {
-      const summary = candidateSummary || reportSummary(report);
-      this.core.options.broadcastEvent({
-        type: "task_report",
-        taskId: task.id,
-        title: task.title,
-        crewmate: task.crewmate,
-        ...(summary ? { summary } : {}),
-      });
-    }
-    this.core.facts.broadcastCrewCounts();
-    // The personal workspace (Step 4): a report is the turn's commit. The
-    // host commits the workspace with the report as the message and, once
-    // the commit lands, routes the report like any other (INF-1677): its
-    // completion is the ordinary one, which the first mate closes as
-    // finished. A commit that fails keeps the task open and tells the
-    // Firstmate instead (`commitFailed`), so it never reads as finished.
-    if (!turnError && !options.interrupted && !quiet && ongoing) {
-      void commitLiveTurn(this.core, task, report || "ongoing work turn", ongoing);
-      return;
-    }
-    // Closing words are written now, after every steer the turn read; the rows it left unread are
-    // back on the lane, and no later turn has taken them yet.
-    const heard = closingText ? this.core.reviews.verdictHeard(task.id) : task.explicitHeard;
-    const acts = {
-      filed,
-      withdrawn,
-      relayed,
-      closingText,
-      heard,
-      ...(closingText || task.explicitCall === undefined ? {} : { call: task.explicitCall }),
-    };
-    const saved =
-      report &&
-      !turnError &&
-      !options.interrupted &&
-      personal &&
-      this.core.facts.isPersonalTask(task.id)
-        ? commitLiveTurn(this.core, task, report, personal)
+    return () => {
+      const { unsaved } = this.core;
+      this.turnOver(task.id);
+      if (crashHeld) void this.renewals.tellCrashHeld(task.id);
+      // A lost connection is told once per computer (docs/inbox.md, "A
+      // computer that cannot reach the provider"), and so is its end: the
+      // first turn there that goes through.
+      const machine = computerOfTask(this.core, task.id);
+      const outages = this.core.ladder.computerOutages;
+      const answeredThere = !providerError && !paused && !cut;
+      const connectionBack = answeredThere ? outages.answered(machine, task.id) : undefined;
+      // Only a lane the host retries joins the computer's outage: its back
+      // wake sends every failed crewmate's guidance again.
+      const computerOutage =
+        retrying && !cutOff && !recoverContext && isConnectionFailure(providerError)
+          ? outages.failed(machine, task.id)
+          : undefined;
+      const computer = this.core.moves.computerName(machine);
+      const sameComputer: SameComputer | undefined = computerOutage?.first
+        ? {
+            computer,
+            tasks: openTasksOn(this.core, machine).filter((other) => other.id !== task.id),
+          }
         : undefined;
-    if (turnError && disconnecting) {
-      // The account-wide disconnect wake covers every task on this login.
-    } else if (turnError) {
-      // A provider-failed turn: the session lives and stays steerable, but
-      // the failure is never reported as an empty report. The feed line
-      // already rode the turn_failed broadcast. Auth is captain territory
-      // by definition (deterministic classification, sign-in card) and
-      // stays on the firstmate lane; other failures are triageable.
-      const error = capWithOverflow(turnError, "turn-error");
-      // A cut-off standing on the account is the account's to tell: the
-      // Firstmate hears it once for all the crewmates it pauses, never once
-      // per failed turn (the cut-off contract).
-      if (cutOff) this.core.ladder.checkCutOffs();
-      const accountTells =
-        cutOff !== undefined &&
-        this.core.ladder.cutOffHolds({
-          id: task.id,
-          accountId: task.accountId ?? null,
-          deviceId: this.core.options.tasks.get(task.id)?.deviceId ?? null,
-        });
-      // The failure as recorded, which the ladder's still-down wake reads too.
-      const recorded = retrying ? this.core.options.tasks.turns.lastFailure(task.id) : undefined;
-      const failedOp: TypedWake = retrying
-        ? outageFailedWake(task, error, keptReport, sameAccount, serverReason, {
-            spentAllowance:
-              recorded !== undefined && isSpentAllowance(recorded.error, recorded.typed),
-            ...(sameComputer ? { sameComputer } : {}),
-          })
-        : {
-            facts: {
-              kind: "turn-failed",
-              task: { id: task.id, title: task.title },
-              crewmate: task.crewmate,
-              error,
-              ...(serverReason ? { serverReason } : {}),
-              ...(keptReport ? { keptReport } : {}),
-              ...(sameAccount ? { sameAccount } : {}),
-              ...(windowTooSmall
-                ? { windowTooSmall: this.core.options.tasks.get(task.id)?.key || task.id }
-                : task.contextSpent
-                  ? { conversationFull: this.core.options.tasks.get(task.id)?.key || task.id }
-                  : {}),
-            },
-          };
-      if (signInFailure) {
-        if (!accountTells) this.core.hooks().notifyOp(failedOp, "agent", task.id);
-        // Auth-required is never silent (docs/architecture.md section 6): a
-        // decision card offers the way back to a signed-in provider. Its
-        // head reads the task's key and title, never the crewmate counter a
-        // restart renumbers.
-        // Its default moves the task to the app's pick when another
-        // provider serves (INF-849); Open settings stays beside it.
-        void this.serving.presentSignInCard(task);
-      } else if (recoverContext) {
-        // The fresh conversation carries the task on: a feed line, no wake.
-        this.core.options.broadcastEvent({
-          type: "firstmate_note",
-          text: `Task ${task.title} reached its conversation limit and continues with its brief in a new conversation.`,
-          taskId: task.id,
-        });
-      } else if (stuck && !accountTells && !stuckToldElsewhere) {
-        // Stuck at its provider: the first mate is told once, with the ways
-        // that can work, instead of the outage's own wakes.
-        void this.renewals.tellStuck(
-          task,
-          error,
-          retry?.since ?? this.core.now(),
-          released?.refusals ?? 0,
-          { serverReason, replyRefused },
+      if (answeredThere && outage.failures > 0)
+        unsaved.attempt(task.id, "the end of its outage", () =>
+          this.core.ladder.endOutage(
+            task,
+            outage.failures,
+            outage.since,
+            connectionBack?.spokenFor === true,
+          ),
         );
-      } else if (
-        (computerOutage ? computerOutage.first : firstFailure) &&
-        !accountTells &&
-        !toldForAccount
-      ) {
-        this.core.routeCrewEvent(task.id, failedOp, "agent");
+      const backAgain = connectionBack?.ended;
+      if (backAgain)
+        unsaved.attempt(task.id, "the word that its connection is back", () =>
+          tellConnectionBack(this.core, task, computer, backAgain),
+        );
+      // A refusal is told once per account and words (docs/inbox.md, "The
+      // same refusal on one account"); a turn that went through ends that.
+      // A model's typed refusal belongs to its conversation, never the
+      // account, so only a refusal read from its words counts here.
+      const account = this.core.ladder.accountOf(task.id);
+      if (account && !providerError && !paused && !cut) this.accountRefusals.answered(account);
+      const ran = task.session?.modelRef();
+      if (ran) {
+        const { refusedModels } = this.core;
+        const on = account ?? ran.provider;
+        if (
+          refusal !== undefined &&
+          !modelRefused &&
+          !bypassWithheld &&
+          !replyRefused?.conversation &&
+          !cutOff &&
+          !signInFailure &&
+          !overflowed
+        )
+          refusedModels.note(on, ran.id);
+        else if (!providerError && !paused && !cut) refusedModels.answered(on, ran.id);
       }
-    } else if (options.interrupted) {
-      // The Firstmate asked for this interrupt (interrupt_crewmate is its
-      // tool) and the tool already said it happened: the receipt is a feed
-      // line, never a wake (Q4a).
-      this.core.options.broadcastEvent({
-        type: "firstmate_note",
-        text: `Task ${task.title} interrupted: it can still be told what to do`,
-      });
-    } else if (paused?.cost && !report) {
-      // Its cost limit stopped it: the hold's card already asks the
-      // captain, and the lane carries it on once they answer.
-    } else if (paused?.notOpen && !report) {
-      // Its conversation did not open there again, or its computer waits for
-      // its person's yes: the let-go, the wait for a model or the task's
-      // Waiting for a yes line says why, and no update is announced for it.
-    } else if (paused && !report) {
-      // Nobody has anything to act on: the lane carries it on once the
-      // computer is back, and the feed says so once.
-      this.core.options.broadcastEvent({
-        type: "firstmate_note",
-        text: updatePauseLine(task.title, paused.computer, paused.behind, paused.restart),
-      });
-    } else if (
-      report &&
-      takeAppReport(this.core, this.sorting, task, report, {
-        result: declared?.result,
-        review: turnReview,
-        filed,
-        answersLook: lookOnly && !declared?.needsFirstmate,
-      })
-    ) {
-      // Its own owner acts on it, with no sort.
-    } else if (report && saved) {
-      void saved.then((committed) => {
-        const record = this.core.options.tasks.get(task.id);
-        if (committed && record && !TaskService.isClosed(record))
-          this.sorting.sortReport(task, report, acts, declared);
-      });
-    } else if (report) {
-      this.sorting.sortReport(task, report, acts, declared);
-    }
-    // After the sort: a put-off still holds the report of the turn that heard it.
-    if (leftJob) this.core.cards.putOffs.noteOwnMove(task.id);
-    this.afterTurn(task, recoverContext);
-  }
-
-  /**
-   * The turn is over, wherever it goes idle: a build whose browser stopped
-   * during it stops now (docs/task-browser.md, "Starting a page again"),
-   * and a waiting client counts from here (`letGoIdleClients`).
-   */
-  private turnEnded(taskId: string): void {
-    const task = this.core.tasks.get(taskId);
-    if (task) task.turnEndedAt = this.core.now();
-    this.core.options.browsers?.turn?.(taskId, false);
-    // A clone's commits are read in the project's repository once its crewmate rests.
-    void syncTaskClone(this.core.options.tasks.get(taskId)?.worktreeDir ?? "")
-      .then((apart) => {
-        if (task && apart && task.branchApartAt !== apart.tip) {
-          this.core.options.tasks.note(
-            taskId,
-            said("crewmateCloneBranchApart", { branch: apart.branch }),
-            { news: true },
-          );
-        }
-        if (task) task.branchApartAt = apart?.tip;
-      })
-      .catch((caught) =>
-        console.warn(`[crew] the commits of ${taskId}'s clone did not come home:`, caught),
+      const accountRefusal =
+        account &&
+        !disconnecting &&
+        providerError !== undefined &&
+        !signInFailure &&
+        !cutOff &&
+        !overflowed &&
+        isProviderRefusal(providerError)
+          ? this.accountRefusals.tell(account, refusalWords(providerError, serverReason), task.id)
+          : undefined;
+      const sameAccount =
+        account && accountRefusal?.first
+          ? this.core.ladder.tasksOnAccount(account).filter((other) => other.id !== task.id)
+          : undefined;
+      // Another task on the account already woke the first mate in these words.
+      const toldForAccount = accountRefusal !== undefined && !accountRefusal.first;
+      // A lane stuck in those words is not told either: that task's wake named it.
+      const stuckToldElsewhere = toldForAccount && accountRefusal.teller !== task.id;
+      if (missing.length) this.core.hooks().pokeInbox?.();
+      turnEnded(this.core, task.id);
+      // Going idle is the crewmate's close-out: a card the captain already had
+      // comes back or redraws with its last write, and a new card no report
+      // released reaches the stage.
+      unsaved.attempt(task.id, "its cards' close-out", () =>
+        this.core.cards.closeOut({ kind: "crewmate", taskId: task.id }, "idle"),
       );
+      if (report) {
+        const summary = candidateSummary || reportSummary(report);
+        this.core.options.broadcastEvent({
+          type: "task_report",
+          taskId: task.id,
+          title: task.title,
+          crewmate: task.crewmate,
+          ...(summary ? { summary } : {}),
+        });
+      }
+      this.core.facts.broadcastCrewCounts();
+      // The personal workspace (Step 4): a report is the turn's commit. The
+      // host commits the workspace with the report as the message and, once
+      // the commit lands, routes the report like any other (INF-1677): its
+      // completion is the ordinary one, which the first mate closes as
+      // finished. A commit that fails keeps the task open and tells the
+      // Firstmate instead (`commitFailed`), so it never reads as finished.
+      if (!turnError && !options.interrupted && !quiet && ongoing) {
+        void commitLiveTurn(this.core, task, report || "ongoing work turn", ongoing);
+        return;
+      }
+      // Closing words are written now, after every steer the turn read; the rows it left unread are
+      // back on the lane, and no later turn has taken them yet.
+      const heard = closingText ? this.core.reviews.verdictHeard(task.id) : task.explicitHeard;
+      const acts = {
+        filed,
+        withdrawn,
+        relayed,
+        closingText,
+        heard,
+        ...(closingText || task.explicitCall === undefined ? {} : { call: task.explicitCall }),
+      };
+      const saved =
+        report &&
+        !turnError &&
+        !options.interrupted &&
+        personal &&
+        this.core.facts.isPersonalTask(task.id)
+          ? commitLiveTurn(this.core, task, report, personal)
+          : undefined;
+      const sort = (sorted: string) =>
+        void unsaved.attemptLater(task.id, "its report's sort", () =>
+          this.sorting.sortReport(task, sorted, acts, declared),
+        );
+      // Refused, the word of the end is told again whole; what it reads is settled above.
+      const tellEnd = () => {
+        if (turnError && disconnecting) {
+          // The account-wide disconnect wake covers every task on this login.
+        } else if (turnError) {
+          // A provider-failed turn: the session lives and stays steerable, but
+          // the failure is never reported as an empty report. The feed line
+          // already rode the turn_failed broadcast. Auth is captain territory
+          // by definition (deterministic classification, sign-in card) and
+          // stays on the firstmate lane; other failures are triageable.
+          const error = capWithOverflow(turnError, "turn-error");
+          // A cut-off standing on the account is the account's to tell: the
+          // Firstmate hears it once for all the crewmates it pauses, never once
+          // per failed turn (the cut-off contract).
+          if (cutOff) this.core.ladder.checkCutOffs();
+          const accountTells =
+            cutOff !== undefined &&
+            this.core.ladder.cutOffHolds({
+              id: task.id,
+              accountId: task.accountId ?? null,
+              deviceId: this.core.options.tasks.get(task.id)?.deviceId ?? null,
+            });
+          // The failure as recorded, which the ladder's still-down wake reads too.
+          const recorded = retrying
+            ? this.core.options.tasks.turns.lastFailure(task.id)
+            : undefined;
+          const failedOp: TypedWake = retrying
+            ? outageFailedWake(task, error, keptReport, sameAccount, serverReason, {
+                spentAllowance:
+                  recorded !== undefined && isSpentAllowance(recorded.error, recorded.typed),
+                ...(sameComputer ? { sameComputer } : {}),
+              })
+            : {
+                facts: {
+                  kind: "turn-failed",
+                  task: { id: task.id, title: task.title },
+                  crewmate: task.crewmate,
+                  error,
+                  ...(serverReason ? { serverReason } : {}),
+                  ...(keptReport ? { keptReport } : {}),
+                  ...(sameAccount ? { sameAccount } : {}),
+                  ...(windowTooSmall
+                    ? { windowTooSmall: this.core.options.tasks.get(task.id)?.key || task.id }
+                    : task.contextSpent
+                      ? { conversationFull: this.core.options.tasks.get(task.id)?.key || task.id }
+                      : {}),
+                },
+              };
+          if (signInFailure) {
+            if (!accountTells) this.core.hooks().notifyOp(failedOp, "agent", task.id);
+            // Auth-required is never silent (docs/architecture.md section 6): a
+            // decision card offers the way back to a signed-in provider. Its
+            // head reads the task's key and title, never the crewmate counter a
+            // restart renumbers.
+            // Its default moves the task to the app's pick when another
+            // provider serves (INF-849); Open settings stays beside it.
+            void this.serving.presentSignInCard(task);
+          } else if (recoverContext) {
+            // The fresh conversation carries the task on: a feed line, no wake.
+            this.core.options.broadcastEvent({
+              type: "firstmate_note",
+              text: `Task ${task.title} reached its conversation limit and continues with its brief in a new conversation.`,
+              taskId: task.id,
+            });
+          } else if (stuck && !accountTells && !stuckToldElsewhere) {
+            // Stuck at its provider: the first mate is told once, with the ways
+            // that can work, instead of the outage's own wakes.
+            void this.renewals.tellStuck(
+              task,
+              error,
+              retry?.since ?? this.core.now(),
+              released?.refusals ?? 0,
+              { serverReason, replyRefused },
+            );
+          } else if (
+            (computerOutage ? computerOutage.first : firstFailure) &&
+            !accountTells &&
+            !toldForAccount
+          ) {
+            this.core.routeCrewEvent(task.id, failedOp, "agent");
+          }
+        } else if (options.interrupted) {
+          // The Firstmate asked for this interrupt (interrupt_crewmate is its
+          // tool) and the tool already said it happened: the receipt is a feed
+          // line, never a wake (Q4a).
+          this.core.options.broadcastEvent({
+            type: "firstmate_note",
+            text: `Task ${task.title} interrupted: it can still be told what to do`,
+          });
+        } else if (paused?.cost && !report) {
+          // Its cost limit stopped it: the hold's card already asks the
+          // captain, and the lane carries it on once they answer.
+        } else if (paused?.notOpen && !report) {
+          // Its conversation did not open there again, or its computer waits for
+          // its person's yes: the let-go, the wait for a model or the task's
+          // Waiting for a yes line says why, and no update is announced for it.
+        } else if (paused && !report) {
+          // Nobody has anything to act on: the lane carries it on once the
+          // computer is back, and the feed says so once.
+          this.core.options.broadcastEvent({
+            type: "firstmate_note",
+            text: updatePauseLine(task.title, paused.computer, paused.behind, paused.restart),
+          });
+        } else if (
+          report &&
+          takeAppReport(this.core, this.sorting, task, report, {
+            result: declared?.result,
+            review: turnReview,
+            filed,
+            answersLook: lookOnly && !declared?.needsFirstmate,
+          })
+        ) {
+          // Its own owner acts on it, with no sort.
+        } else if (report && saved) {
+          void saved.then((committed) => {
+            const record = this.core.options.tasks.get(task.id);
+            if (committed && record && !TaskService.isClosed(record)) sort(report);
+          });
+        } else if (report) {
+          sort(report);
+        }
+      };
+      unsaved.attempt(task.id, "the word of its end", tellEnd);
+      // After the sort: a put-off still holds the report of the turn that heard it.
+      if (leftJob)
+        unsaved.attempt(task.id, "its own move", () =>
+          this.core.cards.putOffs.noteOwnMove(task.id),
+        );
+      this.afterTurn(task, recoverContext);
+    };
   }
 
   /** Every idle boundary hands off its deferred work through this one exit. */
   private afterTurn(task: TaskRuntime, recoverContext = false): void {
+    const { unsaved } = this.core;
+    let again = false;
+    unsaved.attempt(task.id, "what follows its turn", () => {
+      // A close that waits to be written, or a turn begun before this one's second try, owns the task.
+      if (this.core.disposed() || unsaved.waits(task.id, "close")) return;
+      if (again && (this.core.tasks.get(task.id) !== task || task.turn.busy)) return;
+      again = true;
+      this.handOffIdle(task, recoverContext);
+    });
+  }
+
+  private handOffIdle(task: TaskRuntime, recoverContext: boolean): void {
     // A captured settle owns this idle boundary: the one waiting goes on now,
     // and no other queued guidance turn starts before its close/CI gates run.
     const settleWaited = this.core.settling.locks.turnEnded(task.id);
@@ -1635,21 +1696,6 @@ export class CrewTurns {
   /** A crew hold's Resume (`CrewRenewals.resumeRefused`). */
   resumeRefused(accountKey: string): Promise<void> {
     return this.renewals.resumeRefused(accountKey);
-  }
-
-  /**
-   * Whether the turn ends with a background job running and nothing said of when its crewmate
-   * looks again (INF-1244): the ladder asks about it later (`TimedWaits.askAboutJob`), once per
-   * job. A turn that hands the task to the captain or ends it leaves nothing to ask.
-   */
-  private leavesJobUnsaid(task: TaskRuntime, declared: ReportDeclaration | undefined): boolean {
-    if (declared?.checkBack || declared?.wait || declared?.finished) return false;
-    if (this.core.bypassesSupervision(task.id)) return false;
-    const running =
-      this.core.options.hasRunningJobs?.(task.id) === true ||
-      this.core.starts.clientJobStart(task.id) !== undefined;
-    const job = running ? this.core.starts.oldestJob(task.id) : undefined;
-    return job !== undefined && !this.core.options.inbox.woken(task.id, checkBackAskOnce(job));
   }
 
   recordSort(...args: Parameters<ReportSorting["recordSort"]>): void {

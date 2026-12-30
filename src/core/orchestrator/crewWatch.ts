@@ -492,6 +492,8 @@ export class CrewWatch {
       this.core.options.tasks.onChange(({ taskIds, republish }) => {
         if (!republish && taskIds.length > 0) this.lookAtNamedTasks(taskIds);
       }),
+      // First, so every pass after it reads what this one saved.
+      ticker.register("unsaved-writes", WATCHDOG_TICK_MS, () => this.core.unsaved.pass()),
       ticker.register("quiet-turns", WATCHDOG_TICK_MS, (now) => this.checkQuietTasks(now)),
       ticker.register("idle-ladder", WATCHDOG_TICK_MS, (now) => this.reconcileIdle(now)),
       ticker.register("firstmate-quiet", WATCHDOG_TICK_MS, (now) =>
@@ -627,6 +629,8 @@ export class CrewWatch {
 
   async sweepTaskLane(taskId: string, now: number): Promise<void> {
     if (this.core.options.inbox.isServiceRecipient(taskId)) return;
+    // Its next turn begins once what the last one or its close left is written.
+    if (this.core.unsaved.waits(taskId)) return;
     // A steer's copies a quit cut off cross again before its lane is read, once its computer is back.
     this.core.steer.resumeOwed(taskId);
     const spent = this.core.options.inbox.spent(taskId, INBOX_ATTEMPT_MAX);
@@ -776,12 +780,14 @@ export class CrewWatch {
         this.core.restarts.recordRestartOutcome(taskId, "waiting", caught.message);
         return;
       }
-      this.core.restarts.recordRestartOutcome(
-        taskId,
-        "stopped",
-        caught instanceof Error ? caught.message : String(caught),
+      this.core.unsaved.attempt(taskId, "why it did not open", () =>
+        this.core.restarts.recordRestartOutcome(
+          taskId,
+          "stopped",
+          caught instanceof Error ? caught.message : String(caught),
+        ),
       );
-      this.core.options.inbox.release(ids);
+      this.core.unsaved.attempt(taskId, "its rows", () => this.core.options.inbox.release(ids));
     }
   }
 
@@ -924,7 +930,8 @@ export class CrewWatch {
    */
   checkQuietTasks(now: number): void {
     for (const task of this.core.tasks.values()) {
-      if (!task.turn.busy) continue;
+      // A finished turn that waits to be saved is not quiet: the pass ends it.
+      if (!task.turn.busy || this.core.unsaved.waits(task.id, "end")) continue;
       // A turn on a computer out of reach goes on there, unseen here: not stuck.
       if (this.core.facts.outOfReach(task.id)) continue;
       // Quiet this long, the live session is asked whether the turn still
