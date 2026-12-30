@@ -305,7 +305,7 @@ export class TakeOverHere {
   private answer(id: string, state: TakeOverAnswer["state"], text: string): void {
     writePrivate(
       join(this.options.workDir, TAKE_OVER_ANSWER),
-      `${JSON.stringify({ version: 1, id, state, text: text.slice(0, ANSWER_MAX) })}\n`,
+      `${JSON.stringify({ version: 1, id, state, text: text.slice(0, 600) })}\n`,
     );
   }
 
@@ -571,7 +571,9 @@ export function withLeft(text: string, left: WorkLeft | undefined): string {
   const listed = (items: readonly string[], shown: number) =>
     formatList([
       ...items.slice(0, shown),
-      ...(items.length > shown ? [m.settingsTakeOverMore({ count: items.length - shown })] : []),
+      ...(items.length > shown
+        ? [m.settingsTakeOverMore({ count: String(items.length - shown) })]
+        : []),
     ]);
   const begun = left.projects.length
     ? `${text} ${m.settingsTakeOverNotCloned({ projects: listed(left.projects, 3) })}`
