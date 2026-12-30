@@ -195,6 +195,42 @@ describe("a task's own clone", () => {
     );
   });
 
+  // Outside report #3591: a cleanup leaves a folder a person put in the copy's place, and what
+  // the task's clone had brought home is still the task's to save.
+  it.each(["a worktree", "a clone"])(
+    "has its commits off its branch saved at a close that finds %s of a person's in its place",
+    async (theirs) => {
+      const { workspace, repo, copy } = await cloned();
+      const { cwd } = copy;
+      await inside(cwd, "checkout", "--quiet", "-b", "side", "main");
+      const side = await commit(cwd, "side.txt", "side", "side work");
+      await syncTaskClone(cwd);
+      renameSync(cwd, join(scratchDir("infinitary-moved-clone-"), "moved"));
+      await git(
+        repo,
+        theirs === "a worktree"
+          ? ["worktree", "add", "--quiet", "-b", "theirs", cwd, "main"]
+          : ["clone", "--quiet", repo, cwd],
+      );
+      writeFileSync(join(cwd, "notes.txt"), "typed by hand\n");
+
+      expect(await workspace.retireTaskWorktree(copy)).toMatchObject({
+        outcome: "removed",
+        left: true,
+      });
+
+      expect(readFileSync(join(cwd, "notes.txt"), "utf8")).toBe("typed by hand\n");
+      const kept = keptRefFor("aabbccdd");
+      expect(await git(repo, ["merge-base", "--is-ancestor", side, kept]).then(() => "saved")).toBe(
+        "saved",
+      );
+      expect((await refs(repo)).filter((ref) => ref.startsWith("refs/infinitary/clone/"))).toEqual(
+        [],
+      );
+      expect(taskCloneAt(cwd)).toBeUndefined();
+    },
+  );
+
   // The review of INF-18976: a worktree's checkout keeps a person off the task's branch, and a
   // clone does not, so commits they made on it in the project's folder must outlive a sync.
   it("leaves a person's commits on its branch in the project alone, until its clone has them", async () => {

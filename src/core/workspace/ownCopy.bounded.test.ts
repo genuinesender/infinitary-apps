@@ -7,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { copiesThere, THERE } from "../../../tests/helpers/copiesThere";
 import { relinkCopy, serviceCopy } from "../../../tests/helpers/handedOverCopy";
@@ -44,27 +44,33 @@ vi.mock("../utilityQos", async (importOriginal) =>
 type Side = "the home" | "a computer that runs work";
 const SIDES: Side[] = ["the home", "a computer that runs work"];
 
-/** What a cleanup does with the folder: removes it, leaves it and says so, or cannot read it. */
-type Follows = "goes" | "stays" | "unreadable";
+/** What a cleanup does with the folder: removes it, or leaves it and says so. */
+type Follows = "goes" | "stays";
 
 const STANDS = {
   "the task's copy on its branch": "goes",
   "the task's copy on another branch": "goes",
   "the task's copy, detached": "goes",
-  // Made before copies were marked.
+  // Its mark is gone with a hand's own cleaning of refs; the app's note of the copy is not.
+  "the task's copy with the app's note alone, detached": "goes",
+  // Made before copies were marked or noted.
   "the task's copy with no mark, on its branch": "goes",
   "the task's copy with no mark, on another branch": "stays",
   "the task's copy with no mark, detached": "stays",
   "a person's worktree of the project": "stays",
   "a person's detached worktree of the project": "stays",
   "a person's locked worktree of the project": "stays",
+  "a person's worktree on the task's own branch": "stays",
   "another task's copy": "stays",
   "a worktree of a second clone of the project": "stays",
   "a worktree of another project": "stays",
   "a clone of its own": "stays",
-  "a folder with no git": "unreadable",
+  "a folder with no git": "stays",
+  "a folder git cannot read": "stays",
 } as const satisfies Record<string, Follows>;
 type Stands = keyof typeof STANDS;
+
+const NOT_READ = new Set<Stands>(["a folder with no git", "a folder git cannot read"]);
 
 const HOLDS = ["ignored files alone", "a commit, edits and ignored files"] as const;
 const CLEANUPS = ["a close", "a discard"] as const;
@@ -152,13 +158,21 @@ async function world(side: Side): Promise<World> {
 }
 
 /** Puts what the case says at the task's place, by hand, as a person's own git would. */
-async function put(c: Case, at: World, copy: { cwd: string }, task: string): Promise<void> {
+async function put(
+  c: Case,
+  at: World,
+  copy: { cwd: string; branch: string },
+  task: string,
+): Promise<void> {
   const { cwd } = copy;
   const own = c.stands.startsWith("the task's copy");
   const repo = await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const theirs = `theirs/${task}`;
   if (own) {
-    if (c.stands.includes("no mark")) await git(cwd, ["update-ref", "-d", copyMarkFor(task)]);
+    if (c.stands.includes("no mark") || c.stands.includes("note alone"))
+      await git(cwd, ["update-ref", "-d", copyMarkFor(task)]);
+    if (c.stands.includes("no mark"))
+      rmSync(join(cwd, "..", "..", "copy-notes", `${basename(cwd)}.json`));
     if (c.stands.endsWith("another branch")) await git(cwd, ["switch", "--quiet", "-c", theirs]);
     if (c.stands.endsWith("detached")) await git(cwd, ["switch", "--quiet", "--detach"]);
   } else {
@@ -169,6 +183,9 @@ async function put(c: Case, at: World, copy: { cwd: string }, task: string): Pro
     case "a person's worktree of the project":
     case "a person's locked worktree of the project":
       await git(repo, ["worktree", "add", "--quiet", "-b", theirs, cwd, "main"]);
+      break;
+    case "a person's worktree on the task's own branch":
+      await git(repo, ["worktree", "add", "--quiet", cwd, copy.branch]);
       break;
     case "a person's detached worktree of the project":
       await git(repo, ["worktree", "add", "--quiet", "--detach", cwd, "main"]);
@@ -194,9 +211,13 @@ async function put(c: Case, at: World, copy: { cwd: string }, task: string): Pro
       break;
     case "a folder with no git":
       mkdirSync(cwd);
+      break;
+    case "a folder git cannot read":
+      mkdirSync(cwd);
+      writeFileSync(join(cwd, ".git"), `gitdir: ${join(at.root, "not-there")}\n`);
   }
   if (c.holds !== "ignored files alone") {
-    if (c.stands !== "a folder with no git")
+    if (!NOT_READ.has(c.stands))
       await commit(cwd, "committed.txt", `committed at ${task}\n`, "feat: by hand");
     writeFileSync(join(cwd, "README.md"), "# edited by hand\n");
     writeFileSync(join(cwd, "notes.txt"), "never added\n");
@@ -230,7 +251,8 @@ async function check(c: Case, at: World, task: string): Promise<void> {
   const work = await commit(copy.cwd, "footer.html", `<footer>${task}</footer>\n`, "feat: footer");
   await put(c, at, copy, task);
   const follows: Follows = STANDS[c.stands];
-  const before = await stateOf(copy.cwd, follows !== "unreadable");
+  const readable = !NOT_READ.has(c.stands);
+  const before = await stateOf(copy.cwd, readable);
 
   const answer =
     c.cleanup === "a close"
@@ -245,20 +267,19 @@ async function check(c: Case, at: World, task: string): Promise<void> {
     expect(existsSync(copy.cwd), named(c)).toBe(false);
     return;
   }
-  expect(await stateOf(copy.cwd, follows === "stays"), named(c)).toEqual(before);
-  if (follows === "unreadable") {
-    expect(said, named(c)).not.toBe("removed");
-    return;
-  }
+  expect(await stateOf(copy.cwd, readable), named(c)).toEqual(before);
   expect(said, named(c)).toBe("left");
   if (at.lists) expect(at.lists(task), named(c)).toBe(false);
-  // The task closes as with its folder missing: its branch goes, saved first at a close.
+  // The task closes as with its folder missing: its branch, saved first at a close,
+  // goes unless the person has it checked out.
   const branch = await git(repo, [
     "for-each-ref",
     "--format=%(refname)",
     `refs/heads/${copy.branch}`,
   ]);
-  expect(branch, named(c)).toBe("");
+  expect(branch, named(c)).toBe(
+    c.stands.endsWith("the task's own branch") ? `refs/heads/${copy.branch}` : "",
+  );
   if (c.cleanup === "a close")
     expect(
       await git(at.home, ["merge-base", "--is-ancestor", work, keptRefFor(task)]).then(
@@ -275,7 +296,7 @@ describe("a cleanup takes the folder at a task's place only when it is the task'
     "holds on %s for every folder there, what it holds and each cleanup",
     async (side) => {
       const all = cases();
-      expect(all).toHaveLength(56);
+      expect(all).toHaveLength(68);
       await Promise.all(
         Array.from({ length: LANES }, async (_, lane) => {
           const at = await world(side);

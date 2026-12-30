@@ -13,6 +13,7 @@ import type { ServedPool } from "../routing/computerPool";
 import type { PersonalVersion } from "../session/personalSet";
 import type { ModelSession, SessionFactories } from "../session/session";
 import type { LandingCheck } from "../workspace/landingRehearsal";
+import type { FolderLeft } from "../workspace/ownCopy";
 import type { ApprovedVersion } from "../workspace/stackedBase";
 import type { DependencyInstall } from "../workspace/workspaceService";
 import type { PlacedCopy } from "./placedCopies";
@@ -533,8 +534,12 @@ export type CrewMachines = {
   ): Promise<LandingCheck> | undefined;
   /** Removes the copy a move off that computer left there while it was out of reach (`PlacedCopies.removeAwayCopy`). */
   removeAwayCopy?(machine: string, taskId: string): Promise<void>;
-  /** Removes a working copy a move left there (`PlacedCopies.retireMoved`); `stay` names the move on each try. */
-  retireMoved?(machine: string, taskId: string, stay: number): Promise<void>;
+  /**
+   * Removes a working copy a move left there (`PlacedCopies.retireMoved`),
+   * or answers that the folder in its place is not the task's and stands;
+   * `stay` names the move on each try.
+   */
+  retireMoved?(machine: string, taskId: string, stay: number): Promise<FolderLeft>;
   /**
    * Refuses a move's commit while the task's conversation on the computer
    * it leaves is still held here. Nothing is set aside: the commit begins

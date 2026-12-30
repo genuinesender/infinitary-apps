@@ -97,7 +97,7 @@ function releaseThere(
 }
 
 /** The record's line for a copy whose place holds a folder that is not the task's. */
-function notInPlace(there: { name: string } | undefined): Said {
+export function notInPlace(there: { name: string } | undefined): Said {
   return there
     ? said("recordNoteHostCopyNotInPlaceThere", { computer: there.name })
     : said("recordNoteHostCopyNotInPlace");

@@ -1053,18 +1053,23 @@ a close, a discard, a purge, the start's retries, the removal after a move betwe
 - **The mark.**
   Each copy is marked as its task's when it is made or taken back (`markCopy`): a private ref, `refs/worktree/infinitary/copy-of/<task>`, in the copy's own git data.
   It follows the copy through a rename and `git worktree move`, no other checkout of the repository lists it, and a copy the pool gives the next task loses the mark of the last.
-- **A copy with no mark** was made before copies had one.
+- **A folder with no mark** is judged by the note the app keeps of the task's copy, which names the copy's own `.git` (`docs/saved-data/own-copy-note.md`).
+  The folder is the task's when its `.git` is the noted one, and never when it is another, even on the task's own branch.
+  So a copy whose mark went with its project's folder still goes at a discard or a purge.
+- **A copy with neither mark nor note** was made before copies had them.
+  A copy that a computer's own service handed over has a mark and no note.
   It is the task's while it has the task's own branch checked out in the task's repository; on any other branch, or detached, it is left.
-- **A copy whose project's folder is gone** has lost its mark with it.
-  It is the task's by a note the app keeps that names the copy's own `.git` file (`docs/saved-data/own-copy-note.md`), so a discard or a purge still removes it.
+  In the place of either copy, a person's worktree on the task's own branch still counts as the task's.
 - **A folder that is not the task's** stays exactly as it was.
   The task closes as with its copy missing: what its branch holds is saved, and the branch goes unless a working copy still has it checked out, as one the person moved does.
   The record and the feed say "working copy not in its place - the folder there is not marked as this task's,
   so it was left as it is",
   and the record then names what the branch held as "saved from the task's branch".
   Neither says that the folder's edits were saved or offers a discard.
-- **A folder git cannot read** as a working copy is never deleted either.
-  A close keeps the copy as it does when a save fails; a discard or a purge leaves the folder unless that note tells it as the task's.
+- **A folder with no `.git`, or one git cannot read,** is not the task's either, unless the note tells it as the task's; a copy that a mounted disk may hide is refused instead.
+  A close then says that the copy was not in its place and offers no discard, since a discard would leave that folder too.
+- **Commits a task's own clone made off its branch** are saved with the branch when another folder stands in the clone's place.
+- **A move** to another computer or repository writes that line in place of the one that says the copy was removed.
 - **A folder no record explains** stays with one feed line at each start that says why: it is not marked as a task's own copy, or its project's folder is not where it was.
   "Its work could not be saved first" is said only of a copy whose save failed.
 - **A purge** names each folder it left in its answer.

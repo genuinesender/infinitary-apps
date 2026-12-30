@@ -4,6 +4,7 @@ import type { TaskRecord } from "../storage/taskRecords";
 import { changeFileStats } from "../workspace/changeFileStats";
 import { git, gitFailure } from "../workspace/git";
 import { copyToCleanUp, type FolderLeft, removeLeftBranch } from "../workspace/ownCopy";
+import { forgetTaskClone } from "../workspace/taskClone";
 import type { TaskWorkspace, WorkspaceService } from "../workspace/workspaceService";
 import { type ComputerCopiesSide, checkKeptFile, copyShapeOf, refuseUnkeptWork } from "./copies";
 
@@ -60,6 +61,12 @@ export function homeCopies(
   };
   // Asked at each step, since a person can put a folder in the copy's place between two.
   const toCleanUp = async (taskId: string) => copyToCleanUp(await copy(taskId));
+  const remove = async (found: TaskWorkspace, left: string | undefined) => {
+    const stands = await removeCopy(workspace, found);
+    // Only now: the save before this reads what the clone that stood there brought home.
+    if (left) await forgetTaskClone(left);
+    return stands ?? (left ? "folder-left" : undefined);
+  };
   const status: ComputerCopiesSide["status"] = async (taskId) => {
     const found = await workspaceOf(taskId);
     if (found?.cwd && existsSync(found.cwd))
@@ -109,11 +116,11 @@ export function homeCopies(
           kept,
         }),
       );
-      return (await removeCopy(workspace, found)) ?? (left ? "folder-left" : undefined);
+      return remove(found, left);
     },
     discard: async (taskId) => {
       const { copy: found, left } = await toCleanUp(taskId);
-      return (await removeCopy(workspace, found)) ?? (left ? "folder-left" : undefined);
+      return remove(found, left);
     },
     checkFiles: async (taskId, files) => {
       const found = await workspaceOf(taskId);

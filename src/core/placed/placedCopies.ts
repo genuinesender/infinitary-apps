@@ -37,7 +37,12 @@ import {
   type FileCheck,
   retireCopy,
 } from "../computers/copies";
-import { type ClosedCopy, retireClosedCopy, type StayingCopy } from "../computers/copyClose";
+import {
+  type ClosedCopy,
+  notInPlace,
+  retireClosedCopy,
+  type StayingCopy,
+} from "../computers/copyClose";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { ComputerBehindError, contractChange, listsChange } from "../connection/contractChanges";
 import { runtimeRefusal } from "../environments/runtimeFacts";
@@ -51,6 +56,7 @@ import { changingCopy, copyReading, knownCopyReading } from "../workspace/copyRe
 import { ForgeAuthRequiredError, OrganizationBlocksError } from "../workspace/forgeAuth";
 import { git } from "../workspace/git";
 import { arrivingBranchTaken, type LandingCheck } from "../workspace/landingRehearsal";
+import type { FolderLeft } from "../workspace/ownCopy";
 import type { ApprovedVersion } from "../workspace/stackedBase";
 import {
   defaultTaskBranch,
@@ -1265,10 +1271,13 @@ export class PlacedCopies {
     if (!kept) throw new Error("what it left there is not saved here yet");
     await this.options.copyRecordThere(deviceId, taskId);
     const status = await this.ask(deviceId, "inf:working-copy:status", [{ task: taskId }]);
-    if (status.present)
-      await this.ask(deviceId, "inf:working-copy:retire", [
-        { orderId: `left-retire:${taskId}:${left.at}`, task: taskId, kept: kept.sha ?? null },
-      ]);
+    const stands =
+      status.present &&
+      (
+        await this.ask(deviceId, "inf:working-copy:retire", [
+          { orderId: `left-retire:${taskId}:${left.at}`, task: taskId, kept: kept.sha ?? null },
+        ])
+      ).left;
     await this.ask(deviceId, "inf:session:remove", [
       { orderId: `left-remove:${taskId}:${left.at}`, task: taskId },
     ]);
@@ -1281,15 +1290,17 @@ export class PlacedCopies {
           ? { ...entry, kept: { ...entry.kept, removed: this.options.now() } }
           : entry,
       ),
-      saidLine(
-        kept.sha && kept.ref
-          ? said("recordNoteAwayCopyRemovedSaved", {
-              computer: name,
-              here: PLACE_SAID.here,
-              ref: kept.ref,
-            })
-          : said("recordNoteAwayCopyRemovedNothing", { computer: name }),
-      ),
+      stands
+        ? { ...saidLine(notInPlace({ name })), feed: true }
+        : saidLine(
+            kept.sha && kept.ref
+              ? said("recordNoteAwayCopyRemovedSaved", {
+                  computer: name,
+                  here: PLACE_SAID.here,
+                  ref: kept.ref,
+                })
+              : said("recordNoteAwayCopyRemovedNothing", { computer: name }),
+          ),
     );
   }
 
@@ -1343,7 +1354,7 @@ export class PlacedCopies {
   }
 
   /** Removes what a move left on the computer it left (`PlacedMoves.retireMoved`). */
-  retireMoved(deviceId: string, taskId: string, stay: number): Promise<void> {
+  retireMoved(deviceId: string, taskId: string, stay: number): Promise<FolderLeft> {
     return this.moves.retireMoved(deviceId, taskId, stay);
   }
 
@@ -1565,6 +1576,13 @@ export class PlacedCopies {
     if (retired.outcome === "kept") throw new Error(retired.reason);
     if (retired.outcome === "removed" && retired.kept)
       this.options.log(`${taskId}'s leftover work there is saved here at ${keptRefFor(taskId)}`);
+    // The feed says it, since a leftover copy may have no task record here to note it on.
+    if (retired.left)
+      this.options.broadcastEvent({
+        type: "firstmate_note",
+        ...saidLine(notInPlace({ name: this.options.deviceName(deviceId) })),
+        taskId,
+      });
     const placement = this.options.tasks.get(taskId)?.placement;
     if (placement)
       this.options.tasks.placement.releasePlacement(taskId, placement.snapshot.orderId, "ended");

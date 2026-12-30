@@ -9,6 +9,7 @@ import { bundleRef, commitOf, sha256Of } from "../workspace/bundles";
 import { git } from "../workspace/git";
 import type { LandingCheck } from "../workspace/landingRehearsal";
 import { landingBranch } from "../workspace/localLand";
+import type { FolderLeft } from "../workspace/ownCopy";
 import type { PlacedCopiesOptions, PlacedCopy } from "./placedCopies";
 import { type MoveCheckInput, rehearseMoveIn } from "./placedRehearsal";
 import { sendSourceFile } from "./sourceFiles";
@@ -210,14 +211,14 @@ export class PlacedMoves {
    * Nothing of it comes here: the work it holds is the work that moved.
    * A task branch there with no folder beside it stays for the leftover
    * rule (`retireLeftover`). Throws while that computer is out of reach or
-   * a step fails.
+   * a step fails. Answers when the folder there was not the task's copy, so it stands.
    *
    * `stay` names the move, the same on each try of it: that computer
    * answers a close order asked again as it answered it first, so a try
    * after an answer that never arrived still hears what its close ran and
    * kept there, which no later close can tell once its stops have run.
    */
-  retireMoved(deviceId: string, taskId: string, stay: number): Promise<void> {
+  retireMoved(deviceId: string, taskId: string, stay: number): Promise<FolderLeft> {
     return this.host.serial(taskId, async () => {
       if (!this.options.devices.inReach(deviceId))
         throw new Error(`${this.options.deviceName(deviceId)} is out of reach.`);
@@ -226,18 +227,20 @@ export class PlacedMoves {
       // A branch with no folder may hold work that never moved, such as a
       // leftover a move refused to replace (`takeLeftoverBranch`): the
       // leftover rule saves its unmerged work here before it goes.
+      let left: true | undefined;
       if (status.present && status.folder !== null) {
         const stamp = this.options.now();
         const { kept } = await this.host.ask(deviceId, "inf:working-copy:keep", [
           { orderId: `move-keep:${taskId}:${stamp}`, task: taskId },
         ]);
-        await this.host.ask(deviceId, "inf:working-copy:retire", [
+        ({ left } = await this.host.ask(deviceId, "inf:working-copy:retire", [
           { orderId: `move-retire:${taskId}:${stamp}`, task: taskId, kept: kept?.sha ?? null },
-        ]);
+        ]));
       }
       await this.host.ask(deviceId, "inf:session:remove", [
         { orderId: `move-remove:${taskId}:${this.options.now()}`, task: taskId },
       ]);
+      return left && "folder-left";
     });
   }
 }

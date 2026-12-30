@@ -977,8 +977,14 @@ describe("the working copies a computer that runs work keeps", () => {
     const { copies } = computer();
     mkdirSync(copies.dir("t-plain"), { recursive: true });
     writeFileSync(join(copies.dir("t-plain"), "only-copy.txt"), "work");
-    await expect(copies.status("t-plain")).rejects.toThrow("cannot read the work history");
-    await expect(copies.retire("t-plain", null)).rejects.toThrow("cannot read the work history");
+    expect(await copies.status("t-plain")).toEqual({
+      present: true,
+      dirty: false,
+      unlandedCommits: 0,
+      folder: copies.dir("t-plain"),
+    });
+    // Outside report #3591: a folder that is not the task's own copy stands, and the answer says so.
+    expect(await copies.retire("t-plain", null)).toBe("folder-left");
     expect(readFileSync(join(copies.dir("t-plain"), "only-copy.txt"), "utf8")).toBe("work");
     expect(await copies.keep("t-absent")).toEqual({ kept: null });
     await copies.retire("t-absent", null);

@@ -518,17 +518,47 @@ describe("closed task worktrees always go, work saved first (real git)", {
       ]);
     });
 
-    it("stands through Settings' purge, whose answer names it", async () => {
-      const { cwd, supervisor, taskId, tasks, realWorkspace } = await swappedByHand();
+    it("stands through Settings' purge, whose one answer names each such folder", async () => {
+      const { cwd, repoDir, supervisor, taskId, tasks, realWorkspace, paths } =
+        await swappedByHand();
+      const other = join(paths.worktreesDir, "other1");
+      seedTask(tasks, {
+        id: "other1",
+        title: "Correct the gauge",
+        status: "idle",
+        worktreeDir: other,
+        branch: "fm/task-other1",
+        repoDir,
+      });
+      await byHand(repoDir, other);
 
       const { refusal } = await supervisor.purgeAllTasks();
       await realWorkspace?.deletionsSettled();
 
       await asItWas(cwd);
+      await asItWas(other);
       expect(tasks.get(taskId)).toBeUndefined();
-      expect(String(refusal)).toContain(
-        `${cwd} stays where it is, because it is not marked as a task's own working copy.`,
-      );
+      for (const folder of [cwd, other])
+        expect(String(refusal)).toContain(
+          `${folder} stays where it is, because it is not marked as a task's own working copy.`,
+        );
+    });
+
+    it("stands through a close and the next app start on the task's own branch too", async () => {
+      const harness = await commissionReal();
+      const { cwd, branch, repoDir, taskId, tasks, supervisor, realWorkspace } = harness;
+      renameSync(cwd, join(scratchDir("infinitary-moved-copy-"), "moved"));
+      await git(repoDir, ["worktree", "prune"]);
+      await git(repoDir, ["worktree", "add", cwd, branch]);
+      writeFileSync(join(cwd, ".env"), SECRET);
+
+      await cancelAndSettle(harness);
+      await supervisor.watch.reconcileFleetHygiene();
+      await realWorkspace?.deletionsSettled();
+
+      expect(tasks.get(taskId)?.workspaceState).toBe("removed");
+      expect(readFileSync(join(cwd, ".env"), "utf8")).toBe(SECRET);
+      expect(await git(cwd, ["branch", "--show-current"])).toBe(branch);
     });
 
     // Outside report #3565: what the first words said of a folder made by hand, or of a copy

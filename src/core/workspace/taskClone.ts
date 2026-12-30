@@ -12,6 +12,7 @@ import {
   ownGitDir,
   withoutSignIn,
 } from "./cloneSettings";
+import { noteAt } from "./copyNote";
 import { git, inheritWorktreeRemotes, taskRemoteName } from "./git";
 import {
   bringOut,
@@ -132,6 +133,8 @@ export function syncTaskClone(
     // Read again: a move to another branch may have been queued before this.
     const now = taskCloneAt(cwd);
     if (!now || !(await pathExists(cwd))) return undefined;
+    // Another repository in the clone's place would bring its own commits, and drop the clone's.
+    if ((await noteAt(cwd, now.taskId)) === "other") return undefined;
     const inside = copy ?? (await insideCopyOf(now.taskId));
     const apart = await bringHome(cwd, now, inside);
     const left = whole && inside ? leftInside(inside.id) : [];

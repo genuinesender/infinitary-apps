@@ -1,8 +1,9 @@
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { refuseMounts } from "../folderMounts";
+import { noteAt, noteCopy } from "./copyNote";
 import { git } from "./git";
 import { taskOfBranch } from "./taskBranches";
-import { forgetTaskClone, repositoryAt } from "./taskClone";
+import { repositoryAt, strayCloneTips } from "./taskClone";
 import { taskCloneAt } from "./taskCloneFile";
 import { assertCheckoutRoot } from "./unmergedWork";
 import { COPY_MARK_PREFIX, copyMarkFor } from "./workspaceRefs";
@@ -16,8 +17,8 @@ import { commonDir, HANDOVER_REF } from "./worktreePool";
  * the record says of the path then tells nothing about what stands there.
  */
 
-/** A folder's place in its task's cleanup; `unread` when git cannot say whose checkout it is. */
-export type FolderAtCopy = "none" | "own" | "foreign" | "unread";
+/** A folder's place in its task's cleanup. */
+export type FolderAtCopy = "none" | "own" | "foreign";
 
 /** What a removal answers when the folder was not the task's, so it stands as it was. */
 export type FolderLeft = "folder-left" | undefined;
@@ -43,11 +44,7 @@ export function holds(folder: string, path: string): boolean {
  */
 export async function markCopy(cwd: string, taskId: string): Promise<void> {
   await markCheckout(cwd, taskId);
-  // A note is kept two folders up, which is the app's own only for a copy in its `worktrees`.
-  if (basename(resolve(cwd, "..")) !== "worktrees" || !(await worktreeAdmin(cwd))) return;
-  const note = copyNote(cwd);
-  await mkdir(dirname(note), { recursive: true });
-  await writeFile(note, await noteOf(cwd, taskId));
+  await noteCopy(cwd, taskId);
 }
 
 /**
@@ -65,41 +62,27 @@ export async function markCheckout(cwd: string, taskId: string): Promise<void> {
   if (!marks.includes(mark)) await git(cwd, ["update-ref", mark, "HEAD"]);
 }
 
-/** Drops the note `markCopy` left, once the copy there is gone. */
-export async function forgetCopy(cwd: string): Promise<void> {
-  await rm(copyNote(cwd), { force: true });
-}
-
-/** Never among the copies, whose folder each computer lists. */
-function copyNote(cwd: string): string {
-  return join(resolve(cwd, "..", "..", "copy-notes"), `${basename(cwd)}.json`);
-}
-
-/** The task and its worktree's own `.git` file, which stays the same file when the folder is moved. */
-async function noteOf(cwd: string, taskId: string): Promise<string> {
-  const { ino, birthtimeNs } = await stat(join(cwd, ".git"), { bigint: true });
-  return JSON.stringify({ taskId, git: `${ino}:${birthtimeNs}` });
-}
-
-async function notedAs(cwd: string, taskId: string): Promise<boolean> {
-  const noted = await readFile(copyNote(cwd), "utf8").catch(() => null);
-  return noted !== null && noted === (await noteOf(cwd, taskId).catch(() => undefined));
-}
-
 /**
  * The one rule every cleanup asks before it saves from, moves or deletes a
  * folder. A copy is the task's by its mark; `HANDOVER_REF` marks one the pool
- * was still handing over when a start was cut short. One with no mark was
- * made before copies had them, and is the task's only on the task's own
- * branch in its own repository. One whose project is gone is the task's only
- * by the app's note of it. A task that works in its project's folder
- * has no copy to tell apart, so that folder is its own.
+ * was still handing over when a start was cut short. With no mark there, or
+ * none git can read, the app's note of the copy decides. With no note either,
+ * the copy was made before copies had them, and is the task's only on the
+ * task's own branch in its own repository. A folder with no `.git` is no
+ * copy, unless a disk mounted on the copy hides it, which refuses. A task
+ * that works in its project's folder has no copy to tell apart, so that
+ * folder is its own.
  */
 export async function folderAtCopy(copy: RecordedCopy): Promise<FolderAtCopy> {
   const { taskId, cwd, branch, repoDir } = copy;
   if (!cwd || !(await pathExists(cwd))) return "none";
   if (copy.standsAlone) return "foreign";
   if (repoDir && holds(cwd, repoDir)) return "own";
+  if (!(await pathExists(join(cwd, ".git")))) {
+    await refuseMounts(cwd);
+    return "foreign";
+  }
+  const noted = await noteAt(cwd, taskId);
   try {
     // A clone's git folder is a folder: a linked worktree there took its place.
     const admin = taskCloneAt(cwd) && (await worktreeAdmin(cwd));
@@ -108,6 +91,7 @@ export async function folderAtCopy(copy: RecordedCopy): Promise<FolderAtCopy> {
     const marks = await copyMarks(cwd);
     if (marks.includes(copyMarkFor(taskId)) || marks.includes(HANDOVER_REF)) return "own";
     if (marks.length) return "foreign";
+    if (noted !== "none") return noted === "own" ? "own" : "foreign";
     const head = await git(cwd, ["rev-parse", "--symbolic-full-name", "HEAD"]);
     if (!head.startsWith("refs/heads/")) return "foreign";
     const project = await repositoryAt(cwd);
@@ -115,7 +99,7 @@ export async function folderAtCopy(copy: RecordedCopy): Promise<FolderAtCopy> {
     const on = head.slice("refs/heads/".length);
     return on === branch || (await taskOfBranch(project, on)) === taskId ? "own" : "foreign";
   } catch {
-    return (await notedAs(cwd, taskId)) ? "own" : "unread";
+    return noted === "own" ? "own" : "foreign";
   }
 }
 
@@ -135,15 +119,17 @@ export async function whyUnread(
 /**
  * The task's copy as a cleanup may act on it: with another's folder in its
  * place, the copy counts as a missing one, so only the task's branch is read,
- * saved and removed. `left` names that folder.
+ * saved and removed, with what its own clone brought home off that branch
+ * (`strays`). `left` names that folder.
  */
 export async function copyToCleanUp<T extends RecordedCopy>(
   copy: T,
-): Promise<{ copy: T; left?: string }> {
+): Promise<{ copy: T & { strays?: string[] }; left?: string }> {
   if ((await folderAtCopy(copy)) !== "foreign") return { copy };
-  // The app's git would read that folder by the settings of the clone that stood there.
-  await forgetTaskClone(copy.cwd);
-  return { copy: { ...copy, cwd: "" }, left: copy.cwd };
+  return {
+    copy: { ...copy, cwd: "", strays: await strayCloneTips(copy.cwd) },
+    left: copy.cwd,
+  };
 }
 
 /**

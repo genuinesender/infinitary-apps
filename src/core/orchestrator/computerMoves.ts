@@ -21,6 +21,7 @@ import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import type { MoveAnswer, MoveDestination, MoveOptions, TaskView } from "@shared/tasks";
 import type { MoveEnding, StayHold } from "@shared/workStay";
 import { seatTool } from "../axi/appToolWords";
+import { notInPlace } from "../computers/copyClose";
 import { computerBehind } from "../connection/contractChanges";
 import {
   crewmateCardBodiesDir,
@@ -54,6 +55,7 @@ import { TaskService } from "../tasks/taskService";
 import { provisionTaskTemp } from "../tasks/taskTemp";
 import { installSaid } from "../workspace/installText";
 import type { LandingRefusal } from "../workspace/landingRehearsal";
+import type { FolderLeft } from "../workspace/ownCopy";
 import { defaultTaskBranch } from "../workspace/taskBranches";
 import { bringTaskBranch } from "../workspace/taskClone";
 import { type MovedFolders, packHomeCopy, packWork, unpackWork } from "../workspace/workMove";
@@ -1171,12 +1173,13 @@ export class ComputerMoves {
     if (!record || move?.phase !== "undoing" || this.clearingMoves.has(taskId)) return;
     this.clearingMoves.add(taskId);
     try {
+      let stands: FolderLeft;
       if (move.to === RUNS_ON_THIS_MAC) {
         const cwd = join(this.options.paths.worktreesDir, taskId);
         // The branch here is the copy this Mac holds of a task on another
         // computer, and an away move's only one in reach: only the tree goes.
         if (existsSync(cwd) && cwd !== record.worktreeDir)
-          await this.options.workspace.removeTaskWorktree(
+          stands = await this.options.workspace.removeTaskWorktree(
             {
               taskId,
               cwd,
@@ -1186,8 +1189,9 @@ export class ComputerMoves {
             { keepBranch: move.from !== RUNS_ON_THIS_MAC },
           );
       } else {
-        await this.options.machines?.retireMoved?.(move.to, taskId, move.at);
+        stands = await this.options.machines?.retireMoved?.(move.to, taskId, move.at);
       }
+      if (stands) this.noteNotInPlace(taskId, move.to);
       if (this.sameMove(taskId, move)) this.options.tasks.placement.setComputerMove(taskId, null);
     } catch (caught) {
       // Kept, and tried again on the next tick.
@@ -1195,6 +1199,12 @@ export class ComputerMoves {
     } finally {
       this.clearingMoves.delete(taskId);
     }
+  }
+
+  /** Written in place of the line that a move's copy on `computer` was removed. */
+  private noteNotInPlace(taskId: string, computer: string): void {
+    const there = computer === RUNS_ON_THIS_MAC ? undefined : { name: this.computerName(computer) };
+    this.options.tasks.note(taskId, notInPlace(there), { news: true, feed: true });
   }
 
   /** The task's move is still `move` in the same phase: a newer ask is never cleared by an older one's end. */
@@ -1227,33 +1237,35 @@ export class ComputerMoves {
     }
     this.clearingMoves.add(taskId);
     try {
+      let stands: FolderLeft;
       if (move.from === RUNS_ON_THIS_MAC) {
         const left = await this.options.leftovers?.leave?.(taskId);
         if (left && reportsAnything(left))
           this.tellLeftComputer(taskId, RUNS_ON_THIS_MAC, left, String(move.at));
-        if (move.fromDir && (await pathExists(move.fromDir))) {
-          const stands = await this.options.workspace.removeTaskWorktree({
+        if (move.fromDir && (await pathExists(move.fromDir)))
+          stands = await this.options.workspace.removeTaskWorktree({
             taskId,
             cwd: move.fromDir,
             branch: record.branch || defaultTaskBranch(taskId),
             repoDir: record.repoDir,
           });
-          if (stands)
-            this.options.tasks.note(taskId, said("recordNoteHostCopyNotInPlace"), {
-              news: true,
-              feed: true,
-            });
-        }
       } else {
         if (!this.options.machines?.retireMoved)
           throw new Error(`${this.computerName(move.from)} cannot remove it`);
-        await this.options.machines.retireMoved(move.from, taskId, move.at);
+        stands = await this.options.machines.retireMoved(move.from, taskId, move.at);
       }
+      if (stands) this.noteNotInPlace(taskId, move.from);
       if (this.sameMove(taskId, move))
-        this.options.tasks.placement.setComputerMove(taskId, null, {
-          text: `the working copy it left on ${this.computerName(move.from)} was removed`,
-          actor: "host",
-        });
+        this.options.tasks.placement.setComputerMove(
+          taskId,
+          null,
+          stands
+            ? undefined
+            : {
+                text: `the working copy it left on ${this.computerName(move.from)} was removed`,
+                actor: "host",
+              },
+        );
     } catch (caught) {
       const error = failureSaid(caught);
       const problem = saidLine(
