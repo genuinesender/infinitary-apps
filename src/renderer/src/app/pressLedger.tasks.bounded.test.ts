@@ -263,6 +263,8 @@ class Home extends SlowHome<Move, List> {
     shell().applyTurn(copy(this.turn));
     shell().applyFirstmateTurn(copy(this.running));
     shell().applyCards([noteOf("a"), noteOf("b")]);
+    // The window's first read of the cards has landed: an accepted press waits out one that has not.
+    useShellStore.setState({ cardsSnapshotLoaded: true });
   }
 
   /** The tab's own read of its transcript; one a drop lost is asked for again. */

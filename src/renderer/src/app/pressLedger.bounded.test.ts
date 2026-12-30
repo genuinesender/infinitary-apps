@@ -13,6 +13,7 @@ import {
   said,
   shell,
 } from "./pressOrdersKit";
+import { useShellStore } from "./store";
 import { card, resetShell, settle, throughDoor } from "./storeTestKit";
 
 // Intent: the ask "when i use my macbook to control my first mate on mac mini and i'm on a slow

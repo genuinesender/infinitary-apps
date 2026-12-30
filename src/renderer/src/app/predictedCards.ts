@@ -516,8 +516,7 @@ export function predictionSlice(
     for (const one of ended) finish(one);
     for (const { id, state } of presses) {
       const sent = sentRequests.get(id);
-      if (state === "accepted" && sent?.outcome && !sent.timer)
-        waitForList(id, sent);
+      if (state === "accepted" && sent?.outcome && !sent.timer) waitForList(id, sent);
     }
     // A lost press behind one that just ended was not read about: only the first on its place is.
     if (
