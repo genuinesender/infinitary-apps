@@ -120,6 +120,7 @@ export async function openHomeStart({
     claudeWorkSettings,
     auth,
     own,
+    vault,
     claudeBackend,
     boardNewModels,
     claudeLoginFolders,
