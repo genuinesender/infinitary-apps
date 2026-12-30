@@ -11,5 +11,5 @@ and throws either kind to its caller as one error,
 so a caller that clears typed words or photos after a change keeps them on a refusal.
 The iPhone's `session.change` reads the same two shapes.
 
-A press that waits for its answer instead, such as Drop task, reads it as `PhoneAnswer` and says the words itself.
+A press that waits for its answer instead, such as Start again, reads it as `PhoneAnswer` and says the words itself.
 A task's row that asks the computer to show its card opens the task's record when the computer refuses.
