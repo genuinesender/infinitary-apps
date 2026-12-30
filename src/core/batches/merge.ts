@@ -580,7 +580,8 @@ export class BatchMerges {
     const foreign = reports.filter((report) => report.head !== open.head);
     if (foreign.length && (!mergedSha || foreign.some((report) => report.sha === mergedSha)))
       return this.holdMergedUnknown(repo, record, deliveredHead);
-    const { members } = open;
+    // What the sent merge carried, in its order and words, whatever changed on the record since.
+    const members = result?.members ?? open.members;
     squashed ??= result?.squash ? mergedSha : undefined;
     if (
       result?.head !== acceptedHead ||
@@ -649,7 +650,7 @@ export class BatchMerges {
     const saved = this.host.save(
       repo.id,
       unfixed(
-        merged({ ...record, open }, landed, this.host.options.now(), lost),
+        merged({ ...record, open: { ...open, members } }, landed, this.host.options.now(), lost),
         open.members.flatMap((member) => declarationsOf(record, member)),
       ),
     );
