@@ -44,7 +44,13 @@ Do not queue a press for later: out of reach, it is refused where it is made, in
   and when the link is back (`sendWatched`,
   `linkNow`,
   `onLinkBack` in [`../src/renderer/src/app/sentChanges.ts`](../src/renderer/src/app/sentChanges.ts)).
-- The ledger of cards, messages and tasks: `stepLedger`, `drawnCards`, `drawnThread`, `drawnTurn` and `drawnRunning` in [`../src/renderer/src/app/pressLedger.ts`](../src/renderer/src/app/pressLedger.ts), pure.
+- The ledger of cards,
+  messages and tasks:
+  `stepLedger`,
+  `drawnCards`,
+  `drawnThread`,
+  `drawnTurn` and `drawnRunning` in [`../src/renderer/src/app/pressLedger.ts`](../src/renderer/src/app/pressLedger.ts),
+  pure.
 - The pressed cards' pages: `selectSlots` in [`../src/renderer/src/cards/stageSlots.ts`](../src/renderer/src/cards/stageSlots.ts), given `pressedAway` from the ledger.
 - The window's lists: `predictionSlice`, `sendPress`, `sendChange` and `pressTogether` in [`../src/renderer/src/app/predictedCards.ts`](../src/renderer/src/app/predictedCards.ts).
   `sendChange` is `sendPress` for a control that says a refusal in its own line:
@@ -138,7 +144,11 @@ A change request that joins the contract needs a row in `CHANGE_PRESSES`, or `pn
 Pick the first that is true:
 
 1. `at-press`: the request alone says what changes on screen.
-   For a card, a message or a task, give the function that reads the change from the request, and add its fold and evidence beside the kinds in `src/shared/intents.ts`, `turnIntents.ts` or `taskIntents.ts` when none there fits.
+   For a card,
+   a message or a task,
+   give the function that reads the change from the request,
+   and add its fold and evidence beside the kinds in `src/shared/intents.ts`,
+   `turnIntents.ts` or `taskIntents.ts` when none there fits.
    For a saved view, say `over: "saved view"`; the press's own `draw` says what it changes.
 2. `working`: only the first mate's computer can say what comes of it.
    Say why, and make its control read as working.
