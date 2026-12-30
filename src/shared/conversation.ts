@@ -47,8 +47,10 @@ const roundBase = {
 
 /**
  * The message's own id, which Try again names (`tryAgainRequestSchema`); the
- * round's `id` is its place in the record. Absent from an older core, and on a
- * line that is no message.
+ * round's `id` is its place in the record. A round keeps it once the message is
+ * back with the first mate, since only that shows a window its Try again was
+ * made. Absent on a line that is no message, and from an older core, some of
+ * which send it only while an interrupt sets the message aside.
  */
 const messageAsk = { askId: z.string().optional() };
 
@@ -68,14 +70,12 @@ export const conversationRoundSchema = z.discriminatedUnion("kind", [
   // A message to the first mate in the main message box.
   z.object({
     ...roundBase,
-    ...messageAsk,
     kind: z.literal("message"),
     /** The captain's words; empty for a message that was only pictures. */
     you: z.string(),
     /** The first mate's reply, as the strip keeps it; null while none was given. */
     reply: lastTurnReplySchema.nullable(),
-    /** The message's own id while an interrupt sets it aside, which Try again names; `id` is only the page's. */
-    askId: z.string().optional(),
+    ...messageAsk,
     through: throughSchema.optional(),
     /** Spoken on a call with the first mate (docs/live-voice.md), not typed. */
     spoken: z.literal(true).optional(),
@@ -106,7 +106,6 @@ export const conversationRoundSchema = z.discriminatedUnion("kind", [
   // A line the captain typed under a card.
   z.object({
     ...roundBase,
-    ...messageAsk,
     kind: z.literal("reply"),
     card: conversationCardSchema,
     you: z.string(),
@@ -118,8 +117,7 @@ export const conversationRoundSchema = z.discriminatedUnion("kind", [
      * is also a message (null while none was given); absent on any other line.
      */
     reply: lastTurnReplySchema.nullable().optional(),
-    /** That message's own id while an interrupt sets it aside, which Try again names. */
-    askId: z.string().optional(),
+    ...messageAsk,
     /** The pictures the line sent. */
     sent: sentPicturesSchema.optional(),
     ...sentFilesFields,
