@@ -1173,13 +1173,12 @@ export class ComputerMoves {
     if (!record || move?.phase !== "undoing" || this.clearingMoves.has(taskId)) return;
     this.clearingMoves.add(taskId);
     try {
-      let stands: FolderLeft;
       if (move.to === RUNS_ON_THIS_MAC) {
         const cwd = join(this.options.paths.worktreesDir, taskId);
         // The branch here is the copy this Mac holds of a task on another
         // computer, and an away move's only one in reach: only the tree goes.
-        if (existsSync(cwd) && cwd !== record.worktreeDir)
-          stands = await this.options.workspace.removeTaskWorktree(
+        if (existsSync(cwd) && cwd !== record.worktreeDir) {
+          const stands = await this.options.workspace.removeTaskWorktree(
             {
               taskId,
               cwd,
@@ -1188,10 +1187,12 @@ export class ComputerMoves {
             },
             { keepBranch: move.from !== RUNS_ON_THIS_MAC },
           );
+          if (stands) this.noteNotInPlace(taskId);
+        }
       } else {
-        stands = await this.options.machines?.retireMoved?.(move.to, taskId, move.at);
+        const stands = await this.options.machines?.retireMoved?.(move.to, taskId, move.at);
+        if (stands) this.noteNotInPlace(taskId, { name: this.computerName(move.to) });
       }
-      if (stands) this.noteNotInPlace(taskId, move.to);
       if (this.sameMove(taskId, move)) this.options.tasks.placement.setComputerMove(taskId, null);
     } catch (caught) {
       // Kept, and tried again on the next tick.
@@ -1201,9 +1202,8 @@ export class ComputerMoves {
     }
   }
 
-  /** Written in place of the line that a move's copy on `computer` was removed. */
-  private noteNotInPlace(taskId: string, computer: string): void {
-    const there = computer === RUNS_ON_THIS_MAC ? undefined : { name: this.computerName(computer) };
+  /** Written in place of the line that a move's copy was removed; `there` names a computer other than the home. */
+  private noteNotInPlace(taskId: string, there?: { name: string }): void {
     this.options.tasks.note(taskId, notInPlace(there), { news: true, feed: true });
   }
 
@@ -1249,12 +1249,13 @@ export class ComputerMoves {
             branch: record.branch || defaultTaskBranch(taskId),
             repoDir: record.repoDir,
           });
+        if (stands) this.noteNotInPlace(taskId);
       } else {
         if (!this.options.machines?.retireMoved)
           throw new Error(`${this.computerName(move.from)} cannot remove it`);
         stands = await this.options.machines.retireMoved(move.from, taskId, move.at);
+        if (stands) this.noteNotInPlace(taskId, { name: this.computerName(move.from) });
       }
-      if (stands) this.noteNotInPlace(taskId, move.from);
       if (this.sameMove(taskId, move))
         this.options.tasks.placement.setComputerMove(
           taskId,
