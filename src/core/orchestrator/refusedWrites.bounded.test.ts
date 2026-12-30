@@ -292,6 +292,8 @@ describe("a write of a crewmate's record the disk refuses", () => {
           const cut = w.record().status === "active" && w.prompts().length === 0;
           await recovers(w);
           expect(stuck(w)).toBeUndefined();
+          // The disk refused the app's own record: that is never the work's failure.
+          expect(w.record().closedReason ?? null).toBeNull();
           // A start or first turn the refusal ended is told once, whichever of the two it was.
           expect(w.ops).toHaveLength(cut ? 1 : Math.min(w.ops.length, 1));
         },
