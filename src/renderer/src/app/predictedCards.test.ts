@@ -401,7 +401,7 @@ it("takes down what an unconfirmed message said as the next one, or a take back,
     expect(state().pressNotice).toBeNull();
     answers.at(-1)?.reject(lostAnswer());
     await settle();
-    expect(state().pressNotice).toEqual({ words: m.phoneJoinUnconfirmed() });
+    expect(state().pressNotice).toEqual({ message: true, words: m.phoneJoinUnconfirmed() });
   };
   state().applyTurn(turn);
   await unconfirmed();
@@ -409,4 +409,11 @@ it("takes down what an unconfirmed message said as the next one, or a take back,
   void state().takeBackLast();
   await settle();
   expect(state().pressNotice).toBeNull();
+  // One about a change in a part of Settings since left is not a message's to take down.
+  const setting = { card: null, words: m.phoneJoinUnconfirmed() };
+  state().showPressNotice(setting);
+  state().setInputText("Call the survey boat back");
+  state().submit();
+  await settle();
+  expect(state().pressNotice).toEqual(setting);
 });
