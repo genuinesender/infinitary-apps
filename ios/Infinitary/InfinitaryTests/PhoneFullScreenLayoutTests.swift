@@ -405,6 +405,8 @@ import XCTest
             window.rootViewController = controller
             window.makeKeyAndVisible()
             defer { window.isHidden = true }
+            // A hold reads where the page is drawn. One never drawn answers with where it was last put, and a second hold saw no move.
+            try await until("The page was never drawn") { page.layer.presentation() != nil }
             page.contentOffset.y = end(of: page) + past
             page.coasts = past > 0
             var held = true
