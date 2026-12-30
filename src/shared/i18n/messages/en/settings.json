@@ -1397,6 +1397,7 @@
   "settingsHooksCallsWeb": "web reads",
   "settingsHooksCallsWrite": "new files",
   "settingsHooksChangedNote": "This hook changed since you turned it on. The copy you approved, below, keeps running until you turn it on again.",
+  "settingsHooksCorrectFirst": "To turn it on again, first correct it where it was found.",
   "settingsHooksDescription": "Run your own Claude Code hooks before and after each crewmate call.",
   "settingsHooksFieldMissedNote": "You turned this hook on before Infinitary read its {field} field, so the copy below does not run as written. It stops every call it covers until you turn it on again or off.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

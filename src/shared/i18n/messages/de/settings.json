@@ -1397,6 +1397,7 @@
   "settingsHooksCallsWeb": "Webseiten lesen",
   "settingsHooksCallsWrite": "neue Dateien",
   "settingsHooksChangedNote": "Dieser Hook hat sich geändert, seit du ihn eingeschaltet hast. Die Fassung, die du freigegeben hast, unten, läuft weiter, bis du ihn wieder einschaltest.",
+  "settingsHooksCorrectFirst": "Um ihn wieder einzuschalten, korrigiere ihn zuerst dort, wo er gefunden wurde.",
   "settingsHooksDescription": "Führ deine eigenen Claude-Code-Hooks vor und nach jedem Aufruf eines Crewmitglieds aus.",
   "settingsHooksFieldMissedNote": "Du hast diesen Hook eingeschaltet, bevor Infinitary sein Feld {field} gelesen hat, deshalb läuft die Fassung unten nicht wie geschrieben. Er stoppt jeden Aufruf, den er abdeckt, bis du ihn wieder einschaltest oder ausschaltest.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

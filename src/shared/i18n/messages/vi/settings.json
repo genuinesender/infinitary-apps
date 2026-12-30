@@ -1364,6 +1364,7 @@
   "settingsHooksCallsWeb": "đọc web",
   "settingsHooksCallsWrite": "tệp mới",
   "settingsHooksChangedNote": "Hook này đã thay đổi từ khi bạn bật nó. Bản sao bạn đã duyệt, ở bên dưới, vẫn tiếp tục chạy cho đến khi bạn bật lại.",
+  "settingsHooksCorrectFirst": "Để bật lại, trước tiên hãy sửa nó ở nơi đã tìm thấy nó.",
   "settingsHooksDescription": "Chạy hook Claude Code của riêng bạn trước và sau mỗi lệnh gọi của thủy thủ.",
   "settingsHooksFieldMissedNote": "Bạn đã bật hook này trước khi Infinitary đọc trường {field} của nó, nên bản sao bên dưới không chạy đúng như đã viết. Nó dừng mọi lệnh gọi mà nó áp dụng cho đến khi bạn bật lại hoặc tắt nó.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

@@ -1463,6 +1463,7 @@
   "settingsHooksCallsWeb": "čtení webu",
   "settingsHooksCallsWrite": "nové soubory",
   "settingsHooksChangedNote": "Tento hook se od zapnutí změnil. Schválená kopie níže se spouští dál, dokud ho znovu nezapnete.",
+  "settingsHooksCorrectFirst": "Chcete-li ho znovu zapnout, nejdřív ho opravte tam, kde byl nalezen.",
   "settingsHooksDescription": "Spouštějte vlastní hooky Claude Code před každým voláním člena posádky a po něm.",
   "settingsHooksFieldMissedNote": "Tento hook jste zapnuli dřív, než aplikace Infinitary četla jeho pole {field}, takže se kopie níže nespouští tak, jak je napsaný. Zastaví každé volání, na které se vztahuje, dokud ho znovu nezapnete nebo nevypnete.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

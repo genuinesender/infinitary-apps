@@ -1364,6 +1364,7 @@
   "settingsHooksCallsWeb": "讀取網頁",
   "settingsHooksCallsWrite": "新增檔案",
   "settingsHooksChangedNote": "這個 Hook 在你開啟後已變更。在你重新開啟之前，下方你核准的副本會繼續執行。",
+  "settingsHooksCorrectFirst": "要重新開啟它，請先在原先找到它的位置修正它。",
   "settingsHooksDescription": "在每次船員呼叫前後執行你自己的 Claude Code Hook。",
   "settingsHooksFieldMissedNote": "你開啟這個 Hook 時，Infinitary 還不讀取它的 {field} 欄位，因此下方的副本不會依所寫內容執行。在你重新開啟或關閉它之前，它會停止它涵蓋的每次呼叫。",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

@@ -10,6 +10,8 @@ unless a hook is turned on or off in the older build,
 which saves the list without it.
 
 `fieldsRead: true` says the approvals were checked for `args` and `shell`.
-A row without it comes from a build that read neither, so `HomeHooks` reads each approval's own settings file once and marks one whose hook now holds either field with `fieldMissed`.
-An approval whose settings file is gone, or no longer holds the hook, leaves nothing to tell by and keeps running as it was saved.
-An older build that saves the row drops `fieldsRead`, so the next newer build checks again.
+A row without it comes from a build that read neither, so `HomeHooks` reads each approval's own settings file and marks one whose hook now holds either field with `fieldMissed`.
+`fieldsUnread` lists the ids of the approvals whose settings file could not be read then, because it is not there, as on a drive not mounted yet, or is not JSON.
+Each later start reads those files again, until one can be read or the person turns that hook on again or off.
+Until then such an approval keeps running as it was saved, as does one whose settings file no longer holds the hook, which leaves nothing to tell by.
+An older build that saves the row drops both, so the next newer build checks again.

@@ -1463,6 +1463,7 @@
   "settingsHooksCallsWeb": "odczyty stron internetowych",
   "settingsHooksCallsWrite": "nowe pliki",
   "settingsHooksChangedNote": "Ten hook zmienił się od chwili włączenia. Zatwierdzona przez ciebie kopia, widoczna poniżej, działa dalej, dopóki nie włączysz go ponownie.",
+  "settingsHooksCorrectFirst": "Aby włączyć go ponownie, najpierw popraw go tam, gdzie go znaleziono.",
   "settingsHooksDescription": "Uruchamiaj własne hooki Claude Code przed każdym wywołaniem członka załogi i po nim.",
   "settingsHooksFieldMissedNote": "Ten hook został włączony, zanim Infinitary zaczęło czytać jego pole {field}, więc kopia poniżej nie działa tak, jak ją zapisano. Zatrzymuje każde wywołanie, które obejmuje, dopóki nie włączysz go ponownie lub nie wyłączysz.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

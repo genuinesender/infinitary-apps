@@ -8,6 +8,7 @@ import {
   type HookRow,
   type HooksChange,
   type HooksView,
+  hookRowState,
   type OrganizationHookRow,
 } from "@shared/hooks";
 import * as m from "@shared/i18n/messages.generated";
@@ -386,6 +387,7 @@ function HookEntry({
   written: boolean;
 }) {
   const { hook, state, approved } = row;
+  const shown = hookRowState(row);
   const id = hook.id;
   const fingerprint = hook.fingerprint;
   const turnOn = () =>
@@ -397,7 +399,7 @@ function HookEntry({
   return (
     <div
       data-hook={id}
-      data-hook-state={hook.notRun ? "not-run" : state}
+      data-hook-state={shown}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -423,11 +425,11 @@ function HookEntry({
               : hookSourceWords(hook)}
           </div>
         </div>
-        {hook.notRun ? (
+        {shown === "not-run" ? (
           <Badge tone="neutral">{m.settingsHooksStateNotRun()}</Badge>
         ) : (
-          <Badge tone={STATE_TONE[state]} dot={state === "on"}>
-            {hookStateWords(state)}
+          <Badge tone={STATE_TONE[shown]} dot={shown === "on"}>
+            {hookStateWords(shown)}
           </Badge>
         )}
         {!hook.notRun && state === "off" && fingerprint ? (
@@ -472,14 +474,30 @@ function HookEntry({
       ) : null}
       {hook.if !== undefined && !hook.notRun ? <IfIgnored rule={hook.if} /> : null}
       <HookRuns hook={hook} />
-      {approved && state !== "on" ? <ApprovedCopy approved={approved} state={state} /> : null}
+      {approved && state !== "on" ? (
+        <ApprovedCopy
+          approved={approved}
+          state={state}
+          correctFirst={hook.notRun !== undefined || state === "removed"}
+        />
+      ) : null}
       <SettingError error={error ?? null} />
     </div>
   );
 }
 
 /** The copy that keeps running while its source changed or went, or the one that stops its calls since it was turned on without its `args` or `shell`. */
-function ApprovedCopy({ approved, state }: { approved: ApprovedHook; state: HookRow["state"] }) {
+function ApprovedCopy({
+  approved,
+  state,
+  correctFirst,
+}: {
+  approved: ApprovedHook;
+  state: HookRow["state"];
+  /** Its source holds nothing that can be turned on, so the row has no Turn on again. */
+  correctFirst: boolean;
+}) {
+  const namesTurnOn = approved.fieldMissed !== undefined || state === "changed";
   return (
     <div
       data-hook-approved=""
@@ -498,6 +516,9 @@ function ApprovedCopy({ approved, state }: { approved: ApprovedHook; state: Hook
             ? m.settingsHooksRemovedNote()
             : m.settingsHooksChangedNote()}
       </div>
+      {correctFirst && namesTurnOn ? (
+        <div style={QUIET}>{m.settingsHooksCorrectFirst()}</div>
+      ) : null}
       <HookRuns hook={approved} />
     </div>
   );

@@ -1430,6 +1430,7 @@
   "settingsHooksCallsWeb": "leituras da web",
   "settingsHooksCallsWrite": "arquivos novos",
   "settingsHooksChangedNote": "Este hook mudou desde que você o ativou. A cópia que você aprovou, abaixo, continua sendo executada até você ativá-lo de novo.",
+  "settingsHooksCorrectFirst": "Para ativá-lo de novo, primeiro corrija-o onde ele foi encontrado.",
   "settingsHooksDescription": "Execute seus próprios hooks do Claude Code antes e depois de cada chamada de um tripulante.",
   "settingsHooksFieldMissedNote": "Você ativou este hook antes de o Infinitary ler o campo {field} dele, então a cópia abaixo não é executada como foi escrita. Ele para toda chamada que cobre até você ativá-lo de novo ou desativá-lo.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ActionLine } from "./actions";
 import { approvalModeSchema, type CrewActionsView } from "./approvalMode";
-import type { HooksView } from "./hooks";
+import { type HooksView, hookRowState } from "./hooks";
 
 /**
  * The catalog line for the person's Crew actions pick (docs/managed-policy.md,
@@ -54,11 +54,7 @@ export const crewActionsLines = {
           command: row.hook.command,
           ...(row.hook.args ? { args: row.hook.args.map((arg) => arg.text) } : {}),
           // Turned on while its `args` or `shell` went unread, it stops its calls, whatever its source holds now.
-          state: row.approved?.fieldMissed
-            ? "stops-every-call"
-            : row.hook.notRun
-              ? "not-run"
-              : row.state,
+          state: row.approved?.fieldMissed ? "stops-every-call" : hookRowState(row),
         })),
         ...(view.organization?.length
           ? {

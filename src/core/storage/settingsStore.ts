@@ -1166,6 +1166,7 @@ export class SettingsStore {
         return hook.success ? [hook.data] : [];
       }),
       ...(parsed.data.fieldsRead ? { fieldsRead: true } : {}),
+      ...(parsed.data.fieldsUnread ? { fieldsUnread: parsed.data.fieldsUnread } : {}),
     };
   }
 

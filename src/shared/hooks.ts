@@ -240,6 +240,14 @@ export const hookRowSchema = z.object({
 });
 export type HookRow = z.infer<typeof hookRowSchema>;
 
+/**
+ * How a row reads: Not run only while the person has not turned the hook on.
+ * An approved copy runs, or stops its calls, even when its source cannot run.
+ */
+export function hookRowState({ hook, state }: HookRow): HookState | "not-run" {
+  return hook.notRun && state === "off" ? "not-run" : state;
+}
+
 /** Settings, General's Hooks row. */
 export const hooksViewSchema = z.object({
   enabled: z.boolean(),
@@ -294,10 +302,13 @@ export const savedHooksSchema = z.object({
   written: z.array(z.unknown()),
   /** Absent while its approvals were saved by a build that read no `args` or `shell`. */
   fieldsRead: z.literal(true).optional(),
+  /** The approvals whose settings file could not be read for that yet, by their ids. */
+  fieldsUnread: z.array(z.string()).optional(),
 });
 export type SavedHooks = {
   enabled: boolean;
   approved: ApprovedHook[];
   written: WrittenHook[];
   fieldsRead?: true | undefined;
+  fieldsUnread?: string[] | undefined;
 };

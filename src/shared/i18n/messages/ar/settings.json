@@ -1529,6 +1529,7 @@
   "settingsHooksCallsWeb": "قراءة الويب",
   "settingsHooksCallsWrite": "الملفات الجديدة",
   "settingsHooksChangedNote": "تغيّر هذا الخطاف منذ أن شغّلته. تبقى النسخة التي وافقت عليها، أدناه، تعمل حتى تشغّله مجددًا.",
+  "settingsHooksCorrectFirst": "لتشغيله مجددًا، صحّحه أولًا حيث وُجد.",
   "settingsHooksDescription": "شغّل خطافات Claude Code الخاصة بك قبل كل استدعاء من أفراد الطاقم وبعده.",
   "settingsHooksFieldMissedNote": "شغّلت هذا الخطاف قبل أن يقرأ Infinitary حقله {field}، لذا لا تعمل النسخة أدناه كما كُتب. وهو يوقف كل استدعاء يشمله حتى تشغّله مجددًا أو توقفه.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

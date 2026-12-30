@@ -240,15 +240,18 @@ function json(path: string): Json | undefined {
  * The field a hook approved by a build that read no `args` or `shell` was
  * shown without, from its settings file as it is now: undefined when it has
  * neither, and when the file no longer holds that hook, which leaves
- * nothing to tell by.
+ * nothing to tell by. `unread` when the file is not there or is not JSON,
+ * as on a drive not mounted yet or while someone edits it.
  */
 export function missedField(
   hook: Pick<ApprovedHook, "id" | "source" | "project" | "origin" | "command">,
   home: string,
-): HookField | undefined {
+): HookField | "unread" | undefined {
   const { origin, project } = hook;
   if (!origin) return undefined;
-  const now = readHooksKey(json(origin)?.hooks, {
+  const settings = json(origin);
+  if (!settings) return "unread";
+  const now = readHooksKey(settings.hooks, {
     source: hook.source,
     ...(project ? { project: { ...project, path: dirname(dirname(origin)) } } : {}),
     home,

@@ -1430,6 +1430,7 @@
   "settingsHooksCallsWeb": "lectures web",
   "settingsHooksCallsWrite": "nouveaux fichiers",
   "settingsHooksChangedNote": "Ce hook a changé depuis que vous l’avez activé. La copie que vous avez approuvée, ci-dessous, continue de s’exécuter jusqu’à ce que vous le réactiviez.",
+  "settingsHooksCorrectFirst": "Pour le réactiver, corrigez-le d’abord là où il a été trouvé.",
   "settingsHooksDescription": "Exécutez vos propres hooks Claude Code avant et après chaque appel d’un équipier.",
   "settingsHooksFieldMissedNote": "Vous avez activé ce hook avant qu’Infinitary ne lise son champ {field} : la copie ci-dessous ne s’exécute donc pas telle qu’elle est écrite. Il arrête chaque appel qu’il couvre jusqu’à ce que vous le réactiviez ou le désactiviez.",
   "settingsHooksFile": "{path}\u2003{fingerprint}",

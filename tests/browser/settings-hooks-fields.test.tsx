@@ -12,7 +12,9 @@ import { openSize, openWindow } from "./window";
  * where one ends and the next starts in view, an `if` rule Infinitary does
  * not read, a `shell` or `args` it cannot run as written, and a hook turned
  * on before its `args` were read. The bug showed such a hook as its command
- * alone, with Turn on beside it.
+ * alone, with Turn on beside it. Another: a hook that stops its calls read
+ * Not run, and named a Turn on again its row lacks, when its source cannot
+ * run.
  */
 
 const GUARD = "/Users/sam/.claude/hooks/guard.py";
@@ -51,6 +53,16 @@ const ROWS: HookRow[] = [
       fieldMissed: "args",
     },
   },
+  {
+    hook: hook("stopping", { command: "exit 2", notRun: "type", notRunField: "shell" }),
+    state: "changed",
+    approved: {
+      ...hook("stopping", { command: "exit 2", parts: ["exit 2"] }),
+      event: "PreToolUse",
+      approvedAt: 1,
+      fieldMissed: "shell",
+    },
+  },
 ];
 
 const row = (place: string) =>
@@ -84,4 +96,12 @@ test("Hooks shows a hook's args, its if rule and each field Infinitary cannot ru
 
   expect(words("older")).toContain(m.settingsHooksFieldMissedNote({ field: "args" }));
   expect(turnsOn("older")).toContain(m.settingsHooksTurnOnAgain());
+  expect(words("older")).not.toContain(m.settingsHooksCorrectFirst());
+
+  expect(words("stopping")).toContain(m.settingsHooksStateChanged());
+  expect(words("stopping")).not.toContain(m.settingsHooksStateNotRun());
+  expect(words("stopping")).toContain(m.settingsHooksNotRunShell());
+  expect(words("stopping")).toContain(m.settingsHooksFieldMissedNote({ field: "shell" }));
+  expect(words("stopping")).toContain(m.settingsHooksCorrectFirst());
+  expect(turnsOn("stopping")).toEqual([m.settingsHooksTurnOff()]);
 });

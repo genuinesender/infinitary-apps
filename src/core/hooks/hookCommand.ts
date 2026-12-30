@@ -21,7 +21,9 @@ import { hostPlatform } from "../platform";
  * or interpreter runs (`.claude/hooks/guard.sh`, `bash scripts/check.sh`),
  * in a user hook or missing from the project's folder. Other relative
  * arguments, such as `eslint src/`, are what a program reads, which is not
- * pinned.
+ * pinned. Nor is what code given inline names (`bash -c '...'`): that code
+ * stays as written, and a shell's that starts with a file from the project's
+ * folder marks the hook `unkept`.
  */
 
 export type HookPlaces = {
@@ -59,11 +61,14 @@ const namesProject = (text: string) =>
  * hook would read from its working copy, where the crewmate writes, unless
  * a kept copy runs in its place.
  */
-function fromProject(word: string, runs: boolean): boolean {
+function fromProject({ word, runs, code }: LineWord): boolean {
   const text = unquoted(word);
+  if (code) return code === "shell" && codeFromProject(text);
   if (namesProject(text)) return true;
   return runs && text.includes("/") && !isAbsolute(text) && !/^(?:~|\$)/.test(text);
 }
+
+const SHELLS = ["sh", "bash", "zsh", "dash"];
 
 /**
  * Programs whose first argument that is not an option is the script they
@@ -71,7 +76,7 @@ function fromProject(word: string, runs: boolean): boolean {
  * module instead.
  */
 const RUNS_SCRIPT = new Map<string, readonly string[]>([
-  ...["sh", "bash", "zsh", "dash"].map((shell): [string, string[]] => [shell, ["-c"]]),
+  ...SHELLS.map((shell): [string, string[]] => [shell, ["-c"]]),
   ["node", ["-e", "-p", "--eval", "--print"]],
   ["bun", ["-e", "-p", "--eval", "--print"]],
   ["python", ["-c", "-m"]],
@@ -93,6 +98,20 @@ function inlineCode(option: string, options: readonly string[]): boolean {
   return options.some((one) => /^-[A-Za-z]$/.test(one) && option.includes(one[1] ?? ""));
 }
 
+/** Code a program is given inline: a shell's is a command line of its own, another program's is not. */
+type InlineCode = "shell" | "other";
+
+const inlineCodeOf = (name: string): InlineCode => (SHELLS.includes(name) ? "shell" : "other");
+
+type LineWord = {
+  word: string;
+  index: number;
+  /** A program, or the script a shell or interpreter runs. */
+  runs: boolean;
+  program: boolean;
+  code?: InlineCode | undefined;
+};
+
 /**
  * Each word of a command line with whether the line runs it: a program, at
  * the line's start and after each `;`, `&`, `|`, `(` or line break, never
@@ -100,20 +119,46 @@ function inlineCode(option: string, options: readonly string[]): boolean {
  * interpreter it names runs. Code given inline, as `bash -c` or `node -e`
  * takes it, is the command's own text, kept whole.
  */
-function* lineWords(command: string): Generator<{ word: string; index: number; runs: boolean }> {
+function* lineWords(command: string): Generator<LineWord> {
   let end = 0;
+  let name = "";
   let script: readonly string[] | undefined;
+  let inline: InlineCode | undefined;
   for (const match of command.matchAll(WORD)) {
     const word = match[0];
     const index = match.index ?? 0;
     const gap = command.slice(end, index).replace(/&>>?|>>?&|<&/g, "");
     const program = end === 0 ? /^\s*$/.test(gap) : /[;&|(\n]/.test(gap);
-    const runs = program || (script !== undefined && !word.startsWith("-"));
-    if (program) script = RUNS_SCRIPT.get(programName(unquoted(word)));
-    else if (runs || (script && inlineCode(unquoted(word), script))) script = undefined;
+    const option = word.startsWith("-");
+    const runs = program || (script !== undefined && !option);
+    const code = program || option ? undefined : inline;
+    if (program || code) inline = undefined;
+    if (program) {
+      name = programName(unquoted(word));
+      script = RUNS_SCRIPT.get(name);
+    } else if (runs) script = undefined;
+    else if (script && inlineCode(unquoted(word), script)) {
+      script = undefined;
+      inline = inlineCodeOf(name);
+    }
     end = index + word.length;
-    yield { word, index, runs };
+    yield { word, index, runs, program, code };
   }
+}
+
+/**
+ * Whether a shell's inline code starts by running a file from the project's
+ * folder. Only its first command is read, since a `cd` may have moved where
+ * a later one looks.
+ */
+function codeFromProject(code: string): boolean {
+  let programs = 0;
+  for (const each of lineWords(code)) {
+    if (each.program) programs += 1;
+    if (programs > 1) return false;
+    if ((each.runs || each.code) && fromProject(each)) return true;
+  }
+  return false;
 }
 
 /** A word's text with its quotes taken off and the two folders' names expanded; undefined when it expands anything else. */
@@ -196,11 +241,12 @@ export function hookCommandFiles(
   let large = false;
   let unkept = false;
   let at = 0;
-  for (const { word, index: start, runs } of lineWords(command)) {
-    const index = fileAt(wordPath(word, places), files, places);
+  for (const each of lineWords(command)) {
+    const { word, index: start } = each;
+    const index = each.code ? undefined : fileAt(wordPath(word, places), files, places);
     if (index === "large") large = true;
     if (index === undefined || index === "large") {
-      if (fromProject(word, runs)) unkept = true;
+      if (fromProject(each)) unkept = true;
       continue;
     }
     if (start > at) parts.push(command.slice(at, start));
@@ -219,19 +265,62 @@ export function hookCommandFiles(
 export const withProject = (text: string, folder: string) =>
   text.replace(/\$\{CLAUDE_PROJECT_DIR\}/g, () => folder);
 
+/** Matches one of these options alone. */
+const oneOf = (options: string) => new RegExp(`^(?:${options.trim().split(/\s+/).join("|")})$`);
+
+const PYTHON_VALUE = /^(?:-[A-Za-z]*[WX]|--check-hash-based-pycs)$/;
+
 /**
  * The options of `RUNS_SCRIPT`'s programs whose value is the next argument,
- * so that value is not the script. One missing here makes its value read as
- * the script, which lists the hook as Not run rather than running it.
+ * so that value is not the script, as each program's own help and a run of
+ * it say. One missing here makes its value read as the script: the hook is
+ * then listed as Not run, unless that value is a full path or a kept file,
+ * when the script after it goes unchecked. bun's `--config` is not one: its
+ * value counts only after `=`.
  */
 const OPTION_VALUE = new Map<string, RegExp>([
-  ...["sh", "bash", "zsh", "dash"].map((shell): [string, RegExp] => [shell, /^[-+][A-Za-z]*[oO]$/]),
-  ["node", /^(?:-r|--require|--import|--loader|--experimental-loader|-C|--conditions)$/],
-  ["bun", /^(?:-r|--preload)$/],
-  ["python", /^-[A-Za-z]*[WX]$/],
-  ["python3", /^-[A-Za-z]*[WX]$/],
-  ["ruby", /^-[rICE]$/],
-  ["perl", /^-I$/],
+  ...SHELLS.map((shell): [string, RegExp] => [
+    shell,
+    /^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file|--emulate)$/,
+  ]),
+  [
+    "node",
+    // i18n-exempt: node's own options, never shown
+    oneOf(`
+      -r -C --(?:experimental-)?loader --allow-fs-(?:read|write) --build-snapshot-config
+      --conditions --(?:cpu|heap)-prof-(?:dir|interval|name) --debug-port --diagnostic-dir
+      --disable-(?:proto|warning) --dns-result-order --env-file(?:-if-exists)?
+      --experimental-(?:config-file|sea-config|test-isolation) --heapsnapshot-near-heap-limit
+      --(?:heapsnapshot|report|watch-kill)-signal --icu-data-dir --import --input-type
+      --inspect-(?:port|publish-uid) --localstorage-file --max-http-header-size
+      --max-old-space-size-percentage --network-family-autoselection-attempt-timeout
+      --openssl-config --redirect-warnings --report-(?:dir|directory|filename) --require --run
+      --secure-heap(?:-min)? --snapshot-blob --test-(?:concurrency|global-setup|isolation)
+      --test-coverage-(?:branches|exclude|functions|include|lines) --test-(?:name|skip)-pattern
+      --test-reporter(?:-destination)? --test-(?:rerun-failures|shard|timeout) --title
+      --tls-(?:cipher-list|keylog) --trace-event-(?:categories|file-pattern)
+      --trace-require-module --unhandled-rejections --use-largepages --v8-pool-size --watch-path
+    `),
+  ],
+  [
+    "bun",
+    // i18n-exempt: bun's own options, never shown
+    oneOf(`
+      -r -d -l -F --preload --require --import --conditions --console-depth --cron-(?:period|title)
+      --(?:cpu|heap)-prof-(?:dir|interval|name) --cwd --define --dns-result-order --drop
+      --elide-lines --env-file --extension-order --feature --fetch-preconnect --filter --install
+      --jsx-(?:factory|fragment|import-source|runtime) --loader --main-fields
+      --max-http-header-size --port --shell --title --tsconfig-override --unhandled-rejections
+      --user-agent
+    `),
+  ],
+  ["python", PYTHON_VALUE],
+  ["python3", PYTHON_VALUE],
+  [
+    "ruby",
+    /^(?:-[acdhlnpsvwS]*[rICEX]|--(?:(?:external-|internal-)?encoding|enable|disable|dump))$/,
+  ],
+  ["perl", /^-[acnpstTuUvwWX]*I$/],
 ]);
 
 /**
@@ -241,6 +330,7 @@ const OPTION_VALUE = new Map<string, RegExp>([
  * and `$HOME` included. The program, by a path, and the script a shell or
  * interpreter runs, by any name, are what runs, so one that is neither kept
  * nor absolute marks the hook `unkept`: the working copy would decide it.
+ * Code given inline is no path: it stays as written.
  */
 export function hookArgsFiles(
   command: string,
@@ -274,10 +364,19 @@ export function hookArgsFiles(
   const name = programName(command);
   let script = RUNS_SCRIPT.get(name);
   let value = false;
+  let inline = false;
   const kept = args.map((text): HookArg => {
     const option = text.startsWith("-") || value || (name === "bun" && text === "run");
+    if (inline && !option) {
+      inline = false;
+      if (inlineCodeOf(name) === "shell" && codeFromProject(text)) unkept = true;
+      return { text };
+    }
     const file = keptAs(text, script && !option ? "script" : undefined);
-    if (script && (!option || (!value && inlineCode(text, script)))) script = undefined;
+    if (script && (!option || (!value && inlineCode(text, script)))) {
+      inline = option;
+      script = undefined;
+    }
     value = !value && (OPTION_VALUE.get(name)?.test(text) ?? false);
     return { text, ...(file !== undefined ? { file } : {}) };
   });
@@ -306,10 +405,10 @@ export function organizationCommandProblem(
     return posix.isAbsolute(text) || /^(?:[A-Za-z]:[\\/]|\\\\)/.test(text);
   };
   let any = false;
-  for (const { word, runs } of lineWords(command)) {
+  for (const each of lineWords(command)) {
     any = true;
-    if (fromProject(word, runs)) return "working-copy";
-    if (runs && !absolute(word)) return "not-absolute";
+    if (fromProject(each)) return "working-copy";
+    if (each.runs && !absolute(each.word)) return "not-absolute";
   }
   return any ? undefined : "not-absolute";
 }

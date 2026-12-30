@@ -1,5 +1,7 @@
+import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { approvedHookSchema, type HookRow, type SavedHooks } from "@shared/hooks";
+import { ACTIONS } from "@shared/actions";
+import { approvedHookSchema, type HookRow, hookRowState, type SavedHooks } from "@shared/hooks";
 import { describe, expect, it } from "vitest";
 import { crewOf, personHooks, turnOnAll } from "../../../tests/helpers/personHooks";
 import { HooksRefused } from "./homeHooks";
@@ -156,6 +158,29 @@ describe("a person's hook that cannot run as written", () => {
     expect(hooks.runsFor(person.project.id)).toEqual([]);
   });
 
+  // An option's value is not the script, even one that is a full path, so the script after it is still checked.
+  it.each([
+    ["node", "--env-file"],
+    ["node", "--watch-path"],
+    ["bun", "--cwd"],
+    ["bash", "--rcfile"],
+    ["python3", "-X"],
+    ["ruby", "-I"],
+    ["perl", "-wI"],
+  ])("is one whose script follows %s's %s and a full path", async (command, option) => {
+    const person = personHooks();
+    const value = person.file(join(person.home, "value"), "");
+    person.writeUser(
+      bash([
+        { type: "command", command, args: [option, value, "guard"] },
+        { type: "command", command, args: [option, value, "/opt/guards/guard"] },
+      ]),
+    );
+    const hooks = person.open();
+    await hooks.change({ kind: "enabled", enabled: true });
+    expect((await hooks.view()).rows.map(reason)).toEqual(["working-copy-file", undefined]);
+  });
+
   it("is not a hook whose args only look like an option's value, inline code or a file it reads", async () => {
     const person = personHooks();
     person.writeUser(
@@ -172,6 +197,79 @@ describe("a person's hook that cannot run as written", () => {
     const hooks = person.open();
     await hooks.change({ kind: "enabled", enabled: true });
     expect((await hooks.view()).rows.map(reason)).toEqual(Array(6).fill(undefined));
+  });
+});
+
+/**
+ * The same ask, for the text after a shell's `-c`, which is code. The bug: a
+ * path there was replaced by its kept copy's, which the shell split at the
+ * space in "Application Support", so the hook stopped every call it covers.
+ */
+describe("a person's hook whose shell is given code", () => {
+  const forms = (code: string, quoted = `'${code}'`) => [
+    { type: "command", command: "bash", args: ["-c", code] },
+    { type: "command", command: `bash -c ${quoted}` },
+  ];
+
+  it("runs code that is one full path as written, with args or as a line", async () => {
+    const person = personHooks();
+    const path = join(person.home, ".claude", "hooks", "guard.sh");
+    const guard = person.file(path, '#!/bin/sh\necho "guard at $0" >&2\nexit 2\n', 0o755);
+    person.writeUser(bash(forms(guard)));
+    const hooks = person.open();
+    await turnOnAll(hooks);
+    for (const { hook, state } of (await hooks.view()).rows) {
+      expect([state, hook.files]).toEqual(["on", []]);
+      const only = {
+        ...crewOf(hooks),
+        runs: () => hooks.runsFor(null).filter((r) => r.id === hook.id),
+      };
+      const stopped = await beforeCall(only, "pi", person.work, "bash", RM);
+      expect(stopped.stop?.words).toContain(`guard at ${guard}`);
+    }
+  });
+
+  it("is Not run when that code starts with a file from the working copy", async () => {
+    const person = personHooks();
+    const codes = [
+      ".claude/hooks/guard.sh",
+      ".claude/hooks/guard.sh --strict",
+      "./guard.sh",
+      "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh",
+      "node .claude/hooks/guard.mjs",
+    ];
+    person.writeUser(bash(codes.flatMap((code) => forms(code))));
+    const hooks = person.open();
+    await hooks.change({ kind: "enabled", enabled: true });
+    expect((await hooks.view()).rows.map(reason)).toEqual(
+      Array(codes.length * 2).fill("working-copy-file"),
+    );
+  });
+
+  it("can be turned on when that code only reads the working copy", async () => {
+    const person = personHooks();
+    person.writeUser(bash(["cd src/ && make lint", "eslint src/"].flatMap((code) => forms(code))));
+    const hooks = person.open();
+    await hooks.change({ kind: "enabled", enabled: true });
+    expect((await hooks.view()).rows.map(reason)).toEqual(Array(4).fill(undefined));
+  });
+});
+
+describe("a hook turned on whose source cannot run any more", () => {
+  // Its row and the first mate's list read Not run beside a hook that still stops calls.
+  it("reads Changed while its approved copy runs", async () => {
+    const person = personHooks();
+    const hook = { type: "command", command: "echo held >&2; exit 2" };
+    person.writeUser(bash([hook]));
+    const hooks = person.open();
+    await turnOnAll(hooks);
+    person.writeUser(bash([{ ...hook, shell: "powershell" }]));
+    const view = await hooks.view();
+    expect(view.rows.map(reason)).toEqual(["shell"]);
+    expect(view.rows.map(hookRowState)).toEqual(["changed"]);
+    expect(ACTIONS.hooks.readValue(view)).toMatchObject({ hooks: [{ state: "changed" }] });
+    const stopped = await beforeCall(crewOf(hooks), "pi", person.work, "bash", RM);
+    expect(stopped.stop?.words).toContain("held");
   });
 });
 
@@ -248,6 +346,36 @@ describe("a hook turned on before Infinitary read its args", () => {
       expect(again.runsFor(null)[0]?.refuse).toContain(`without its ${field}`);
     },
   );
+
+  // The bug: a file unread at one start left the approval running its command alone for good.
+  it.each([
+    ["is not there", (person: ReturnType<typeof personHooks>) => rmSync(person.userFile)],
+    [
+      "is not JSON",
+      (person: ReturnType<typeof personHooks>) => void person.file(person.userFile, "{ hooks: "),
+    ],
+  ])("is checked at a later start when its settings file %s at the first", async (_name, lose) => {
+    const person = personHooks();
+    const guard = { type: "command", command: "node", args: ["/opt/guards/guard.mjs"] };
+    person.writeUser(bash([guard]));
+    lose(person);
+    person.settings.setHooks(olderApproval(person, "node"));
+    for (let start = 0; start < 2; start += 1)
+      expect(person.open().runsFor(null)[0]?.refuse).toBeUndefined();
+    person.writeUser(bash([guard]));
+    expect(person.open().runsFor(null)[0]?.refuse).toContain("without its args");
+  });
+
+  it("is left as the person approved it once they turn it on again, whatever was unread before", async () => {
+    const person = personHooks();
+    person.writeUser(bash([{ type: "command", command: "node" }]));
+    rmSync(person.userFile);
+    person.settings.setHooks(olderApproval(person, "node"));
+    const hooks = person.open();
+    await turnOnAll(hooks);
+    person.writeUser(bash([{ type: "command", command: "node", args: ["/opt/guards/guard.mjs"] }]));
+    expect(person.open().runsFor(null)[0]?.refuse).toBeUndefined();
+  });
 
   it("runs as written once it is turned on again", async () => {
     const person = personHooks();

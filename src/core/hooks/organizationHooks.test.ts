@@ -200,6 +200,12 @@ describe("an organization's hooks at the gate", () => {
     ],
     ["a path inside the working copy", "hooks/guard.sh", {}, "project's folder"],
     [
+      "a path inside the working copy as a shell's inline code",
+      "/bin/bash -c 'hooks/guard.sh --strict'",
+      {},
+      "project's folder",
+    ],
+    [
       "the project's folder by Claude Code's variable",
       "$CLAUDE_PROJECT_DIR/guard.sh",
       {},

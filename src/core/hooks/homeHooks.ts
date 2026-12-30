@@ -86,7 +86,7 @@ function hookName(hook: Pick<FoundHook, "source" | "project" | "command" | "args
 /** Why a hook turned on before Infinitary read this field of it stops its calls, in the words the crewmate reads. */
 function missedWords(field: HookField): string {
   // i18n-exempt: served to the crewmate's model, never shown
-  return `the captain turned it on while Infinitary showed it without its ${field}, so it never ran as written; in Settings, General, under Hooks, the captain can turn it on again or off`;
+  return `the captain turned it on while Infinitary showed it without its ${field}, so it never ran as written; in Settings, General, under Hooks, the captain can turn it off, or turn it on again once the hook in its settings file is one Infinitary can run`;
 }
 
 export function hookRunOf(hook: ApprovedHook): HookRun {
@@ -119,20 +119,25 @@ export class HomeHooks {
   }
 
   /**
-   * Once, on a record saved by a build that read no `args` or `shell`: an
-   * approval whose settings file holds one of them was shown and kept as its
-   * command alone, a guard that never ran, so it is marked to stop its calls.
+   * Once for each approval saved by a build that read no `args` or `shell`:
+   * one whose settings file holds either was shown and kept as its command
+   * alone, a guard that never ran, so it is marked to stop its calls. A
+   * settings file that cannot be read now is tried again at the next start.
    */
   private readMissedFields(): void {
     const saved = this.options.saved.get();
-    if (saved.fieldsRead || saved.approved.length === 0) return;
-    this.save({
-      ...saved,
-      approved: saved.approved.map((hook) => {
-        const field = missedField(hook, this.options.home);
-        return field ? { ...hook, fieldMissed: field } : hook;
-      }),
+    const unchecked = saved.fieldsRead
+      ? (saved.fieldsUnread ?? [])
+      : saved.approved.map((hook) => hook.id);
+    if (unchecked.length === 0) return;
+    const fieldsUnread: string[] = [];
+    const approved = saved.approved.map((hook) => {
+      const field = unchecked.includes(hook.id) ? missedField(hook, this.options.home) : undefined;
+      if (field === "unread") fieldsUnread.push(hook.id);
+      return field && field !== "unread" ? { ...hook, fieldMissed: field } : hook;
     });
+    if (saved.fieldsRead && fieldsUnread.length === unchecked.length) return;
+    this.save({ ...saved, approved, fieldsUnread });
   }
 
   enabled(): boolean {
@@ -309,6 +314,7 @@ export class HomeHooks {
         this.save({
           ...this.options.saved.get(),
           approved: [...saved.approved.filter((each) => each.id !== hook.id), approved],
+          fieldsUnread: saved.fieldsUnread?.filter((id) => id !== hook.id),
         });
         this.prune();
         break;
@@ -329,7 +335,13 @@ export class HomeHooks {
   }
 
   private save(hooks: SavedHooks): void {
-    this.options.saved.set({ ...hooks, fieldsRead: true });
+    const { fieldsUnread, ...kept } = hooks;
+    const unread = fieldsUnread?.filter((id) => hooks.approved.some((hook) => hook.id === id));
+    this.options.saved.set({
+      ...kept,
+      fieldsRead: true,
+      ...(unread?.length ? { fieldsUnread: unread } : {}),
+    });
     for (const listener of [...this.listeners]) listener();
   }
 
