@@ -47,6 +47,7 @@ import {
   beginTurn,
   endedTurn,
   type FirstmateTurn,
+  failureFacts,
   keptTurn,
   type LateTurn,
   spentConversationWords,
@@ -1613,7 +1614,7 @@ export class FirstmateAgent {
         this.options.settings.setFirstmateAntigravitySession(null);
       } else this.options.settings.setFirstmateSessionFile(null);
       const recent = digestFor(this.options.settings.getFirstmateSeatDigest(), "");
-      const spent = spentConversationWords(end.failure?.replyRefused);
+      const spent = spentConversationWords(end.failure?.replyRefused, end.failure?.summaryRefused);
       this.options.inbox.enqueue(
         FIRSTMATE_RECIPIENT,
         `[fm-op] ${spent.told} A fresh conversation starts with this bounded recent-turn digest. Check the task records before repeating any action.\n${JSON.stringify(recent)}`,
@@ -1665,17 +1666,13 @@ export class FirstmateAgent {
       failed && cutOff?.class === "signed_out" && this.seat.boundAccountId
         ? this.options.flagship?.accessOf(this.seat.boundAccountId)
         : undefined;
-    this.replyToLastMessage(
-      [...this.turn.read],
-      failed
-        ? plainProblem(
-            end.failure?.error,
-            cutOff
-              ? { cutOff, ...(access ? { access } : {}) }
-              : end.failure?.replyRefused && { replyRefused: end.failure.replyRefused },
-          )
-        : undefined,
-    );
+    // The feed's line already told a refused summary, and the new conversation
+    // answers this message, so its reply line waits for that answer.
+    if (!(recoverContext && end.failure?.summaryRefused))
+      this.replyToLastMessage(
+        [...this.turn.read],
+        failed ? plainProblem(end.failure?.error, failureFacts(end, access)) : undefined,
+      );
     this.options.broadcastEvent({ type: "firstmate_state", busy: this.engaged() });
     if (!failed && threadAnswer) {
       for (const cardId of repliedUnder) {

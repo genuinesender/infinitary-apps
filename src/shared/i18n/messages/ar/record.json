@@ -635,6 +635,7 @@
   "recordNoteCrewCommittedPersonal": "أُنشئ الإيداع {sha} في مساحة العمل الشخصية",
   "recordNoteCrewCommittedPersonalTouched": "أُنشئ الإيداع {sha} في مساحة العمل الشخصية ({files})",
   "recordNoteCrewContextRenewed": "بلغت محادثتها حد سياق النموذج، لذا تستمر في محادثة جديدة؛ المحادثة السابقة محفوظة",
+  "recordNoteCrewConversationUnsummarized": "تعذّر تلخيص محادثتها، لذا تستمر في محادثة جديدة؛ المحادثة السابقة محفوظة",
   "recordNoteCrewCopyFrom": "{copy}، بدءًا من {ref}",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}، بدءًا من الإيداع الحالي للمشروع",
   "recordNoteCrewCopyFromLatest": "{copy}، بدءًا من أحدث نسخة من {ref}",

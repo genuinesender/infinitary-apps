@@ -3,7 +3,7 @@ import { type CutOff, isAuthFailureMessage } from "@shared/authFailure";
 import type { ReplyRefused } from "@shared/customReplyRules";
 import type { TurnFailureReason } from "@shared/diagnostics";
 import { said, saidLine } from "@shared/i18n/said";
-import { commandWaitedOn, isRunawayProviderError } from "@shared/plainProblem";
+import { commandWaitedOn, isRunawayProviderError, type TypedFailure } from "@shared/plainProblem";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import type { TurnOrigin } from "./askCapture";
 import type { InterruptedRun } from "./firstmateInterrupt";
@@ -25,6 +25,8 @@ export type FirstmateTurn = {
    */
   failed: boolean;
   contextOverflow: boolean;
+  /** Beside `contextOverflow`: the provider refused to summarize the conversation. */
+  summaryRefused?: true;
   /** The app itself refused the custom connection's reply, or the conversation holding one, by this rule. */
   replyRefused?: ReplyRefused;
   /** The running turn's failure text, for the ask it files. */
@@ -79,6 +81,7 @@ export function beginTurn(turn: FirstmateTurn): void {
   Object.assign(turn, {
     failed: false,
     contextOverflow: false,
+    summaryRefused: undefined,
     replyRefused: undefined,
     error: undefined,
     failureKind: undefined,
@@ -137,16 +140,28 @@ export type TurnEnd =
         /** Absent when something else explains the failure, such as a cut-off or a full conversation. */
         refusal: FirstmateTurn["refusal"];
         replyRefused: ReplyRefused | undefined;
+        summaryRefused: true | undefined;
         pausing: boolean;
         recoverContext: boolean;
       };
     };
 
+/** The typed facts a failed turn's line reads beside its words (`plainProblem`), the one that explains it first. */
+export function failureFacts(
+  end: TurnEnd,
+  access: TypedFailure["access"],
+): TypedFailure | undefined {
+  const { cutOff, replyRefused, summaryRefused } = end.failure ?? {};
+  if (cutOff) return { cutOff, ...(access ? { access } : {}) };
+  if (replyRefused) return { replyRefused };
+  return summaryRefused && { summaryRefused };
+}
+
 /**
  * Whether the turn failed on its conversation, which every later turn in it
- * would fail on too: it is over the model's context limit, or a custom
- * connection's rules refuse something it holds. Only a fresh conversation
- * can carry the messages on.
+ * would fail on too: it is over the model's context limit, its provider
+ * refused to summarize it, or a custom connection's rules refuse something
+ * it holds. Only a fresh conversation can carry the messages on.
  */
 export function conversationSpent(
   turn: Pick<FirstmateTurn, "contextOverflow" | "replyRefused">,
@@ -154,8 +169,17 @@ export function conversationSpent(
   return turn.contextOverflow || turn.replyRefused?.conversation === true;
 }
 
-/** Why a fresh conversation takes over a spent one: what the first mate is told, and the feed's line for a refused one. */
-export function spentConversationWords(refused: ReplyRefused | undefined) {
+/** Why a fresh conversation takes over a spent one: what the first mate is told, and the feed's line for one no limit ended. */
+export function spentConversationWords(
+  refused: ReplyRefused | undefined,
+  summaryRefused: true | undefined,
+) {
+  if (summaryRefused)
+    return {
+      // i18n-exempt: served to the first mate model, not shown to a person
+      told: "The provider refused to summarize the previous conversation, so it could not go on.",
+      line: saidLine(said("feedFirstMateConversationUnsummarized")),
+    };
   // i18n-exempt: served to the first mate model, not shown to a person
   if (!refused) return { told: "The previous conversation reached the model's context limit." };
   return {
@@ -181,6 +205,7 @@ export function endedTurn(
       refusal:
         threw || turn.cutOff || turn.contextOverflow || recoverContext ? undefined : turn.refusal,
       replyRefused: threw ? undefined : turn.replyRefused,
+      summaryRefused: threw ? undefined : turn.summaryRefused,
       pausing: turn.cutOff !== undefined && turn.pausing,
       recoverContext,
     },

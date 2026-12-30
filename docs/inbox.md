@@ -84,9 +84,17 @@ A task lane has nowhere else to go, exactly as the first mate's lane has none.
   as a local model's always were (`localInputFits`).
   One that cannot fit is shortened by Pi's compactor first; one that still cannot fit, or whose conversation alone already passes the window, ends the turn as the context limit with no request built (`contextOverflow`), since a summary request would carry the whole conversation.
   When the provider fails the summary request itself,
+  such as in an outage,
   the turn ends with that request's own failure and no context limit,
-  so it takes the same retry or sign-in path as any provider failure;
-  only Pi's refusal to compact (nothing older to fold,
+  so it takes the same retry or sign-in path as any provider failure.
+  One the provider refuses,
+  however it words that,
+  ends the conversation instead,
+  once one small question shows that the model still answers this account;
+  an account refused everything keeps its conversation (`SummaryRefusals`,
+  [runaway hardening](firstmate-runaway-hardening.md),
+  "A refused summary").
+  Only Pi's refusal to compact (nothing older to fold,
   or already folded),
   a summary request the provider refuses as too long (Pi's `isContextOverflow`,
   or a connection closed as too big,
@@ -96,9 +104,20 @@ A task lane has nowhere else to go, exactly as the first mate's lane has none.
   whose retry would send the same request again,
   count as the context limit (`summaryAtLimit`,
   `src/core/pi/summaryLimit.ts`).
-  A prompt that fits is still preceded by a summary when Pi's next summary would no longer have room to be written (`summaryCrowded`, `docs/firstmate-runaway-hardening.md`, "Conversation length"); that summary failing fails nothing, and one failing at the limit, or cut by the first mate's watched request bound, lets that prompt be answered and ends the conversation as the context limit at the next one (`SummaryGuard.early`, `src/core/pi/summaryLimit.ts`).
+  A prompt that fits is still preceded by a summary when Pi's next summary would no longer have room to be written (`summaryCrowded`,
+  `docs/firstmate-runaway-hardening.md`,
+  "Conversation length");
+  that summary failing fails nothing,
+  and one failing at the limit,
+  refused by the provider or cut by the first mate's watched request bound lets that prompt be answered and ends the conversation as the context limit at the next one (`SummaryGuard.early`,
+  `src/core/pi/summaryLimit.ts`).
   A model with no known window is not measured.
-- A turn that failed on the model's context limit (`contextOverflow`) takes no honest retry: its conversation would only fail again, with its rows appended once more each time.
+- A turn that failed on the model's context limit,
+  or on a summary its provider refuses (`contextOverflow`,
+  `summaryRefused`),
+  takes no honest retry and counts as no refusal of the model:
+  its conversation would only fail again,
+  with its rows appended once more each time.
   Its crewmate continues once in a fresh conversation, and a second such failure there wakes the first mate instead, and the task's next wake opens a new conversation (`docs/firstmate-runaway-hardening.md`, "Conversation length").
   A model whose window cannot hold the crewmate's instructions,
   tools and output limit (`windowTooSmall`,

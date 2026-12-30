@@ -724,7 +724,9 @@ export class TaskTurns {
    * takes carries its outage (`retry`): how many tries failed, since when,
    * and whether the lane is now stuck at its provider. The outage's lines
    * fold into one on the feed, by when it began (docs/inbox.md); the
-   * timeline keeps each.
+   * timeline keeps each. A conversation the provider refused to summarize
+   * and a new one replaces has its own feed line (`CrewTurns.endTurn`), so
+   * its row writes none.
    */
   recordTurnFailure(
     id: string,
@@ -749,6 +751,7 @@ export class TaskTurns {
         actor: "host",
         kind: "failed",
         text: englishOf(problem),
+        ...(typed?.summaryRefused && !spentConversation ? { feed: false } : {}),
         data: {
           error,
           fatal: false,
@@ -760,6 +763,7 @@ export class TaskTurns {
           ...(typed?.bypassWithheld ? { bypassWithheld: true } : {}),
           ...(typed?.contextOverflow ? { contextOverflow: true } : {}),
           ...(typed?.windowTooSmall ? { windowTooSmall: true } : {}),
+          ...(typed?.summaryRefused ? { summaryRefused: true } : {}),
           ...(spentConversation ? { conversationSpent: spentConversation } : {}),
           ...(typed?.startShortage ? { startShortage: true } : {}),
           ...(typed?.replyRefused ? { replyRefused: typed.replyRefused } : {}),

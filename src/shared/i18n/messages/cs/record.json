@@ -595,6 +595,7 @@
   "recordNoteCrewCommittedPersonal": "vytvořen commit {sha} v osobním pracovním prostoru",
   "recordNoteCrewCommittedPersonalTouched": "vytvořen commit {sha} v osobním pracovním prostoru ({files})",
   "recordNoteCrewContextRenewed": "jeho konverzace dosáhla limitu kontextu modelu, takže pokračuje v nové; ta dřívější zůstává uložena",
+  "recordNoteCrewConversationUnsummarized": "jeho konverzaci se nepodařilo shrnout, takže pokračuje v nové; ta dřívější zůstává uložena",
   "recordNoteCrewCopyFrom": "{copy}, výchozí bod: {ref}",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}, výchozí bod: aktuální commit projektu",
   "recordNoteCrewCopyFromLatest": "{copy}, výchozí bod: nejnovější {ref}",

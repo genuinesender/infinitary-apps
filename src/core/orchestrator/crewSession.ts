@@ -305,8 +305,12 @@ export function crewmateBuild(...builds: (SourceIdentity | undefined)[]): string
 export type CrewmateRestart =
   | SessionRenewal
   | { from: string; changed: "unopenable" }
-  /** The earlier one reached its model's context limit and could not go on (`CrewRenewals.recoverContext`). */
-  | { from: string; changed: "context" }
+  /**
+   * The earlier one reached its model's context limit, or its provider
+   * refused to summarize it (`summaryRefused`), and could not go on
+   * (`CrewRenewals.recoverContext`).
+   */
+  | { from: string; changed: "context"; summaryRefused?: true }
   /** Refused until another try could not help, by its provider or by the app's own custom reply rules, and the first mate restarted it (`CrewRenewals.unstick`). */
   | { from: string; changed: "refused" }
   /**
@@ -449,7 +453,10 @@ export function crewmateRestartText(input: {
     restart.changed === "unopenable"
       ? "your earlier conversation could not be reopened, so you continue in a new one."
       : restart.changed === "context"
-        ? "your earlier conversation reached the model's context limit, so you continue in a new one."
+        ? restart.summaryRefused
+          ? // i18n-exempt: served to the crewmate, never shown to a person
+            "the provider refused to summarize your earlier conversation, so you continue in a new one."
+          : "your earlier conversation reached the model's context limit, so you continue in a new one."
         : restart.changed === "refused"
           ? "another try in your earlier conversation would likely have been refused again, so the first mate restarted you in a new one."
           : restart.changed === "repair"

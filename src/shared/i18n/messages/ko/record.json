@@ -535,6 +535,7 @@
   "recordNoteCrewCommittedPersonal": "개인 작업 공간에 커밋했어요: {sha}",
   "recordNoteCrewCommittedPersonalTouched": "개인 작업 공간에 커밋했어요: {sha} ({files})",
   "recordNoteCrewContextRenewed": "대화가 모델의 컨텍스트 한도에 이르러 새 대화에서 이어가요. 이전 대화는 보관돼요",
+  "recordNoteCrewConversationUnsummarized": "대화를 요약할 수 없어 새 대화에서 이어가요. 이전 대화는 보관돼요",
   "recordNoteCrewCopyFrom": "{copy}. {ref}에서 시작해요",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}. 프로젝트의 현재 커밋에서 시작해요",
   "recordNoteCrewCopyFromLatest": "{copy}. 최신 {ref}에서 시작해요",

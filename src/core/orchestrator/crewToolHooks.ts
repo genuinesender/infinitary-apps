@@ -1133,6 +1133,7 @@ export class CrewToolHooks {
         task.lastTurnCutOff = event.cutOff;
         task.lastTurnContextOverflow = event.contextOverflow;
         task.lastTurnWindowTooSmall = event.windowTooSmall;
+        task.lastTurnSummaryRefused = event.summaryRefused;
         task.lastTurnRefused = event.refused;
         task.lastTurnServerReason = event.serverReason;
         task.lastTurnReplyRefused = event.replyRefused;

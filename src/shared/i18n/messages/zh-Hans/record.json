@@ -535,6 +535,7 @@
   "recordNoteCrewCommittedPersonal": "已在个人工作区中提交 {sha}",
   "recordNoteCrewCommittedPersonalTouched": "已在个人工作区中提交 {sha}（{files}）",
   "recordNoteCrewContextRenewed": "它的对话达到了模型的上下文上限，因此在新对话中继续；之前的对话已保留",
+  "recordNoteCrewConversationUnsummarized": "它的对话无法总结，因此在新对话中继续；之前的对话已保留",
   "recordNoteCrewCopyFrom": "{copy}，从 {ref} 开始",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}，从项目当前的提交开始",
   "recordNoteCrewCopyFromLatest": "{copy}，从最新的 {ref} 开始",

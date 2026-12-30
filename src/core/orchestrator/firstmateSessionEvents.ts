@@ -215,6 +215,7 @@ export class FirstmateSessionEvents {
       // release the inbox batch it delivered.
       this.host.turn.failed = true;
       this.host.turn.contextOverflow = event.contextOverflow === true;
+      this.host.turn.summaryRefused = event.summaryRefused;
       this.host.turn.replyRefused = event.replyRefused;
       this.limitCut = firstmateTimeLimitCut(event.error) ?? this.limitCut;
       if (event.cutOff && this.host.seat.boundAccountId) {

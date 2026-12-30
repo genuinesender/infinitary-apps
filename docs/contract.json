@@ -208914,6 +208914,10 @@
                                   "type": "boolean",
                                   "const": true
                                 },
+                                "summaryRefused": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
                                 "refused": {
                                   "type": "object",
                                   "properties": {
@@ -211600,6 +211604,10 @@
                                       "const": true
                                     },
                                     "windowTooSmall": {
+                                      "type": "boolean",
+                                      "const": true
+                                    },
+                                    "summaryRefused": {
                                       "type": "boolean",
                                       "const": true
                                     },
@@ -216738,6 +216746,10 @@
                 "const": true
               },
               "windowTooSmall": {
+                "type": "boolean",
+                "const": true
+              },
+              "summaryRefused": {
                 "type": "boolean",
                 "const": true
               },

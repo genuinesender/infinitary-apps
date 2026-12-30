@@ -535,6 +535,7 @@
   "recordNoteCrewCommittedPersonal": "đã commit {sha} trong không gian làm việc cá nhân",
   "recordNoteCrewCommittedPersonalTouched": "đã commit {sha} trong không gian làm việc cá nhân ({files})",
   "recordNoteCrewContextRenewed": "cuộc trò chuyện của nó đã chạm giới hạn ngữ cảnh của mô hình, nên nó tiếp tục trong một cuộc trò chuyện mới; cuộc trò chuyện trước được giữ lại",
+  "recordNoteCrewConversationUnsummarized": "không thể tóm tắt cuộc trò chuyện của nó, nên nó tiếp tục trong một cuộc trò chuyện mới; cuộc trò chuyện trước được giữ lại",
   "recordNoteCrewCopyFrom": "{copy}, bắt đầu từ {ref}",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}, bắt đầu từ commit hiện tại của dự án",
   "recordNoteCrewCopyFromLatest": "{copy}, bắt đầu từ bản mới nhất của {ref}",

@@ -555,6 +555,7 @@
   "recordNoteCrewCommittedPersonal": "{sha} im persönlichen Arbeitsbereich committet",
   "recordNoteCrewCommittedPersonalTouched": "{sha} im persönlichen Arbeitsbereich committet ({files})",
   "recordNoteCrewContextRenewed": "ihre Unterhaltung hat das Kontextfenster des Modells gefüllt, deshalb geht es in einer neuen weiter; die frühere bleibt erhalten",
+  "recordNoteCrewConversationUnsummarized": "ihre Unterhaltung konnte nicht zusammengefasst werden, deshalb geht es in einer neuen weiter; die frühere bleibt erhalten",
   "recordNoteCrewCopyFrom": "{copy}, ausgehend von {ref}",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}, ausgehend vom aktuellen Commit des Projekts",
   "recordNoteCrewCopyFromLatest": "{copy}, ausgehend vom neuesten Stand von {ref}",

@@ -228,6 +228,13 @@ export const turnFailedSchema = z.object({
    */
   windowTooSmall: z.literal(true).optional(),
   /**
+   * Beside `contextOverflow`: the provider refused to summarize the
+   * conversation while its model answered ordinary requests there, so the
+   * conversation ends and a new one goes on (`summary-refused.md`). `error`
+   * holds the provider's words. Absent on an older side.
+   */
+  summaryRefused: z.literal(true).optional(),
+  /**
    * The model refused the conversation (the API's `stop_reason`
    * `refusal`), with the provider's category when it named one. Absent
    * from a backend that reports prose only, and on an older side.

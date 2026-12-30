@@ -48,7 +48,12 @@ export function customApiStream(
           },
           options?.signal,
           (event) => stream.push(event),
-        );
+        ).catch(async (error: unknown) => {
+          // Pi's own clients name a failed request's status here too, and a 404's words below do not.
+          if (error instanceof CustomApiError && error.status !== undefined)
+            await options?.onResponse?.({ status: error.status, headers: {} }, model);
+          throw error;
+        });
       } catch (error) {
         const safe = error instanceof CustomApiError ? error : new CustomApiError("malformed");
         if (!options?.signal?.aborted) refused?.(safe);

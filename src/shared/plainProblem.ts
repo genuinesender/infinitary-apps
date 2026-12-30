@@ -145,6 +145,12 @@ export type TypedFailure = {
    */
   windowTooSmall?: true;
   /**
+   * Beside `contextOverflow`: the provider refused to summarize the
+   * conversation (`turn_failed`'s `summaryRefused`), which no line may call
+   * its length.
+   */
+  summaryRefused?: true;
+  /**
    * The system had no room to start the crewmate's client for now
    * (`ClientStartShortage`): no model read its words, and the app tries again.
    */
@@ -544,6 +550,7 @@ export function plainProblemSaid(
   typed?: TypedFailure,
 ): string | SaidPart {
   if (typed?.bypassWithheld) return saidPart("feedClaudeBypassWithheld");
+  if (typed?.summaryRefused) return saidPart("feedProblemConversationUnsummarized");
   const rule = typed?.replyRefused && replyRuleSaid(typed.replyRefused);
   if (rule) return rule;
   if (typed?.cutOff?.class === "signed_out" && typed.access)
@@ -579,6 +586,12 @@ export function settleProblemSaid(error: string): SaidPart {
  * context limit's) and 429 (slow down).
  */
 const REFUSED_STATUS = String.raw`4(?!0[1378]|13|29)\d\d`;
+const WHOLE_REFUSED_STATUS = new RegExp(`^${REFUSED_STATUS}$`);
+
+/** A request's own HTTP status, by the rule its words are read with. */
+export function isRefusedStatus(status: number): boolean {
+  return WHOLE_REFUSED_STATUS.test(String(status));
+}
 
 /**
  * A provider's words for a request it refused, its HTTP 4xx where the
@@ -612,8 +625,9 @@ const MODEL_REFUSAL =
  * a new conversation, since its full one is never prompted again, or, when
  * the limit came again in that new one, that it stopped and what it is sent
  * next starts another (`conversationSpent`), or, for a window that cannot
- * hold any conversation, that it needs a larger one (`windowTooSmall`). Only a
- * crewmate's turn reads it: the first mate's own failure, which keeps its
+ * hold any conversation, that it needs a larger one (`windowTooSmall`). A
+ * conversation the provider refused to summarize says that instead of the
+ * limit, both times (`summaryRefused`). Only a crewmate's turn reads it: the first mate's own failure, which keeps its
  * full conversation after a second overflow, and a forge's answer keep
  * `plainProblem`'s words.
  */
@@ -629,12 +643,18 @@ export function crewProblemSaid(
 ): string | SaidPart {
   // Many providers word the limit in ways no rule below names (Pi's
   // `isContextOverflow` reads dozens), and a 400 beside them would read as a refusal.
-  if (typed?.contextOverflow)
-    return typed.windowTooSmall
-      ? saidPart("feedProblemCrewWindowTooSmall")
-      : typed.conversationSpent
-        ? saidPart("feedProblemCrewConversationStopped")
-        : CREW_CONVERSATION_FULL_LINE;
+  if (typed?.contextOverflow) {
+    if (typed.windowTooSmall) return saidPart("feedProblemCrewWindowTooSmall");
+    if (typed.summaryRefused)
+      return saidPart(
+        typed.conversationSpent
+          ? "feedProblemCrewUnsummarizedStopped"
+          : "feedProblemCrewUnsummarized",
+      );
+    return typed.conversationSpent
+      ? saidPart("feedProblemCrewConversationStopped")
+      : CREW_CONVERSATION_FULL_LINE;
+  }
   if (typed?.startShortage) return saidPart("feedProblemClientStartShortage");
   if (typed?.refused && !typed.cutOff && !typed.bypassWithheld) return PROVIDER_REFUSED_LINE;
   const line = plainProblemSaid(error, typed);
@@ -804,6 +824,7 @@ export function typedFailureOf(
     ...(replyRefused ? { replyRefused } : {}),
     ...(data.contextOverflow === true ? { contextOverflow: true as const } : {}),
     ...(data.windowTooSmall === true ? { windowTooSmall: true as const } : {}),
+    ...(data.summaryRefused === true ? { summaryRefused: true as const } : {}),
     // The full conversation's resume token, which `TaskTurns.conversationFull` compares.
     ...(typeof data.conversationSpent === "string" ? { conversationSpent: true as const } : {}),
     ...(data.startShortage === true ? { startShortage: true as const } : {}),

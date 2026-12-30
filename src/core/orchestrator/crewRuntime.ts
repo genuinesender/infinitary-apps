@@ -488,6 +488,8 @@ export type TaskRuntime = {
   lastTurnContextOverflow?: true;
   /** Beside `lastTurnContextOverflow`: no conversation on this model has room (`turn_failed`'s `windowTooSmall`). */
   lastTurnWindowTooSmall?: true;
+  /** Beside `lastTurnContextOverflow`: the provider refused to summarize the conversation (`turn_failed`'s `summaryRefused`). */
+  lastTurnSummaryRefused?: true;
   /** `lastTurnError` is the system refusing to start its client for want of room (`ClientStartShortage`). */
   lastTurnStartShortage?: true;
   /** `lastTurnError` is its computer's link refusing the prompt as longer than one frame. */

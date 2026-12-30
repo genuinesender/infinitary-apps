@@ -535,6 +535,7 @@
   "recordNoteCrewCommittedPersonal": "個人ワークスペースで {sha} をコミットしました",
   "recordNoteCrewCommittedPersonalTouched": "個人ワークスペースで {sha} をコミットしました（{files}）",
   "recordNoteCrewContextRenewed": "会話がモデルのコンテキストの上限に達したため、新しい会話で続けます。以前の会話は残っています",
+  "recordNoteCrewConversationUnsummarized": "会話を要約できなかったため、新しい会話で続けます。以前の会話は残っています",
   "recordNoteCrewCopyFrom": "{copy}。{ref} から開始します",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}。プロジェクトの現在のコミットから開始します",
   "recordNoteCrewCopyFromLatest": "{copy}。最新の {ref} から開始します",

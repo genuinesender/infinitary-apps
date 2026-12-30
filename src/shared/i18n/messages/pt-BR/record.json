@@ -575,6 +575,7 @@
   "recordNoteCrewCommittedPersonal": "fez o commit {sha} no espaço de trabalho pessoal",
   "recordNoteCrewCommittedPersonalTouched": "fez o commit {sha} no espaço de trabalho pessoal ({files})",
   "recordNoteCrewContextRenewed": "a conversa atingiu o limite de contexto do modelo, então continua em uma nova; a anterior fica guardada",
+  "recordNoteCrewConversationUnsummarized": "não foi possível resumir a conversa, então continua em uma nova; a anterior fica guardada",
   "recordNoteCrewCopyFrom": "{copy}, a partir de {ref}",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}, a partir do commit atual do projeto",
   "recordNoteCrewCopyFromLatest": "{copy}, a partir da versão mais recente de {ref}",

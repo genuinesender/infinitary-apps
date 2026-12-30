@@ -595,6 +595,7 @@
   "recordNoteCrewCommittedPersonal": "utworzono commit {sha} w osobistej przestrzeni roboczej",
   "recordNoteCrewCommittedPersonalTouched": "utworzono commit {sha} w osobistej przestrzeni roboczej ({files})",
   "recordNoteCrewContextRenewed": "rozmowa osiągnęła limit kontekstu modelu, więc praca toczy się dalej w nowej; wcześniejsza zostaje zachowana",
+  "recordNoteCrewConversationUnsummarized": "rozmowy nie udało się streścić, więc praca toczy się dalej w nowej; wcześniejsza zostaje zachowana",
   "recordNoteCrewCopyFrom": "{copy}; punkt wyjścia: {ref}",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}; punkt wyjścia: bieżący commit projektu",
   "recordNoteCrewCopyFromLatest": "{copy}; punkt wyjścia: najnowsza wersja gałęzi {ref}",

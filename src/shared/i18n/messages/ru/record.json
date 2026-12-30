@@ -595,6 +595,7 @@
   "recordNoteCrewCommittedPersonal": "создан коммит {sha} в личном рабочем пространстве",
   "recordNoteCrewCommittedPersonalTouched": "создан коммит {sha} в личном рабочем пространстве ({files})",
   "recordNoteCrewContextRenewed": "его разговор достиг предела контекстного окна модели, поэтому работа продолжается в новом разговоре; прежний сохранён",
+  "recordNoteCrewConversationUnsummarized": "не удалось сделать сводку его разговора, поэтому работа продолжается в новом; прежний сохранён",
   "recordNoteCrewCopyFrom": "{copy}, основа — {ref}",
   "recordNoteCrewCopyFromCurrentCommit": "{copy}, основа — текущий коммит проекта",
   "recordNoteCrewCopyFromLatest": "{copy}, основа — последняя версия {ref}",
