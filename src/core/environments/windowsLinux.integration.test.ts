@@ -443,3 +443,35 @@ it.skipIf(process.platform !== "win32" || RUNTIME !== "hyperv")(
   },
   OPEN_MS,
 );
+
+// Bug: a machine turned itself off as its lease ended, ssh waited for good for a word from it, and the
+// close of its task waited with it.
+it.skipIf(process.platform !== "win32" || RUNTIME !== "hyperv")(
+  "ends a command whose Hyper-V machine turned itself off",
+  async () => {
+    const state = join(process.env.WORKENV_DRIVER_STATE as string, "hyperv");
+    const runtime = new HyperV(state, GUEST, hostEnv);
+    const made = newContainer("while :; do sleep 60; done");
+    const { name } = made;
+    await runtime.create(made);
+    let child: ReturnType<typeof spawn> | undefined;
+    try {
+      await runtime.start(name);
+      const { vm } = JSON.parse(readFileSync(join(state, name, "kept.json"), "utf8")).more;
+      const key = join(state, name, "disk", "key");
+      const at = { ssh: gitSsh(hostEnv()) as string, vm, key };
+      const off = "systemctl poweroff --force --no-block; sleep 600";
+      const launch = sshLaunch(at, process.env.SystemRoot as string, ["sh", "-c", off]);
+      child = spawn(launch.command, launch.args, { env: hostEnv(), stdio: "ignore" });
+      let ended: number | null | undefined;
+      child.once("close", (code) => (ended = code));
+      await vi.waitUntil(() => ended !== undefined, { timeout: 120_000, interval: 200 });
+      expect(ended).toBe(255);
+      expect(await runtime.inspect(name)).toMatchObject({ running: false });
+    } finally {
+      child?.kill();
+      await runtime.remove(name);
+    }
+  },
+  OPEN_MS,
+);
