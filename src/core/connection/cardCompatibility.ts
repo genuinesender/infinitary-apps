@@ -350,6 +350,8 @@ export const CARD_LIVE_READS = contractChange("card-live-reads");
 
 /** A note Infinitary wrote from its own copy, marked `appNote` (`card-app-note.md`). */
 export const CARD_APP_NOTE = contractChange("card-app-note");
+/** Whether a listed card has a thread (`card-has-thread.md`). */
+export const CARD_HAS_THREAD = contractChange("card-has-thread");
 
 /** The app's own card answered by the crewmate that asked (`card-answered-by-crewmate.md`). */
 export const CARD_ANSWERED_BY_CREWMATE = contractChange("card-answered-by-crewmate");
@@ -825,6 +827,8 @@ export type CardReads = {
   modelEffort?: boolean;
   /** Whether the view reads `appNote` on Infinitary's own notes (`CARD_APP_NOTE`). */
   appNote?: boolean;
+  /** Whether the view reads `hasThread` on a listed card (`CARD_HAS_THREAD`). */
+  hasThread?: boolean;
 };
 
 function askedFor(asked: unknown, readsAskedReplied: boolean): unknown {
@@ -864,10 +868,12 @@ export function legacyCardSnapshot(value: unknown, reads: CardReads): unknown {
       actions,
       asked,
       appNote,
+      hasThread,
       ...card
     }) => ({
       ...card,
       ...(reads.appNote && appNote !== undefined ? { appNote } : {}),
+      ...(reads.hasThread && hasThread !== undefined ? { hasThread } : {}),
       ...(reads.modelEffort && modelEffort !== undefined ? { modelEffort } : {}),
       ...(asked !== undefined ? { asked: askedFor(asked, reads.askedReplied === true) } : {}),
       ...(!reads.planSteps && typeof card.body === "string"
@@ -915,7 +921,8 @@ function readsEveryCardField(reads: CardReads): boolean {
     reads.fseventsdAutomatic === true &&
     reads.askedReplied === true &&
     reads.modelEffort === true &&
-    reads.appNote === true
+    reads.appNote === true &&
+    reads.hasThread === true
   );
 }
 
