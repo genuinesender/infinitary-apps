@@ -731,6 +731,7 @@ fun PhoneWorkspace(
                     LocalWorkspaceFocus provides keys,
                     LocalStylusRoom provides onTop,
                     LocalCardOpeners provides cardOpeners,
+                    LocalBringing provides session.bringing.collectAsState().value,
                     LocalCardSize provides sizeControl,
                     LocalCardRowWidth provides if (maximized) contentWidth.coerceAtLeast(0f).dp else LocalCardRowWidth.current,
                 ) {
@@ -817,7 +818,7 @@ fun PhoneWorkspace(
 
         notice?.let { change ->
             LaunchedEffect(change.id) {
-                delay(4_000)
+                delay(8_000)
                 session.noticeShown(change)
             }
             Box(
