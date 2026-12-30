@@ -514,7 +514,7 @@ describe("a task that moves between computers that run work", () => {
       .poll(() => home.tasks.get("t-swapped")?.shape?.computer_move, { timeout: 15_000 })
       .toBeUndefined();
     await home.supervisor.sessions.interruptCrewmate("t-swapped", "cancel");
-    renameSync(there, `${there}-moved`);
+    renameSync(there, join(scratchDir("infinitary-moved-copy-"), "moved"));
     mkdirSync(there);
     writeFileSync(join(there, "plan.txt"), "typed by hand\n");
 

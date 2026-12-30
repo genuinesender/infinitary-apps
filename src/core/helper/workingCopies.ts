@@ -307,11 +307,16 @@ export class WorkingCopies {
     }
   }
 
-  /** Whether the task has a working copy here to retire: its folder, or its branch left with none. */
-  holdsCopy(task: string): boolean {
+  /** Whether the task's own folder is here; one a cleanup left as not its copy is not. */
+  hasOwnFolder(task: string): boolean {
     const folder = this.has(task);
     if (!folder) this.notCopies.delete(task);
-    return (folder && !this.notCopies.has(task)) || this.leftover(task);
+    return folder && !this.notCopies.has(task);
+  }
+
+  /** Whether the task has a working copy here to retire: its folder, or its branch left with none. */
+  holdsCopy(task: string): boolean {
+    return this.hasOwnFolder(task) || this.leftover(task);
   }
 
   /** The branch the home named for the task's working copy here, or null without one. */

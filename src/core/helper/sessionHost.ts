@@ -861,7 +861,7 @@ export class SessionHost {
     if (!copies) throw new Error("This computer keeps a task's work in its folder.");
     if (held.session || held.opening || held.state.running)
       throw new Error("This task's conversation is still open here.");
-    if (copies.has(held.task)) throw new Error("This task's working copy is still here.");
+    if (copies.hasOwnFolder(held.task)) throw new Error("This task's working copy is still here.");
     const tasks = this.options.tasks;
     // No folder is one removed already, or never made.
     if (tasks.has(held.task) && !held.state.closed)

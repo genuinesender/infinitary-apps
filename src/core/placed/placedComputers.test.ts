@@ -144,7 +144,7 @@ describe("leftovers on a computer that runs work", () => {
     await at.start("t-purged");
     await expect.poll(() => home.tasks.get("t-purged")?.activity).toBe("idle");
     const work = at.folders("t-purged").work;
-    renameSync(work, `${work}-moved`);
+    renameSync(work, join(scratchDir("infinitary-moved-copy-"), "moved"));
     mkdirSync(work);
     writeFileSync(join(work, "plan.txt"), "typed by hand\n");
 
@@ -682,7 +682,7 @@ describe("a closed task's files on a computer that runs work", () => {
     await at.start("t-swapped");
     await expect.poll(() => home.tasks.get("t-swapped")?.activity).toBe("idle");
     const work = at.folders("t-swapped").work;
-    renameSync(work, `${work}-moved`);
+    renameSync(work, join(scratchDir("infinitary-moved-copy-"), "moved"));
     mkdirSync(work);
     writeFileSync(join(work, "plan.txt"), "typed by hand\n");
 
