@@ -167,15 +167,17 @@ describe("mcp-sign-ins.json", () => {
     ]);
     expect(fileOf(root).signIns).toEqual([record("mcp-notes"), record("tried")]);
 
-    // A stop before the sign-ins file is replaced: nothing writes where a folder is.
-    const temp = join(root, `mcp-sign-ins.json.${process.pid}.tmp`);
-    mkdirSync(temp);
-    expect(() => store.write([record("mcp-notes"), ended])).toThrow();
-    expect(read()).toEqual([
-      ["mcp-notes", undefined],
-      ["tried", local],
-    ]);
-    rmdirSync(temp);
+    // A stop as either file is replaced: nothing writes where a folder is.
+    for (const file of ["mcp-sign-ins-ending.json", "mcp-sign-ins.json"]) {
+      const temp = join(root, `${file}.${process.pid}.tmp`);
+      mkdirSync(temp);
+      expect(() => store.write([record("mcp-notes"), ended]), file).toThrow();
+      expect(read(), file).toEqual([
+        ["mcp-notes", undefined],
+        ["tried", local],
+      ]);
+      rmdirSync(temp);
+    }
 
     store.write([record("mcp-notes"), ended]);
     expect(read()).toEqual([
