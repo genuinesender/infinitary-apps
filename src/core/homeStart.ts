@@ -17,6 +17,7 @@ import { claudeLoginFoldersOf } from "./quota/homeQuota";
 import type { ModelSlots } from "./routing/modelSlots";
 import { readStandIns } from "./standIns";
 import { StartTimings } from "./startTimings";
+import type { AppDatabase } from "./storage/db";
 import { assertSavedDataCompatible, openDatabaseForStart } from "./storage/db";
 import { adoptBundledGit } from "./workspace/bundledGit";
 
@@ -107,7 +108,9 @@ export async function openHomeStart({
   const claudeLoginFolders = () => claudeLoginFoldersOf(vault);
   // Checked at the top of this start, before anything could write to it.
   // Optional query index builds run after startCore returns (INF-9443, INF-9464).
-  const db = await openDatabaseForStart(paths.userData);
+  // On a typed record, since this function's declaration writes its return type out and
+  // TypeScript cannot name an inferred better-sqlite3 database there (TS4058).
+  const opened: { db: AppDatabase } = { db: await openDatabaseForStart(paths.userData) };
   startTimings.mark("database-open");
   return {
     startTimings,
@@ -124,10 +127,9 @@ export async function openHomeStart({
     claudeBackend,
     boardNewModels,
     claudeLoginFolders,
-    db,
+    ...opened,
     late,
     services: {
-      recordDatabase: db,
       auth,
       vault,
       codexSignedIn: (accountId) => vault.codexSignedIn(accountId),
