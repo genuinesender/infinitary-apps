@@ -211,7 +211,7 @@
     ]
   },
   "running": {
-    "about": "The turn the first mate runs with an interrupt drawn over it (src/shared/turnIntents.ts), which the phones do not offer. `shows` is the turn as drawn and `says` what the turn told says of the press.",
+    "about": "The turn the first mate runs with an interrupt drawn over it (src/shared/turnIntents.ts), which the phones send without drawing it at the press. `shows` is the turn as drawn and `says` what the turn told says of the press.",
     "cases": [
       {"name": "an interrupt reads as ending at once, and its quiet line goes", "intent": {"kind": "interruptTurn", "turn": "turn-boat"}, "running": {"id": "turn-boat", "offered": false, "quietMinutes": 3}, "shows": {"id": "turn-boat", "offered": true, "stopping": true}, "says": "lacks"},
       {"name": "a turn told as ending holds the interrupt", "intent": {"kind": "interruptTurn", "turn": "turn-boat"}, "running": {"id": "turn-boat", "offered": true, "stopping": true}, "shows": {"id": "turn-boat", "offered": true, "stopping": true}, "says": "holds"},
