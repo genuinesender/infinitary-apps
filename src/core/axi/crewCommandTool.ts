@@ -2,7 +2,13 @@ import { readFile } from "node:fs/promises";
 import { request } from "node:http";
 import { STOPS_COMMAND } from "@shared/leftoverPrograms";
 import { LOAD_COMMAND } from "@shared/loadCommand";
-import { type ContainerRuntime, isVirtualMachine, RUNTIME_APPS } from "@shared/runsIn";
+import {
+  CLOUD,
+  type ContainerRuntime,
+  type EnvironmentKind,
+  isVirtualMachine,
+  RUNTIME_APPS,
+} from "@shared/runsIn";
 import { Type } from "typebox";
 import { BROWSER_COMMAND } from "../browser/commandWords";
 import { hostPlatform } from "../platform";
@@ -550,8 +556,8 @@ type Place = "container" | "virtual machine";
 /** What holds the task, and its name as the person knows it. */
 type Placed = { runtime: ContainerRuntime } | { runtime: typeof CLOUD; name: string };
 // i18n-exempt: served to a crewmate's model in English
-const placeOf = (runtime: ContainerRuntime): Place =>
-  isVirtualMachine(runtime) ? "virtual machine" : "container";
+const placeOf = (runtime: EnvironmentKind): Place =>
+  runtime !== CLOUD && isVirtualMachine(runtime) ? "virtual machine" : "container";
 
 /**
  * Why a command may not run for a crewmate whose shell is in a container or a
@@ -633,7 +639,7 @@ export function containedCrewSpec(
     },
     instructions: {
       ...spec.instructions,
-      base: `${spec.instructions.base}\n\n${containerWords(environment.runtime, environment.inside ? filesInside() : SHARED_FILES)}`,
+      base: `${spec.instructions.base}\n\n${containerWords(environment, environment.inside ? filesInside() : SHARED_FILES)}`,
     },
   };
 }

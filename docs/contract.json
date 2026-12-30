@@ -12144,8 +12144,7 @@
                       "container",
                       "tart-linux",
                       "tart-macos",
-                      "wsl",
-                      "hyperv"
+                      "cloud"
                     ]
                   },
                   {
@@ -21838,10 +21837,6 @@
               "guests": {
                 "type": "boolean",
                 "const": true
-              },
-              "windows": {
-                "type": "boolean",
-                "const": true
               }
             },
             "required": [
@@ -21867,9 +21862,7 @@
                     "podman",
                     "container",
                     "tart-linux",
-                    "tart-macos",
-                    "wsl",
-                    "hyperv"
+                    "tart-macos"
                   ]
                 },
                 "state": {
@@ -21878,8 +21871,6 @@
                     "ready",
                     "stopped",
                     "missing",
-                    "needs-access",
-                    "needs-git",
                     "unsupported"
                   ]
                 }
@@ -245309,9 +245300,7 @@
                         "podman",
                         "container",
                         "tart-linux",
-                        "tart-macos",
-                        "wsl",
-                        "hyperv"
+                        "tart-macos"
                       ]
                     },
                     "resume": {
@@ -247439,9 +247428,7 @@
                     "podman",
                     "container",
                     "tart-linux",
-                    "tart-macos",
-                    "wsl",
-                    "hyperv"
+                    "tart-macos"
                   ]
                 }
               },
@@ -247490,9 +247477,7 @@
                         "podman",
                         "container",
                         "tart-linux",
-                        "tart-macos",
-                        "wsl",
-                        "hyperv"
+                        "tart-macos"
                       ]
                     },
                     "state": {
@@ -247501,8 +247486,6 @@
                         "ready",
                         "stopped",
                         "missing",
-                        "needs-access",
-                        "needs-git",
                         "unsupported"
                       ]
                     }
@@ -249201,9 +249184,7 @@
                     "podman",
                     "container",
                     "tart-linux",
-                    "tart-macos",
-                    "wsl",
-                    "hyperv"
+                    "tart-macos"
                   ]
                 }
               },
@@ -262879,10 +262860,6 @@
                 "guests": {
                   "type": "boolean",
                   "const": true
-                },
-                "windows": {
-                  "type": "boolean",
-                  "const": true
                 }
               },
               "required": [
@@ -262905,9 +262882,7 @@
                   "podman",
                   "container",
                   "tart-linux",
-                  "tart-macos",
-                  "wsl",
-                  "hyperv"
+                  "tart-macos"
                 ]
               },
               "state": {
@@ -262916,8 +262891,6 @@
                   "ready",
                   "stopped",
                   "missing",
-                  "needs-access",
-                  "needs-git",
                   "unsupported"
                 ]
               }

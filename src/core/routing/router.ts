@@ -258,8 +258,8 @@ export class Router {
       placedWork?: PlacedWorkScores;
       settings: SettingsStore;
       decisions: DecisionStore;
-      /** The runtime the task's commands run in, which some providers' own programs cannot enter. */
-      runsIn?: (taskId: string) => RunsIn;
+      /** What the task's commands run in, where some providers do not work (`backendEnters`). */
+      contained?: (taskId: string) => RunsIn;
       availableModels: () => PiModelRef[];
       /** Whether this Mac's pool is read, so an empty one is known empty. */
       poolRead?: () => boolean;
@@ -480,12 +480,10 @@ export class Router {
     const reader = shape.unsafe_data_reader === true;
     // Named by the captain, such a model still answers, so that the start
     // refuses it by its name (`refuseUncontained`) and never swaps it.
-    const runsIn = (options.taskId && this.options.runsIn?.(options.taskId)) || null;
+    const contained = options.taskId ? this.options.contained?.(options.taskId) : null;
     const enters = <T extends { provider: string }>(models: T[]): T[] =>
-      runsIn
-        ? models.filter((model) =>
-            providerEntersContainers(servedProviderOf(model.provider), runsIn),
-          )
+      contained
+        ? models.filter((model) => providerEnters(servedProviderOf(model.provider), contained))
         : models;
     const kept = <T extends { provider: string; id: string }>(models: T[]): T[] =>
       models.filter(

@@ -390,7 +390,7 @@ An optional capability is checked whenever a driver claims it, and reported as n
 [`drivers/container`](drivers/container/main.ts) drives the `docker`, `podman` and Apple `container` command lines.
 
 [`drivers/windows`](drivers/windows/main.ts) gives each environment a Linux of its own on a Windows PC, with `wsl.exe` or Hyper-V.
-Both need Node 24 and no package.
+They and the cloud driver need Node 24 and no package.
 
 | | Docker and Podman | Apple container | WSL | Hyper-V |
 | --- | --- | --- | --- | --- |

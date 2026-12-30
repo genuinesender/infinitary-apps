@@ -27,11 +27,11 @@ const mini: DeviceSignIns = {
 describe("Runs in's options", () => {
   const labels = (
     apps: Parameters<typeof RunsInControl>[0]["apps"],
-    repo: RepoView = project(null),
+    { repo = project(null), cloud = false }: { repo?: RepoView; cloud?: boolean } = {},
   ) =>
     [
       ...renderToStaticMarkup(
-        <RunsInControl repo={repo} apps={apps} onChoose={() => {}} />,
+        <RunsInControl repo={repo} apps={apps} cloud={cloud} onChoose={() => {}} />,
       ).matchAll(/<option[^>]*>([^<]*)</g),
     ].map((match) => match[1]);
 
@@ -74,7 +74,7 @@ describe("Runs in's options", () => {
         { runtime: "wsl", state: "unsupported" },
         { runtime: "hyperv", state: "unsupported" },
       ],
-      project(null, "wsl"),
+      { repo: project(null, "wsl") },
     );
     expect(shown.at(-1)).toBe("WSL\u2003only on Windows");
   });
@@ -95,13 +95,15 @@ describe("Runs in's options", () => {
   // INF-23026's approved design: "Runs in offers Working copy, the local containers and one Cloud
   // sandbox. No provider name can be chosen on a project."
   it("offer one cloud sandbox where the first mate's computer offers them", () => {
-    expect(labels(null, true)).toEqual([
+    expect(labels(null, { cloud: true })).toEqual([
       "Working copy",
       "Docker",
       "Podman",
       "Apple container",
       "Tart (Linux)",
       "Tart (macOS)",
+      "WSL",
+      "Hyper-V",
       "Cloud sandbox",
     ]);
   });

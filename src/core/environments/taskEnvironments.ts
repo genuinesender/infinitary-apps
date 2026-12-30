@@ -6,6 +6,7 @@ import {
   CLOUD,
   CONTAINER_RUNTIMES,
   type ContainerRuntime,
+  type EnvironmentKind,
   isVirtualMachine,
   isWindowsRuntime,
   RUNTIME_NAMES,
@@ -30,10 +31,13 @@ import type { LeftoverSweep } from "../tasks/leftoverPrograms";
 import { enterInside, forgetInside, type InsideCopy } from "../workspace/insideCopy";
 import { syncTaskClone, withCloneTurn } from "../workspace/taskClone";
 import { pathExists } from "../workspace/worktreeLink";
+import type { CloudHosts, Hosts } from "./cloudDriver";
+import type { MachineHooks } from "./cloudMachines";
 import { containerHost, enterText, holdsAny, PROGRAMS } from "./containerDriver";
 import { type ContainerRoom, holdRoom } from "./containerRoom";
 import { dialInside } from "./dialInside";
 import type { DriverHost, HostSpec } from "./driverHost";
+import { enterScript } from "./enterScript";
 import { newEnvironmentId, taskOfEnvironment } from "./environmentId";
 import { gitCarrier } from "./gitCarrier";
 import { insidePath, pathHere } from "./insidePaths";
@@ -65,7 +69,10 @@ const PROBE_MS = 5_000;
 
 // i18n-exempt: said to the first mate and an agent beside a failure's kind and field
 const WORDS = {
+  noCloud: "Only the first mate's computer runs work at a cloud provider, since it holds the key",
   gone: "This task's container or virtual machine is gone",
+  leaving:
+    "the person is disconnecting the account this sandbox runs in, so its work is on its way home",
   closed: "This task has closed",
   noRelay:
     "The image has neither perl nor BusyBox's nc, and git inside needs one of them to reach the code host",
@@ -430,6 +437,7 @@ export class TaskEnvironments {
     const { cwd, taskId, folders, lent = [] } = task;
     const copy = this.#copyIn(kept);
     const { start } = copy;
+    if (asleep) return { start, files: this.#filesIn(taskId, cwd, kept) };
     const inside = folders.map((folder) => insidePath(folder));
     // i18n-exempt: a shell script run inside
     await scriptInside(start, 'mkdir -p -- "$@"', inside);
@@ -464,9 +472,17 @@ export class TaskEnvironments {
   #filesIn(taskId: string, cwd: string, kept: Kept): TaskFiles {
     let files = this.#files.get(kept.id);
     if (!files) {
+      const { id } = kept;
+      const hosts = this.#host(kept);
+      const host = () => {
+        if (this.#resting.has(id)) return hosts.quiet;
+        const leaves = kept.runtime === CLOUD && this.#leaving.has(kept.connection);
+        return leaves ? hosts.look : hosts.work;
+      };
       files = new TaskFiles({
-        id: kept.id,
-        start: this.#copyIn(kept).start,
+        id,
+        // The app's commands are the crewmate's work too, such as one that reads a page served inside.
+        start: (command) => host().exec(id, command),
         cwd,
         ...(kept.entered ?? { kept: [], lent: [] }),
         note: join(this.#options.folderOf(taskId), CROSSED_FILE),
@@ -497,15 +513,19 @@ export class TaskEnvironments {
   async #end(taskId: string, kept: Kept): Promise<void> {
     const host = this.#hostOf(kept)?.work;
     if (host && kept.entered && !kept.home && (await found(host, kept))) {
-      const copy = this.#copyIn(kept);
-      const cwd = pathHere(copy.path);
-      if (!cwd) throw new Error(WORDS.noClone);
-      await this.#filesIn(taskId, cwd, kept).bringKept();
-      await syncTaskClone(cwd, { copy, whole: true });
+      await this.#bringHome(taskId, kept);
     }
     await host?.destroy(kept.id);
     this.#files.delete(kept.id);
     forgetInside(kept.id);
+  }
+
+  async #bringHome(taskId: string, kept: Kept): Promise<void> {
+    const copy = this.#copyIn(kept);
+    const cwd = pathHere(copy.path);
+    if (!cwd) throw new Error(WORDS.noClone);
+    await this.#filesIn(taskId, cwd, kept).bringKept();
+    await syncTaskClone(cwd, { copy, whole: true });
   }
 
   /** Brings all that only a machine holds here before it stops, and notes it when no command has run since. */
@@ -516,9 +536,7 @@ export class TaskEnvironments {
     if (kept?.id !== id || !kept.entered || kept.home) return;
     this.#resting.add(id);
     try {
-      const copy = this.#copyIn(kept);
-      await this.#filesIn(taskId, kept).bringKept();
-      await syncTaskClone(copy.path, { copy, whole: true });
+      await this.#bringHome(taskId, kept);
     } finally {
       this.#resting.delete(id);
     }
@@ -569,11 +587,16 @@ export class TaskEnvironments {
   async #writeEnter(taskId: string, kept: Kept, parameters: readonly string[]): Promise<string> {
     const path = this.#enterPath(taskId);
     await mkdir(join(this.#options.stateDir, "enter"), { recursive: true, mode: 0o700 });
-    const { runtime } = task;
-    const { scriptsDir, stateDir } = this.#options;
     // The clone is the person's, and a command inside can run as root.
     const settings = [...parameters, "'safe.directory=*'"];
-    const text = await enterText({ runtime, stateDir, scriptsDir }, id, settings);
+    const text =
+      kept.runtime === CLOUD
+        ? enterScript({
+            face: this.#account(kept.connection)?.enter ?? [],
+            id: kept.id,
+            parameters: settings,
+          })
+        : await enterText({ ...this.#options, runtime: kept.runtime }, kept.id, settings);
     const draft = `${path}.${randomUUID().slice(0, 8)}`;
     await writeFile(draft, text, { mode: 0o700 });
     await chmod(draft, 0o700);
@@ -689,8 +712,8 @@ export class TaskEnvironments {
     if (!live) return undefined;
     const { provider } = await live.hosts.work.facts();
     return {
-      name: RUNTIME_NAMES[live.runtime],
-      ...(isVirtualMachine(live.runtime) && { guest: true }),
+      name: live.name,
+      ...(live.task.runtime !== CLOUD && isVirtualMachine(live.task.runtime) && { guest: true }),
       ...(provider === null ? {} : { provider }),
       exec: (command, values) => live.hosts.work.exec(live.id, command, values),
     };
@@ -802,32 +825,18 @@ export class TaskEnvironments {
       asked.add(command);
       if (!(await pathExists(join(stateDir, command)))) continue;
       const { state } = await this.fact(runtime);
-      if (state !== "ready") {
-        const { stateDir } = this.#options;
-        const left = isWindowsRuntime(runtime)
-          ? await holdsAny({ runtime, stateDir })
-          : state === "stopped";
-        if (left) unanswered.push(runtime);
-        continue;
-      }
-      const host = this.#host(runtime);
-      for (const { id } of await host.list()) {
-        const taskId = id.slice(0, id.lastIndexOf("-"));
-        await this.#inTurn(taskId, async () => {
-          if (isOpen(taskId)) return;
-          const kept = await readKept(this.#keptFile(taskId));
-          if (kept?.id !== id) return host.destroy(id);
-          try {
-            await this.#end(taskId, kept);
-            await this.#forget(taskId);
-          } catch (error) {
-            // Its work is still in it, and the next start tries again.
-            unanswered.push(runtime);
-            // i18n-exempt: a log line
-            this.#options.log?.(`${id} stays: ${String(error)}`);
-          }
-        });
-      }
+      const left = isWindowsRuntime(runtime)
+        ? state !== "ready" && (await holdsAny({ runtime, stateDir }))
+        : state === "stopped";
+      if (left) unanswered.push(runtime);
+      if (state === "ready") await clean({ runtime });
+    }
+    const accounts: string[] = await readdir(join(stateDir, CLOUD)).catch(() => []);
+    // No keys here, so nobody can ask what these accounts hold. Their machines stop by their own leases.
+    if (!cloud && accounts.length) unanswered.push(CLOUD);
+    for (const connection of cloud?.connections() ?? []) {
+      if (!accounts.includes(connection)) continue;
+      await clean({ runtime: CLOUD, connection }).catch(() => unanswered.push(CLOUD));
     }
     return unanswered;
   }

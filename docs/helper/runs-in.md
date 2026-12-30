@@ -4,6 +4,8 @@ A project's Runs in stands under Runs on and says where its commands run on the 
 in a working copy, a local container or a virtual machine, or on a Windows PC in a Linux of WSL's or Hyper-V's (`docs/worker-environments.md`, "In the app").
 The home asks that computer for the runtime as a required program when it compares computers, and sends Runs in with the order for the working copy and with the open of the conversation.
 That computer checks its own runtime before it makes anything, and answers `preparation-failed` with what it found, which the home words with the computer's name.
+A project whose commands run in a cloud sandbox runs on the first mate's computer whatever Runs on says, since only that one keeps the providers' keys,
+and its tasks are sent to no other computer (`runsHereOnly`, `src/shared/repos.ts`).
 A computer whose Infinitary does not list the change is not sent such a task,
 by `runsInChange` in `src/core/placed/placedSpecs.ts`:
 `project-runs-in` for a container,

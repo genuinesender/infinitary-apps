@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { expect, test } from "@playwright/test";
 import { captainTurn, renderWake } from "../../src/core/orchestrator/wakes";
 import * as m from "../../src/shared/i18n/messages.generated";
-import { pathWithStoppedPodman } from "../helpers/podmanStandIn";
+import { scratchDir } from "../helpers/scratchDirs";
 import { waitForFirstmateIdle } from "./crew";
 import { builtAppDir, type LaunchedApp, launchApp } from "./launch";
 import { openProject, projectLine, taskWorktrees } from "./projects";

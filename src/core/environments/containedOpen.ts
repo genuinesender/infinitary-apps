@@ -1,4 +1,6 @@
 import { mkdir } from "node:fs/promises";
+import { backendEnters } from "@shared/providers";
+import { CLOUD } from "@shared/runsIn";
 import { SaidError } from "../../shared/i18n/saidError";
 import { containedCrewSpec } from "../axi/crewCommandTool";
 import { APP_COMMAND_TOOL_NAME } from "../axi/names";
@@ -7,9 +9,8 @@ import type { BoundTool, ToolOutput } from "../session/tools";
 import { type BranchApart, syncTaskClone } from "../workspace/taskClone";
 import { PROJECT_BRANCH_REF } from "../workspace/workspaceRefs";
 import { PathsInText } from "./insidePaths";
-import { backendRefusal, runtimeRefusal } from "./runtimeFacts";
-import type { TaskEnvironments } from "./taskEnvironments";
-import type { TaskFiles } from "./taskFiles";
+import { notEntered } from "./runtimeFacts";
+import type { InsideTaskFiles, TaskEnvironments } from "./taskEnvironments";
 
 // i18n-exempt: said to the first mate and an agent as an open's failure
 const NOT_HERE =
@@ -29,8 +30,8 @@ export async function containedOpen(
   const { runsIn: runtime } = spec;
   if (!runtime) return spec;
   if (!environments) throw new Error(NOT_HERE);
-  const kept = backendRefusal(runtime, spec.binding.backend);
-  if (kept) throw new SaidError(kept);
+  const { backend } = spec.binding;
+  if (!backendEnters(backend, runtime)) throw new SaidError(notEntered(runtime, backend));
   // A runtime makes a missing shared folder itself, as root on some computers.
   for (const folder of folders) await mkdir(folder, { recursive: true, mode: 0o700 });
   const { name, enter, inside } = await environments

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { NEEDS_ACCESS, NEEDS_GIT } from "../../../worker-environments/drivers/windows/hyperv.ts";
 import { EnvironmentError } from "../../../worker-environments/lib/protocol.ts";
-import { refuseUncontained, runtimeFact } from "./runtimeFacts";
+import { refuseUncontained, runtimeFact, runtimeRefusal } from "./runtimeFacts";
 
 // INF-18976's goal: every computer reports "its runtimes as typed facts", a missing runtime
 // "refuses the start, says what passes", and Antigravity's crewmates are refused "by name".

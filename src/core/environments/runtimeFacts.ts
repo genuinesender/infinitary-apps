@@ -1,8 +1,10 @@
 import { arch } from "node:os";
-import { backendEnters, backendForProvider } from "@shared/providers";
+import { type BackendId, backendEnters, backendForProvider } from "@shared/providers";
 import { servedProviderOf } from "@shared/quota";
 import {
+  CLOUD,
   type ContainerRuntime,
+  type EnvironmentKind,
   isGuest,
   isVirtualMachine,
   isWindowsRuntime,
@@ -19,6 +21,7 @@ import { hostEnv } from "../hostEnv";
 import { hostPlatform } from "../platform";
 import { onSearchPath } from "../userBin";
 import { PROGRAMS } from "./containerDriver";
+import type { TaskEnvironments } from "./taskEnvironments";
 
 /** How long a runtime's own program may take to say how it is before it counts as not answering. */
 export const FACT_MS = 10_000;
@@ -100,9 +103,10 @@ const SETS_UP: Readonly<Record<WindowsRuntime, string>> = {
 const GIVES_ACCESS = asAdministrator(JOINS_GROUP);
 
 /**
- * Refuses a task its runtime cannot hold, before anything of it is made: a
- * provider whose program cannot work there, or a runtime not ready here.
- * Without `environments`, another computer answers for its own runtime.
+ * Refuses a task its environment cannot hold, before anything of it is made:
+ * a provider that does not work there (`backendEnters`), or an environment that
+ * is not ready here. Without `environments`, another computer answers for its
+ * own runtime.
  */
 export async function refuseUncontained(
   runtime: EnvironmentKind,
@@ -110,15 +114,16 @@ export async function refuseUncontained(
   environments: Pick<TaskEnvironments, "refusal"> | undefined,
   taskId: string,
 ): Promise<void> {
-  const kept = provider && backendRefusal(runtime, backendForProvider(servedProviderOf(provider)));
-  if (kept) throw new SaidError(kept);
-  const refused = environments && runtimeRefusal(await environments.fact(runtime), null);
+  const backend = provider && backendForProvider(servedProviderOf(provider));
+  if (backend && !backendEnters(backend, runtime))
+    throw new SaidError(notEntered(runtime, backend));
+  const refused = await environments?.refusal(runtime, taskId);
   if (refused) throw new SaidError(refused);
 }
 
-/** Why a backend cannot work in this runtime, or nothing where it can (`backendEnters`). */
-export function backendRefusal(runtime: ContainerRuntime, backend: string): SaidPart | undefined {
-  if (backendEnters(backend, runtime)) return undefined;
+/** What a person reads when a backend does not work in the task's environment (`backendEnters`). */
+export function notEntered(runtime: EnvironmentKind, backend: BackendId): SaidPart {
+  if (runtime === CLOUD) return saidPart("crewmateCloudOtherModel");
   if (backend === "claude")
     return saidPart("crewmateContainerNoClaude", { runtime: RUNTIME_APPS[runtime] });
   return saidPart(

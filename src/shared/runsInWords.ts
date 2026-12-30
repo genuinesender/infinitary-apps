@@ -1,6 +1,7 @@
 import * as m from "./i18n/messages.generated";
 import {
-  containerRuntimeSchema,
+  CLOUD,
+  environmentKindSchema,
   isGuest,
   isWindowsRuntime,
   RUNTIME_NAMES,

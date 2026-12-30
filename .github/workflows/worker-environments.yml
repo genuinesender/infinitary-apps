@@ -3,10 +3,12 @@ name: worker-environments
 # The worker environments standard's check kit (docs/worker-environments.md,
 # "The kit on every change"): each pushed task branch and pull request that
 # touches the standard, the app's driver host or a driver runs it against the
-# container driver on Docker and on Podman and the Windows driver on WSL and on
-# Hyper-V, and beside it a crewmate's journey through a container of each ("The
-# container journey") and a task's Linux on Windows through the app's own code.
-# It holds no secret and publishes nothing.
+# container driver on Docker and on Podman, the Windows driver on WSL and on
+# Hyper-V, and the cloud driver over each provider's published requests
+# answered on the machine itself, and beside it a crewmate's journey through a
+# container of each ("The container journey") and a task's Linux on Windows
+# through the app's own code. It reaches no provider, holds no secret and
+# publishes nothing.
 # A pushed task branch runs it through ci.yml, which calls it when the
 # branch's own files are on the list below (scripts/own-files-checks.ts).
 on:

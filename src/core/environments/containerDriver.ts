@@ -19,6 +19,7 @@ import { WindowsExec } from "../../../worker-environments/drivers/windows/exec.t
 import { KeptFolders } from "../../../worker-environments/drivers/windows/kept.ts";
 import { WINDOWS_RUNTIMES } from "../../../worker-environments/drivers/windows/runtimes.ts";
 import type { Platform } from "../../../worker-environments/lib/protocol.ts";
+import type { Handlers } from "../../../worker-environments/lib/serve.ts";
 import { hostEnv } from "../hostEnv";
 import { type Connection, DriverHost, type DriverHostOptions } from "./driverHost";
 import { enterScript, windowsEnterScript } from "./enterScript";

@@ -6,8 +6,9 @@ const windowsRuntimeSchema = z.enum(["wsl", "hyperv"]);
 /**
  * Where a project's crewmates run their commands (docs/worker-environments.md):
  * `null` is a working copy on the computer, the default, and each other name is
- * the local program that holds a container, or a virtual machine or a Linux of
- * its own, for each task.
+ * what holds an environment for each task: a local program with a container, a
+ * virtual machine or a Linux of its own, or a cloud sandbox at whichever
+ * connected provider takes the task (`cloudSandboxes.ts`).
  */
 export const containerRuntimeSchema = z.enum([
   "docker",

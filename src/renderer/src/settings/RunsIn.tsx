@@ -3,6 +3,7 @@ import * as m from "@shared/i18n/messages.generated";
 import { AUTOMATIC_COMPUTER } from "@shared/placement";
 import { type RepoView, runsHereOnly } from "@shared/repos";
 import {
+  CLOUD,
   CONTAINER_RUNTIMES,
   type ContainerRuntime,
   isGuest,
@@ -86,8 +87,9 @@ export function ProjectRunsIn({
  * A project's Runs in (design skill `components/devices/RunsIn`;
  * docs/worker-environments.md, "In the app"): whether its next task's
  * commands run in a working copy on the computer, in a local container, in a
- * virtual machine on a Mac, or on a Windows PC in a Linux of its own. A
- * value this build does not know stays shown, as an option of its own.
+ * virtual machine on a Mac, on a Windows PC in a Linux of its own, or in a
+ * cloud sandbox, at whichever provider the person connected. A value this
+ * build does not know stays shown, as an option of its own.
  */
 export function RunsInControl({
   repo,
@@ -135,6 +137,7 @@ export function RunsInControl({
       {onWindows.length > 0 && (
         <optgroup label={m.settingsProjectsRunsInWindows()}>{options(onWindows)}</optgroup>
       )}
+      {(cloud || chosen === CLOUD) && <option value={CLOUD}>{runsInLabel(CLOUD)}</option>}
       {unknown && (
         <option value={chosen} disabled>
           {runsInLabel(chosen)}

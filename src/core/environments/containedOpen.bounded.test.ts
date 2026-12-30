@@ -31,7 +31,7 @@ import { runtimeRefusal } from "./runtimeFacts";
 // Integration budget: some twenty short real shells.
 vi.setConfig({ testTimeout: 30_000 });
 
-const RUNS_IN: RunsIn[] = [null, ...CONTAINER_RUNTIMES];
+const RUNS_IN: RunsIn[] = [null, ...CONTAINER_RUNTIMES, "cloud"];
 /** Where Claude works on no task: "Claude and Antigravity take no tasks there" (the release note of WSL and Hyper-V). */
 const NOT_CLAUDE: RunsIn[] = ["wsl", "hyperv"];
 const BINDINGS: SessionBinding[] = [
@@ -130,7 +130,7 @@ describe("a crewmate's session on a task that may have a container", () => {
             );
             const works =
               binding.backend === "pi" ||
-              (binding.backend === "claude" && !NOT_CLAUDE.includes(runsIn));
+              (binding.backend === "claude" && runsIn !== "cloud" && !NOT_CLAUDE.includes(runsIn));
             const opens = !runsIn || (kind === "opens" && works);
             expect(opened instanceof Error, label).toBe(!opens);
             const outcome = !opens ? "refused" : runsIn ? "in the container" : "on the computer";
@@ -142,8 +142,8 @@ describe("a crewmate's session on a task that may have a container", () => {
           }
     expect(outcomes).toEqual({
       "on the computer": 24,
-      "in the container": 24,
-      refused: 144,
+      "in the container": 26,
+      refused: 166,
     });
   });
 

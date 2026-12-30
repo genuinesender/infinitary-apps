@@ -32,7 +32,9 @@ export type Check = {
 
 /** Leases long enough to be renewed over the way to the provider, and how long its end may take to show. */
 const lease = ({ facts }: Bench) =>
-  facts.capabilities.paid ? { seconds: 40, late: 90 } : { seconds: 6, late: 10 };
+  facts.capabilities.paid
+    ? { seconds: 40, late: 90, renewMs: 10_000 }
+    : { seconds: LEASE_SECONDS, late: 10, renewMs: 1500 };
 
 // With whatever a base has: BusyBox's programs, or a fuller system's.
 const LISTENS = (port: number) =>
@@ -882,7 +884,7 @@ const rules: Check[] = [
     title: "A lease ends the environment unless renewed, with no driver running",
     claimed: (facts) => ["environment", "provider"].includes(facts.capabilities.lease),
     async run(bench) {
-      const seconds = LEASE_SECONDS;
+      const { seconds, late, renewMs } = lease(bench);
       const renews = bench.facts.capabilities.methods.includes("lease/renew");
       const spec = bench.spec({ lease: { seconds } });
       let renewing: Promise<unknown> | undefined;
@@ -893,7 +895,7 @@ const rules: Check[] = [
           renewing = bench.connection.request("lease/renew", { id: made.id, owner: bench.owner });
           renewing.catch(() => {});
         };
-        if (renews) timer = setInterval(renew, 1500);
+        if (renews) timer = setInterval(renew, renewMs);
         return made;
       });
       try {
@@ -910,7 +912,7 @@ const rules: Check[] = [
             throw error;
           }
         };
-        await until(ended, seconds + 10, "the end of the lease");
+        await until(ended, seconds + late, "the end of the lease");
         await renewing;
         const listed = await bench.list();
         const ready = (id: string) => listed.some((one) => one.id === id && one.state === "ready");
@@ -955,7 +957,7 @@ const rules: Check[] = [
       capabilities.methods.includes("environment/start") &&
       (capabilities.lease !== "none" || isolation === "vm"),
     async run(bench) {
-      const seconds = LEASE_SECONDS;
+      const { seconds, late } = lease(bench);
       const leased = bench.facts.capabilities.lease !== "none";
       const { id } = await bench.create(bench.spec(leased ? { lease: { seconds } } : {}));
       await bench.sh(id, "echo kept >kept.txt");

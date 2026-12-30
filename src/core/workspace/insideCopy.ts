@@ -29,6 +29,8 @@ export type InsideCopy = {
   start: Start;
   /** Git's address for the copy, with git's own `options` for the side inside. */
   address: (options?: readonly string[]) => Promise<string>;
+  /** The clone here already holds all it does, and it has stopped: reading it would start it for nothing. */
+  home?: boolean;
 };
 
 type Find = (taskId: string) => Promise<InsideCopy | undefined>;

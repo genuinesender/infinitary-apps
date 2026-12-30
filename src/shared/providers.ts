@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ANTIGRAVITY_PROVIDER_ID, ANTIGRAVITY_SIGN_IN_WARNING } from "./antigravity.ts";
 import { type CrewSpeed, SPEED_NAMES } from "./crewSpeed.ts";
-import { type ContainerRuntime, isWindowsRuntime } from "./runsIn.ts";
+import { CLOUD, type EnvironmentKind, isWindowsRuntime } from "./runsIn.ts";
 
 /**
  * The offered provider catalog: Codex, xAI, Claude, Kimi Code, GitHub
@@ -628,19 +628,21 @@ export function providerFencesReaders(id: string): boolean {
 }
 
 /**
- * Whether a backend works on a task whose commands run in this runtime
+ * Whether a backend works on a task whose commands run in this environment
  * (docs/worker-environments.md, "In the app"). Antigravity's program runs its
  * commands on the computer. A Linux on Windows shares no file with Claude's own
  * tools, and the app's that stand in for them inside (`ClaudeInsideTools`)
- * know no path of Windows.
+ * know no path of Windows. A cloud sandbox takes Pi alone, since those tools
+ * have not been tried on a provider's machine.
  */
-export function backendEnters(backend: string, runtime: ContainerRuntime): boolean {
-  return backend !== "antigravity" && !(backend === "claude" && isWindowsRuntime(runtime));
+export function backendEnters(backend: BackendId, kind: EnvironmentKind): boolean {
+  if (kind === CLOUD) return backend === "pi";
+  return backend !== "antigravity" && !(backend === "claude" && isWindowsRuntime(kind));
 }
 
-/** The same of a provider; routing leaves the others out. */
-export const providerEntersContainers = (id: string, runtime: ContainerRuntime): boolean =>
-  backendEnters(backendForProvider(id), runtime);
+/** The same by a provider's id, so that a task is never routed to a model that could not work there. */
+export const providerEnters = (id: string, kind: EnvironmentKind): boolean =>
+  backendEnters(backendForProvider(id), kind);
 
 /** Providers whose accounts ride Pi's in-process runtime. */
 export function isPiProvider(id: string): boolean {

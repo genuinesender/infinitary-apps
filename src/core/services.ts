@@ -503,7 +503,7 @@ async function buildServices(
     placedWork,
     ledger,
     tasks,
-    runsIn: (taskId) => {
+    contained: (taskId) => {
       const task = tasks.get(taskId);
       return task ? runsInOf(task, task.repoId ? repos.get(task.repoId) : undefined) : null;
     },

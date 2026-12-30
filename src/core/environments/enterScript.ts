@@ -16,7 +16,7 @@ const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 
 // i18n-exempt: a shell script
 const opening = (shell: string, parameters: readonly string[]) => `#!${shell}
-# Written by Infinitary: runs a command in this task's container, as bash -c
+# Written by Infinitary: runs a command in this task's environment, as bash -c
 # would on the computer. enter -c <command>
 if [ "$1" != -c ] || [ $# -ne 2 ]; then
   echo "enter -c <command>" >&2

@@ -3,8 +3,7 @@
 Infinitary drafts an open standard for the places an agent orchestrator's workers run: containers, virtual machines and cloud sandboxes.
 The standard's own text is `worker-environments/README.md`, and it speaks to every orchestrator, not to this app.
 This page owns how the app holds to it.
-A project can keep its crew's commands in a local container, in a virtual machine on a Mac, or on a Windows PC in a Linux of WSL's or Hyper-V's (below, "In the app").
-Cloud sandboxes have no place in the app yet.
+A project can keep its crew's commands in a local container, in a virtual machine on a Mac, or on a Windows PC in a Linux of WSL's or Hyper-V's (below, "In the app"), or in a cloud sandbox ("Cloud sandboxes").
 
 ## What is where
 
@@ -19,8 +18,10 @@ Cloud sandboxes have no place in the app yet.
 - `worker-environments/helpers/`: the scripts an orchestrator copies inside, in shell and one in Perl, for the journal, for a carried service and for one connection to a port inside.
 - `worker-environments/drivers/container/`: the driver for the `docker`, `podman` and Apple `container` command lines.
 - `worker-environments/drivers/tart/`: Tart's virtual machines behind that same driver, which reaches a runtime only through the `Runtime` type in `container/runtimes.ts`.
+- `worker-environments/drivers/cloud/`: the driver for E2B, boat.dev and Agent37, one file for each provider.
 - `worker-environments/drivers/windows/`: WSL and Hyper-V behind it too (below, "A Linux on Windows").
 - `worker-environments/drivers/exec-face.sh`: what the exec faces of the container and Tart drivers share.
+- `worker-environments/drivers/exec-arguments.sh`: how every exec face reads its arguments.
 - `worker-environments/kit/`: the checks that run against any driver.
 - `src/core/environments/driverHost.ts`: the one way the app's code reaches a driver.
 - `src/core/environments/taskEnvironments.ts`: the environments of one computer's tasks.
@@ -137,8 +138,10 @@ the default,
 a local container on Docker,
 Podman or Apple `container`,
 a Linux or macOS virtual machine on Tart,
-or on a Windows PC a Linux of WSL's or Hyper-V's.
-What follows calls each of them a container, and says where another differs.
+on a Windows PC a Linux of WSL's or Hyper-V's,
+or a cloud sandbox at E2B,
+boat.dev or Agent37.
+What follows calls each local one a container, and says where another differs.
 A repository's `.infinitary/settings.json` never sets it, and one that names it is refused (`docs/project-files.md`).
 A task settles its own in the write that begins its start (`TaskStarts.claimForDispatch`),
 and `runsInOf` in `src/core/tasks/taskRunsIn.ts` is the one reader,
@@ -242,7 +245,7 @@ and the container never writes to the project.
 A task's working copy is in one of the standard's two places.
 `shared` is the one above: the clone's folder appears inside, and it is what a task gets wherever its driver can share a folder.
 `inside` shares no folder at all, for an environment that is not on this computer's disk.
-`TaskEnvironments` takes it where the driver cannot share, which is every virtual machine, and WSL.
+`TaskEnvironments` takes it where the driver cannot share, which is every virtual machine, WSL and every cloud provider.
 The stand-in `INFINITARY_WORKSPACE_INSIDE=1` of a development build puts a container's task there too.
 
 A session on Claude or Pi works in either place, though only Pi's goes to a cloud provider; Antigravity runs on the computer alone.
@@ -495,6 +498,18 @@ The rules that must hold in every order of events are bounded checks:
 and `src/core/environments/driverHost.bounded.test.ts` the real host over a careless driver.
 `tests/helpers/everyOrder.ts` lets one waiting step through at a time and tries every choice.
 The driver's checks let the actors run between choices only until their promise jobs are done (`settle: "microtasks"`), since the memory runtime answers through promises alone.
+
+Four are for cloud sandboxes.
+`src/core/environments/cloudSandboxes.bounded.test.ts` checks that no order of connecting,
+allowing,
+pausing,
+removing and working sends a project's code to an account the person did not allow,
+passes an account's limit,
+or leaves a machine or a key behind Remove.
+Its machines hold no work: how that comes home, and what stays when it cannot, are examples in `cloudTask.integration.test.ts`.
+`src/core/storage/cloudSpending.bounded.test.ts` checks that no order of reserving, settling and ending passes the monthly limit,
+`src/core/environments/cloudMachines.bounded.test.ts` that no order of work, reading, time, a restart, a failed request and changed limits gives a machine more time or cost than the person allows,
+and `tests/worker-environments/cloudDriver.bounded.test.ts` holds the cloud driver to the container driver's rules.
 
 Rules over values with no useful limit are property tests with a fixed seed:
 

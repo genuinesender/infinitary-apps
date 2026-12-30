@@ -106,19 +106,18 @@ try {
   await perform(FIRST);
   if (outcomes.get(FIRST.id)?.outcome === "passed") {
     for (const check of SHARED) await perform(check);
-    if (beside === undefined) {
+    await perform(LAST);
+    if (values["one-by-one"] || beside !== undefined) {
+      for (const check of APART) {
+        await perform(check);
+        await bench.cleanUp();
+      }
+    } else {
       const left = [...APART];
       const next = async () => {
         for (let check = left.shift(); check; check = left.shift()) await perform(check);
       };
       await Promise.all(Array.from({ length: availableParallelism() }, next));
-      await perform(LAST);
-    } else {
-      await perform(LAST);
-      for (const check of APART) {
-        await perform(check);
-        await bench.cleanUp();
-      }
     }
   }
 } finally {
