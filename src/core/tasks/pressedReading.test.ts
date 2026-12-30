@@ -49,6 +49,28 @@ function harbor(): TaskProtocolFixture {
   });
   seed("shelved", { status: "idle" });
   tasks.starts.setQueued("shelved", "unqueue-task", { ...BY, reason: "later" });
+  seed("saved-plan", { status: "idle" });
+  tasks.starts.setQueued("saved-plan", "unqueue-task", BY);
+  f.putOffs.push({
+    card: {
+      id: "plan",
+      taskId: "saved-plan",
+      author: "crewmate",
+      priority: 50,
+      title: "Plan: charts that load faster",
+      meta: "",
+      body: "<p>Load the charts in pages.</p>",
+      actions: [{ id: "build", label: "Approve and build", default: true }],
+      status: "ready",
+      createdAt: f.clock(),
+    },
+    putOff: {
+      action: "save",
+      until: { kind: "word", backlog: true },
+      at: f.clock(),
+      task: "saved-plan",
+    },
+  });
   seed("interrupted", { status: "interrupted" });
   return f;
 }
@@ -66,7 +88,7 @@ function keptWrongly(drawn: TaskView, home: TaskView): string[] {
 }
 
 const UNSTARTED = ["for-start", "behind-work", "queued-behind-work", "failed-start", "filing"];
-const STARTED = ["running", "shelved", "interrupted"];
+const STARTED = ["running", "shelved", "saved-plan", "interrupted"];
 
 describe("a press is drawn as the home then reads it", () => {
   for (const [kind, ids] of [

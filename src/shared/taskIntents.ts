@@ -147,6 +147,7 @@ const closing = (
   blockedSince: undefined,
   backlogSince: undefined,
   backlogStop: undefined,
+  savedPlan: undefined,
   captainWait: undefined,
   answerNoteId: undefined,
   answerSince: undefined,

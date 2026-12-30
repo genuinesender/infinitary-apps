@@ -613,14 +613,14 @@ test("Start now on a task that waits for room is drawn before the link carries i
       await pressInBoard(boardViewTab(page, "board"));
       const tile = boardTile(page, second.key);
       await expect(tile).toHaveAttribute("data-board-lane", "queued");
-      await expect(tile).not.toHaveAccessibleName(/· Starting/);
+      await expect(tile).not.toHaveAccessibleName(/, Starting/);
       await boardMove(page, second.key, "start");
       await page.keyboard.press("Enter");
       const asking = boardConfirm(page, second.key);
       await expect(asking.card).toHaveAttribute("data-board-confirm", "start-anyway");
       link.hold("to the home");
       await pressKey(asking.go, "Enter");
-      await expect(tile).toHaveAccessibleName(/· Starting/);
+      await expect(tile).toHaveAccessibleName(/, Starting/);
       expect((await second.detail()).startAttempt).toBeUndefined();
       link.release();
       await expectState(second, "started");
