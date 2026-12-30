@@ -388,10 +388,11 @@ import XCTest
     }
     /// The same ask, "the very bottom", with the reach line under the bar leaving as the words come to rest at their end, or
     /// in the last frame of their bounce, 0.7 points past it: UIKit puts them at the new end, 22.6 points up, as the scroller
-    /// grows, and the hold moved them by it once more.
+    /// grows, and the hold moved them by it once more. A phone too busy to draw for 0.4 seconds, or a second hold taking the
+    /// first one's place after them, changes nothing.
     func testALineLeavingUnderWordsAtTheirEndKeepsThemThere() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        for past in [0, 0.7] {
+        for (past, busy, replaced) in [(0, 0, false), (0.7, 0, false), (0, 0.4, false), (0, 0.4, true)] {
             let window = UIWindow(windowScene: scene)
             window.frame = CGRect(x: 0, y: 0, width: width, height: 852)
             let page = TouchedScroller(frame: CGRect(x: 0, y: 135.6, width: width, height: 585.4))
@@ -407,12 +408,15 @@ import XCTest
             page.contentOffset.y = end(of: page) + past
             page.coasts = past > 0
             var held = true
-            hold.hold(by: -22.6, follows: true, for: 0.2) { held = false }
+            hold.hold(by: -22.6, follows: true, for: 0.6) { held = replaced }
             page.frame = CGRect(x: 0, y: 113, width: width, height: 608)
             page.contentOffset.y = min(page.contentOffset.y, end(of: page))
             page.coasts = false
+            Thread.sleep(forTimeInterval: busy)
+            if replaced { hold.hold(by: -22.6, follows: true, for: 0.6) { held = false } }
             try await until("The hold never ended") { !held }
-            XCTAssertEqual(page.contentOffset.y, end(of: page), accuracy: 0.5, "The words, \(past) points past their end, rest short of it")
+            XCTAssertEqual(page.contentOffset.y, end(of: page), accuracy: 0.5,
+                           "The words, \(past) points past their end, rest short of it after \(busy) busy seconds, replaced: \(replaced)")
         }
     }
 

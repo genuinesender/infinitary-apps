@@ -1381,6 +1381,7 @@ a rebase making that move no travel (`PhoneChrome.rebase`);
 only a finger's drag and its coast count as travel (`PhoneMessageContext.readerScrolls`);
 at rest each of those moves goes on from the one place the words belong,
 kept until the reader's next touch,
+or until 0.3 seconds after the last of those moves ended, when the card's own scrolls count again,
 never from where UIKit pulled them meanwhile;
 only the card the chrome stepped aside for moves (`PhoneMessageContext.edgesMoveWords`),
 so the next card a swipe reveals stands at its top;
@@ -2715,7 +2716,10 @@ and showing its author's words as a past card,
 INF-5531),
 `cards-end` (a long note scrolled to its end slowly and by a fast swipe,
 with and without a focused project's row under the top bar,
-its button whole wherever the bars are back),
+its button whole wherever the bars are back;
+the words staying at their end as the line about reaching the computer leaves;
+and a second long note, which comes while the first is read with the bars aside, showing from its very top,
+both paged to and, after a relaunch with Swipe to decide on, revealed by the swipe that decides the first),
 `cards-copy` (a tap on a card's Copy putting its whole block of text to take out on the clipboard,
 pasted into the card's reply field to read it,
 outside request #501),

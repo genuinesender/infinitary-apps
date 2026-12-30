@@ -803,12 +803,13 @@ extension View {
 
     /// Where words at rest belong, as the offset every move below goes on from: the edges', the carry's. UIKit pulls words at
     /// their end back to an end that is itself moving, so a move added to wherever they stood left them short by that pull.
-    /// It holds until the reader's next touch (`letGo`), or 0.3 seconds after the last move, once scrolls of the card's own,
-    /// such as one that brings a field into view, count again.
+    /// It holds until the reader's next touch (`letGo`) or, with no hold or carry running, 0.3 seconds after the last of them,
+    /// once scrolls of the card's own, such as one that brings a field into view, count again. A busy main thread can keep a
+    /// hold's first moving frame waiting longer than that.
     private var place: (offset: CGFloat, at: CFTimeInterval)?
     private func belongs(_ scroller: UIScrollView) -> CGFloat {
         guard rests(scroller), let place,
-              glide?.link != nil || CACurrentMediaTime() - place.at < 0.3 else { return scroller.contentOffset.y }
+              link != nil || glide?.link != nil || CACurrentMediaTime() - place.at < 0.3 else { return scroller.contentOffset.y }
         return place.offset
     }
     /// Moves the words by `moved` points, never past their top or `highest`.
@@ -898,8 +899,12 @@ extension View {
     }
 
     private func finish() {
+        if let scroller {
+            if !rests(scroller) { place = nil }
+            // A hold that takes this one's place goes on from the same place, however long this one waited.
+            else if link != nil, place != nil { keepPlace(scroller) }
+        }
         link?.invalidate(); link = nil
-        if let scroller, !rests(scroller) { place = nil }
         lastTop = nil; move = 0; owed = 0
         let done = tick?.done
         tick?.done = nil; tick = nil
