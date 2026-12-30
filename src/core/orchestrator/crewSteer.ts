@@ -555,7 +555,8 @@ export class CrewSteer {
    * conversation to resume, but its brief is moments away, so a message
    * waits on its lane like one to a task that waits to start. A start that
    * fails leaves it open for its retry, the lane kept; one cut short by a
-   * quit is returned at the next launch (`releaseUnstartedDispatches`).
+   * quit is returned at the next launch (`releaseUnstartedDispatches`). One left
+   * running with no crewmate keeps its message the same way (`UnsavedWrites`).
    * Kept apart from `waitsToStart`, whose hand-over waits on `nextStart`,
    * which a start not run by `dispatchQueuedTask` or `runBehind` never
    * ends.
@@ -564,8 +565,8 @@ export class CrewSteer {
     return (
       record.kind === "work" &&
       record.status === "active" &&
-      record.activity === "starting" &&
-      !record.sessionFile
+      ((record.activity === "starting" && !record.sessionFile) ||
+        this.core.unsaved.leftRunning(record))
     );
   }
 
@@ -868,11 +869,10 @@ export class CrewSteer {
     });
   }
 
-  /** A record a refused write left behind is brought up to date first; one that waits to close takes nothing. */
+  /** What a refused write left waiting is tried first; a task that waits to close takes nothing. */
   private settleRecord(taskId: string): void {
     const { unsaved } = this.core;
     unsaved.settle(taskId);
-    if (!this.core.tasks.has(taskId)) unsaved.endLeft(taskId);
     if (unsaved.waits(taskId, "close"))
       throw new Error(`Task ${taskId} is closing. Spawn a follow-up crewmate instead.`);
   }

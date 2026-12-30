@@ -126,7 +126,7 @@ export class RequestedStarts {
     // shared board's copy of that attempt.
     if (!this.core.options.tasks.starts.startAttemptOf(record.id))
       this.core.options.tasks.starts.beginStartAttempt(record.id);
-    return this.endingShown(record.id, async () => {
+    try {
       if (liveGate(record))
         this.core.options.tasks.placement.setGate(
           record.id,
@@ -171,7 +171,10 @@ export class RequestedStarts {
       }
       await this.settle.settleStartAttempt(record, asCaptain ? "captain" : "tool");
       return (await this.settle.startOutcome(record.id, handle, audience)).text;
-    });
+    } catch (caught) {
+      this.endShown(record.id);
+      throw caught;
+    }
   }
 
   /**
@@ -186,7 +189,7 @@ export class RequestedStarts {
   ): Promise<string> {
     if (!this.core.options.tasks.starts.startAttemptOf(record.id))
       this.core.options.tasks.starts.beginStartAttempt(record.id);
-    return this.endingShown(record.id, async () => {
+    try {
       await this.starts.dispatchQueuedTask(record.id, {
         anyway: true,
         requested: { by: "captain", ...from },
@@ -194,20 +197,18 @@ export class RequestedStarts {
       await this.settle.settleStartAttempt(record, "captain");
       const handle = `${record.key || record.id} "${record.title}"`;
       return (await this.settle.startOutcome(record.id, handle, "captain")).text;
-    });
-  }
-
-  /** Runs a start its task shows as Starting: one that throws has begun nothing, so that goes with it. */
-  private async endingShown<T>(taskId: string, start: () => Promise<T>): Promise<T> {
-    try {
-      return await start();
     } catch (caught) {
-      if (!this.core.disposed())
-        this.core.unsaved.attempt(taskId, "start-shown", () =>
-          this.core.options.tasks.starts.clearStartAttempt(taskId),
-        );
+      this.endShown(record.id);
       throw caught;
     }
+  }
+
+  /** A start that threw has begun nothing, so what showed its task as Starting goes with it. */
+  private endShown(taskId: string): void {
+    if (this.core.disposed()) return;
+    this.core.unsaved.attempt(taskId, "start-shown", () =>
+      this.core.options.tasks.starts.clearStartAttempt(taskId),
+    );
   }
 
   /** Captain-requested dropped work starts as a fresh record, never an escalation. */

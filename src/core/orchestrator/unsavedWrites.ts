@@ -157,7 +157,7 @@ export class UnsavedWrites {
   }
 
   /** The record says a crewmate works here, and nothing is there or on its way. */
-  private leftRunning(record: TaskRecord): boolean {
+  leftRunning(record: TaskRecord): boolean {
     return (
       record.status === "active" &&
       !record.deviceId &&
@@ -169,7 +169,7 @@ export class UnsavedWrites {
     );
   }
 
-  /** Ends a record left running with no crewmate, so a stop, a cancel or a message finds it at rest. */
+  /** Ends a record left running with no crewmate: a stop or a cancel at once, any other on the pass. */
   endLeft(taskId: string): void {
     const record = this.core.options.tasks.get(taskId);
     if (!record || !this.leftRunning(record)) return;

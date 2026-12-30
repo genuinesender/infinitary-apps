@@ -930,8 +930,10 @@ export class CrewWatch {
    */
   checkQuietTasks(now: number): void {
     for (const task of this.core.tasks.values()) {
-      // A finished turn that waits to be saved is not quiet: the pass ends it.
-      if (!task.turn.busy || this.core.unsaved.waits(task.id, "end")) continue;
+      if (!task.turn.busy) continue;
+      // A finished turn or a close that waits to be saved is not quiet: the pass ends it.
+      const { unsaved } = this.core;
+      if (unsaved.waits(task.id, "end") || unsaved.waits(task.id, "close")) continue;
       // A turn on a computer out of reach goes on there, unseen here: not stuck.
       if (this.core.facts.outOfReach(task.id)) continue;
       // Quiet this long, the live session is asked whether the turn still

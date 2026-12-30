@@ -351,6 +351,8 @@ describe("a write of a crewmate's record the disk refuses", () => {
       expect(stuck(w)).toBe("says running with no crewmate");
       expect(await said(() => go(w))).toBeUndefined();
       await w.settle();
+      // A message waits for the pass, which looks twice: a start can stand between two of its steps.
+      if (way === "a message") await w.minutes(2);
       expect(stuck(w)).toBeUndefined();
       holds(w);
     });
