@@ -13,6 +13,7 @@ import { gitAddress } from "../lib/git.ts";
 import { attachJournal, startWithJournal } from "../lib/journal.ts";
 import {
   type DriverFacts,
+  EnvironmentError,
   type EnvironmentSpec,
   requireShape,
   specDigest,
@@ -884,8 +885,6 @@ const rules: Check[] = [
       const seconds = LEASE_SECONDS;
       const renews = bench.facts.capabilities.methods.includes("lease/renew");
       const spec = bench.spec({ lease: { seconds } });
-      const ready = async (id: string) =>
-        (await bench.list()).some((one) => one.id === id && one.state === "ready");
       let renewing: Promise<unknown> | undefined;
       let timer: NodeJS.Timeout | undefined;
       const renewed = bench.create(spec).then((made) => {
@@ -900,9 +899,23 @@ const rules: Check[] = [
       try {
         const [left, kept] = await Promise.all([bench.create(spec), renewed]);
         expect(left.leaseEndsAt && kept.leaseEndsAt, "it does not say when the lease ends");
-        await until(async () => !(await ready(left.id)), seconds + 10, "the end of the lease");
+        // Of this one alone, since a list also waits for the environments of the checks beside this one.
+        const ended = async () => {
+          try {
+            const { state } = await bench.connection.request("environment/get", { id: left.id });
+            return state !== "ready";
+          } catch (error) {
+            // A provider may remove what ended.
+            if (error instanceof EnvironmentError && error.failure.field === "id") return true;
+            throw error;
+          }
+        };
+        await until(ended, seconds + 10, "the end of the lease");
         await renewing;
-        if (renews) expect(await ready(kept.id), "a renewed lease ended too");
+        const listed = await bench.list();
+        const ready = (id: string) => listed.some((one) => one.id === id && one.state === "ready");
+        expect(!ready(left.id), "the list still says that the ended one is ready");
+        if (renews) expect(ready(kept.id), "a renewed lease ended too");
       } finally {
         await renewed.catch(() => {});
         clearInterval(timer);
