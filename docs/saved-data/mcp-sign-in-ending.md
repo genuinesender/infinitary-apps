@@ -6,6 +6,8 @@ until the server was asked to revoke it and its keys left Secrets (`endSignIn` i
 `docs/integrations.md`,
 "MCP servers that sign in").
 A new sign-in is there the same way from before Secrets takes its first key until the server listed its tools with it (`signInFor`).
+The references it names are its own alone (`docs/secrets.md`, "App services"),
+so one whose keys never reached Secrets ends without another's.
 The file keeps the shape it had, so it needs no migration.
 
 `integrations/mcp-sign-ins-ending.json`, 0600 beside it, names each of those ids with the server's name and the network class it was added with.

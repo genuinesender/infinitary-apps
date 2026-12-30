@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "../../../../../tests/helpers/deferred";
@@ -102,8 +102,8 @@ async function notesWorld(options: SignInStandInOptions = {}) {
       stop: () => {
         closed = true;
       },
-      add: async () => {
-        await run.service.add("mcp", { name: "Notes", runs: standIn.url }, true);
+      add: async (name = "Notes") => {
+        await run.service.add("mcp", { name, runs: standIn.url }, true);
         allowIntegrationReads(run.service);
       },
       list: () => run.service.call(task, "Notes", "list_notes", {}, "To read the notes."),
@@ -428,19 +428,32 @@ describe("a sign-in Secrets cannot forget or keep yet", () => {
     expect(world.saved()).toEqual([]);
   });
 
-  it("is ended at once, when the disk refuses the server it was made for", async () => {
-    const world = await notesWorld();
-    const app = world.start();
-    world.hooks.at = async ({ does }) => {
+  // Review INF-24119: with either sign-ins file refused, only the access key was revoked.
+  it.each(
+    ["mcp.json", "mcp-sign-ins-ending.json", "mcp-sign-ins.json"].flatMap((file) =>
+      CLIENT_AUTHS.map((clientAuth) => ({ file, clientAuth })),
+    ),
+  )(
+    "is ended at once, when the disk refuses $file as a server is added ($clientAuth)",
+    async ({ file, clientAuth }) => {
+      const world = await notesWorld(clientAuth === "none" ? {} : { clientAuth });
+      const app = world.start();
       // A folder where the file goes: no save can take its place.
-      if (does === "tools/list") mkdirSync(world.file("mcp.json"), { recursive: true });
-    };
-    await expect(app.add()).rejects.toThrow();
-    expect(app.service.view().integrations).toEqual([]);
-    expect([...world.standIn.lasting, ...world.standIn.access]).toEqual([]);
-    expect(await world.labels()).toEqual([]);
-    expect(world.saved()).toEqual([]);
-  });
+      const refuse = () => void mkdirSync(world.file(file), { recursive: true });
+      if (file !== "mcp.json") refuse();
+      world.hooks.at = async ({ does }) => {
+        if (does === "tools/list" && file === "mcp.json") refuse();
+      };
+      await expect(app.add()).rejects.toThrow();
+      expect(app.service.view().integrations).toEqual([]);
+      expect(world.standIn.clients.size).toBe(1);
+      expect([...world.standIn.lasting]).toEqual([]);
+      if (clientAuth === "none") expect([...world.standIn.access]).toEqual([]);
+      expect(await world.labels()).toEqual([]);
+      rmSync(world.file(file), { recursive: true });
+      expect(world.saved()).toEqual([]);
+    },
+  );
 
   // A build without sign-ins removed the server and left its sign-in's record as it was.
   it("is never the sign-in of a server added since under the same name", async () => {
@@ -463,5 +476,81 @@ describe("a sign-in Secrets cannot forget or keep yet", () => {
     expect(new Set(world.asked)).toEqual(new Set([NEW]));
     // Nothing says the class that server was added under, so one on this computer is not asked.
     expect(world.standIn.revoked).toEqual([]);
+  });
+});
+
+// Review INF-24119: a sign-in being tried is saved with its keys' references
+// before a key is kept there, so one could name another sign-in's key, which
+// a later start then sent to this server's revocation address and forgot.
+describe("a sign-in saved before its key was kept", () => {
+  /** Another service's own sign-in, kept under the name a server called Google would take. */
+  const GOOGLE = "invented-google-lasting-key";
+  const keepGoogles = async (world: World) => {
+    const label = "Google sign-in";
+    expect(
+      await world.secrets.keys.keepHidden({ label, value: Buffer.from(GOOGLE) }),
+    ).toBeDefined();
+  };
+  /** Closes the app at the first key it keeps: its record is saved, and Secrets holds nothing under it. */
+  const closeBeforeKeep = async (world: World, app: Run, name?: string) => {
+    const closed = deferred<void>();
+    world.hooks.at = ({ does, when }) => {
+      if (does !== "keep" || when !== "before") return undefined;
+      app.stop();
+      closed.resolve();
+      return new Promise<never>(() => {});
+    };
+    void app.add(name).catch(() => undefined);
+    await closed.promise;
+    world.hooks.at = undefined;
+    expect(world.saved()).toHaveLength(1);
+  };
+  /** A start that finds Secrets locked, unlocked again while the app runs. */
+  const lockedStart = async (world: World) => {
+    world.secrets.custody.state = "locked";
+    const app = await world.restart();
+    world.secrets.custody.state = "open";
+    return app;
+  };
+
+  it("ends without another service's key, when Secrets was locked as it was made", async () => {
+    const world = await notesWorld();
+    const app = world.start();
+    await keepGoogles(world);
+    await app.end();
+    world.secrets.custody.state = "locked";
+    const locked = await world.restart();
+    await expect(locked.add("Google")).rejects.toThrow(/is locked/);
+    await locked.end();
+    world.secrets.custody.state = "open";
+    await world.restart();
+    expect(await world.labels()).toEqual(["Google sign-in"]);
+    expect(world.standIn.revoked).not.toContain(GOOGLE);
+    expect(world.saved()).toEqual([]);
+  });
+
+  it("ends without another service's key, kept once its own never was", async () => {
+    const world = await notesWorld();
+    await closeBeforeKeep(world, world.start(), "Google");
+    const app = await lockedStart(world);
+    await keepGoogles(world);
+    await app.end();
+    await world.restart();
+    expect(await world.labels()).toEqual(["Google sign-in"]);
+    expect(world.standIn.revoked).not.toContain(GOOGLE);
+    expect(world.saved()).toEqual([]);
+  });
+
+  it("ends without the key of the same server, added again since", async () => {
+    const world = await notesWorld();
+    await closeBeforeKeep(world, world.start());
+    const app = await lockedStart(world);
+    await app.add();
+    await app.end();
+    const later = await world.restart();
+    expect(await world.labels()).toEqual(["Notes sign-in"]);
+    expect(world.saved().map((one) => [one.id, one.clientId])).toEqual([[ID, NEW]]);
+    expect(world.renewable()).toEqual([NEW]);
+    expect((await later.list()).refused).toBeUndefined();
   });
 });

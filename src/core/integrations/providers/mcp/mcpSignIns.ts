@@ -635,9 +635,16 @@ export function mcpSignIns(
         "Infinitary keeps a server's sign-in in Secrets, which is locked, not set up or cannot open now. Unlock or set it up in Settings → Secrets.",
       );
     };
+    let unsaved: { error: unknown } | undefined;
     try {
       // Before its keys: closing the app from here on leaves them to the next start (`endLeft`).
-      saveSignIns([...signIns, tried]);
+      try {
+        saveSignIns([...signIns, tried]);
+      } catch (error) {
+        // Kept all the same, for the revoke below: a server that gave the client a key takes the
+        // lasting one back only with it, which Secrets adds.
+        unsaved = { error };
+      }
       // Revoked by itself until Secrets has it.
       if (refreshToken) tokens.add(refreshToken);
       // The client's key first: the server takes back the lasting one only with it.
@@ -653,6 +660,7 @@ export function mcpSignIns(
         await keep(key, `${name} sign-in`, refreshToken);
         tokens.delete(refreshToken);
       }
+      if (unsaved) throw unsaved.error;
       // An attempt whose wait ended while it kept its keys keeps none of them.
       handle.signal.throwIfAborted();
     } catch (error) {

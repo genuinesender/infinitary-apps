@@ -104,6 +104,24 @@ describe("an app service's hidden keeps", () => {
     expect(await app.reference(LABEL)).not.toBe(moving);
   });
 
+  // Review INF-24119: a record made before its key was written named another service's key.
+  it.each([
+    { what: "a short label", label: LABEL },
+    { what: "a label longer than a reference", label: "Notes ".repeat(12) },
+  ])("hands out no reference another start gives $what", async ({ label }) => {
+    const { app, dir, custody } = await services();
+    const kept = await app.keepHidden({ label, value: Buffer.from(FIRST) });
+    const handed = [kept, await app.reference(label)];
+    for (const state of ["locked", "unavailable", "open"] as const) {
+      custody.state = state;
+      const reads = state === "open" ? "available" : state;
+      const next = await services({ dir, custody, reads });
+      handed.push(await next.app.reference(label));
+    }
+    expect(handed).not.toContain(undefined);
+    expect(new Set(handed).size).toBe(5);
+  });
+
   it("never replaces a secret the captain adds under the reference it picked before its write", async () => {
     const { app, backend, dir, custody } = await services();
     const captains = "invented-captain-notes-token";
