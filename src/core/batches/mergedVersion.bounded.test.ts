@@ -1,0 +1,139 @@
+import type { BatchChange, BatchRecord } from "@shared/batches";
+import { expect, it } from "vitest";
+import { id, REPO, type StandInPull, setup } from "../../../tests/helpers/batchesHarness";
+
+// Intent: outside issue #2971 and its task: "when the merged version is one in open.earlier, settle
+// the changes it carried, put the others back in line with their approvals and end the batch";
+// "never put waiting changes on a pull request that merged". As three rules, whichever version of
+// its branch the host merged:
+// 1. a change has a receipt exactly when the merged version carried that version of it;
+// 2. every other change whose approval stands is in line or in the next batch, once;
+// 3. that batch ends, and nothing goes on its branch after the merge.
+// Bounded check on the real batches over the stand-in host: a batch of three changes and every
+// sequence of up to two steps, each a member leaving, a member approved at a newer version or a new
+// approval; the host merging any version the branch showed, once the app stands at the last one or
+// while it combines it; from a record with each version's commits or without; with a restart or not.
+
+type Step = { kind: "leaves" | "newer" | "joins"; task: string };
+type Home = ReturnType<typeof setup>;
+
+const TASKS = ["alpha", "bravo", "charlie"];
+
+const STEPS: Step[] = [
+  ...TASKS.map((task): Step => ({ kind: "leaves", task })),
+  ...TASKS.map((task): Step => ({ kind: "newer", task })),
+  { kind: "joins", task: "delta" },
+];
+
+const sequences: Step[][] = [
+  [],
+  ...STEPS.map((step) => [step]),
+  ...STEPS.flatMap((first) =>
+    STEPS.filter((second) => second.task !== first.task).map((second) => [first, second]),
+  ),
+];
+
+/** One title for each version of a change, so the host's commits name the version they carry. */
+const change = (taskId: string, version = 1): BatchChange => ({
+  taskId,
+  branch: `inf/${taskId}`,
+  head: id(`${taskId} v${version}`),
+  title: `fix(${taskId}): version ${version}`,
+  body: `- ${taskId}.`,
+  at: 1000,
+});
+
+const named = ({ taskId, head }: Pick<BatchChange, "taskId" | "head">) =>
+  `${taskId} ${[1, 2].find((version) => id(`${taskId} v${version}`) === head)}`;
+
+const act = async (home: Home, step: Step): Promise<void> => {
+  if (step.kind === "newer") return home.approve(change(step.task, 2));
+  if (step.kind === "joins") return home.approve(change(step.task));
+  home.approvals.delete(step.task);
+  home.closedTasks.add(step.task);
+  await home.batches.withdraw(REPO, step.task);
+};
+
+/** What the pushed version carries, from the commits on the host's branch. */
+const carriedAt = (home: Home, head: string): string[] =>
+  (home.host.carried.get(head) ?? []).map((commit) =>
+    commit.title.replace(/^fix\((.*)\): version (\d)$/, "$1 $2"),
+  );
+
+/** The host merges `at`, one version its branch showed, whatever that branch shows now. */
+function merges(home: Home, branch: string, at: string): void {
+  const now = home.host.branches.get(branch) as string;
+  home.host.branches.set(branch, at);
+  home.host.land(31, "rebase");
+  home.host.branches.set(branch, now);
+}
+
+type Case = { steps: Step[]; merged: number | "while combining"; bare: boolean; restart: boolean };
+
+async function broken(at: Case): Promise<string[] | "no such version"> {
+  const home = setup();
+  for (const task of TASKS) home.approve(change(task));
+  await home.pass();
+  await home.pass();
+  const { branch } = home.open();
+  let during: string | undefined;
+  for (const [index, step] of at.steps.entries()) {
+    if (at.merged === "while combining" && index === at.steps.length - 1)
+      home.whileCombining(() => {
+        during = home.host.branches.get(branch) as string;
+        merges(home, branch, during);
+      });
+    await act(home, step);
+    if (during === undefined) await home.pass();
+  }
+  const versions = home.heard.pushes.filter((push) => push.branch === branch);
+  const merged = at.merged === "while combining" ? during : versions[at.merged as number]?.head;
+  if (merged === undefined) return "no such version";
+  if (at.merged !== "while combining") merges(home, branch, merged);
+  if (at.bare) {
+    const record: BatchRecord = structuredClone(home.record());
+    if (record.open) delete record.open.earlierCommits;
+    home.repos.recordBatch(REPO, record);
+  }
+  const pushes = during === undefined ? versions.length : pushedBefore(home, branch, during);
+  if (at.restart) await home.restart();
+  for (let pass = 0; pass < 4; pass++) await home.pass();
+
+  const record = home.record();
+  const want = carriedAt(home, merged).sort();
+  const standing = [...home.approvals].map(([taskId, head]) => named({ taskId, head }));
+  const waits = standing.filter((entry) => !want.includes(entry)).sort();
+  const receipts = record.receipts.map(named).sort();
+  const places = [...record.line, ...(record.open?.members ?? [])].map(named).sort();
+  const found: string[] = [];
+  if (JSON.stringify(receipts) !== JSON.stringify(want))
+    found.push(`1: receipts ${receipts} for a merged version of ${want}`);
+  if (JSON.stringify(places) !== JSON.stringify(waits))
+    found.push(`2: in line or in the next batch ${places}, not ${waits}`);
+  if (record.open?.number === 31 || home.host.pulls.size > 2) found.push("3: the batch stays open");
+  if (home.heard.pushes.filter((push) => push.branch === branch).length !== pushes)
+    found.push("3: a push after the merge");
+  return found;
+}
+
+/** How many versions the branch had shown once it stood at `head`. */
+const pushedBefore = (home: Home, branch: string, head: string): number =>
+  home.heard.pushes.filter((push) => push.branch === branch).findIndex((p) => p.head === head) + 1;
+
+it("ends a batch at whichever version of its branch the host merged, each change in one place", async () => {
+  const wrong: string[] = [];
+  let tried = 0;
+  for (const steps of sequences)
+    for (const merged of [0, 1, 2, "while combining"] as const)
+      for (const bare of [false, true])
+        for (const restart of [false, true]) {
+          const found = await broken({ steps, merged, bare, restart });
+          if (found === "no such version") continue;
+          tried++;
+          const name = `${steps.map((step) => `${step.task} ${step.kind}`).join(", ") || "no step"}; merged ${merged}${bare ? "; no commits kept" : ""}${restart ? "; restart" : ""}`;
+          wrong.push(...found.map((line) => `${name}: ${line}`));
+        }
+  expect(wrong).toEqual([]);
+  // Every sequence reaches the host's merge of at least its first version, from both records.
+  expect(tried).toBeGreaterThanOrEqual(sequences.length * 4);
+}, 120_000);

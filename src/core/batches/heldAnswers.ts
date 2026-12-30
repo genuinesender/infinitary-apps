@@ -82,6 +82,8 @@ export interface HeldAnswersOwner {
   label: (repo: RepoView, open: OpenBatch) => string;
   approvedFixInLine: (repo: RepoView, record: BatchRecord) => BatchRecord;
   follow: (repo: RepoView, record: BatchRecord) => Promise<BatchRecord>;
+  /** Its changes back in line for a new pull request (`BatchMerges.leaveMerged`). */
+  leaveMerged: (repo: RepoView, record: BatchRecord) => void;
   replaceWaited: (repo: RepoView, record: BatchRecord) => Promise<string | Said | undefined>;
   withCurrentApprovals: (repo: RepoView, record: BatchRecord) => BatchRecord;
   /**
@@ -372,6 +374,18 @@ export async function answerHeldBatch(
     const waiting = answer.action === "try-again" && mergeWait(open)?.head === answer.head;
     if (!repo || !open || (!waiting && open.hold?.head !== answer.head)) return BATCH_WORDS.ended;
     if (!owner.atBatchAddress(repo, open)) return BATCH_WORDS.ended;
+    // Its pull request already merged, so nothing goes up on it: neither a new version nor the
+    // rest of the batch after a send-back.
+    if (open.hold?.mergedUnknown) {
+      if (answer.action !== "try-again") return BATCH_WORDS.mergedUnknownSendBack;
+      // Read once more first: the host may name a version the app knows by now.
+      record = await owner.follow(repo, record);
+      if (record.open?.branch === open.branch && record.open.hold?.mergedUnknown) {
+        owner.leaveMerged(repo, record);
+        goesUp = {};
+      }
+      return undefined;
+    }
     const inLine = owner.approvedFixInLine(repo, record);
     if (inLine !== record) record = owner.save(repoId, inLine);
     const label = owner.label(repo, open);

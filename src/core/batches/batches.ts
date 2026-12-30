@@ -242,6 +242,12 @@ export type BatchesOptions = TaskReads & {
    */
   unmerged?: (facts: BatchUnmerged) => void;
   /**
+   * The open batch's pull request merged at a version the app does not know, `merged` (empty when
+   * the host names none), so the batch holds (`BatchHold.mergedUnknown`): the owner tells the
+   * first mate once for that batch. Called on each such pass. Absent, nobody hears it.
+   */
+  mergedUnknown?: (facts: { repo: RepoView; open: OpenBatch; merged?: string }) => void;
+  /**
    * A held batch's early run with its declared fix failed (`repairSet.fixes[].trial`): the fix's
    * crewmate and the batch's repair hear it once. Absent, nobody hears it.
    */
@@ -717,6 +723,8 @@ export class Batches {
       withCurrentApprovals: (repo, record) => this.withCurrentApprovals(repo, record),
       pushedHead: (forge, branch) => this.batchBranch.pushedHead(forge, branch),
       stillAt: (repo) => this.stillAt(repo),
+      mergedMeanwhile: (repo, record, forge, coming) =>
+        this.merges.mergedMeanwhile(repo, record, forge, coming),
       pushedBatch: (repo, record, result, push, forge) =>
         this.pushedBatch(repo, record, result, push, forge),
     };
@@ -740,6 +748,7 @@ export class Batches {
       label: (repo, open) => this.label(repo, open),
       approvedFixInLine: (repo, record) => approvedFixInLine(this.options, repo, record),
       follow: (repo, record) => this.follow(repo, record),
+      leaveMerged: (repo, record) => this.merges.leaveMerged(repo, record),
       replaceWaited: (repo, record) => this.merges.replaceWaited(repo, record),
       withCurrentApprovals: (repo, record) => this.withCurrentApprovals(repo, record),
       goUp: (repoId) => this.goingUp(repoId),
@@ -1108,6 +1117,10 @@ export class Batches {
     if (!this.atBatchAddress(repo, open)) return record;
     // A merge that may still finish takes whatever the branch holds then (`settleUnconfirmed`).
     const sent = open.unconfirmed?.head === open.head;
+    if (open.members.length === 0 && !sent) {
+      const merged = await this.merges.mergedMeanwhile(repo, record, forge);
+      if (merged) return merged;
+    }
     // Every member left: the line takes the batch's branch and pull request, or it ends,
     // unless the batch waits for its repair's fix, which it takes the same way once approved.
     // While the captain paused new batches the line keeps waiting and the batch ends.
@@ -1227,9 +1240,7 @@ export class Batches {
       // The host may have merged or closed it between the two reads.
       const after = await forge.pull(open.number as number);
       if (after.merged)
-        return after.number === open.number &&
-          after.headSha === open.head &&
-          (!after.branch || after.branch === open.branch)
+        return after.number === open.number && (!after.branch || after.branch === open.branch)
           ? this.merges.finish(repo, record, forge, after.mergedSha, after.headSha)
           : record;
       if (after.state !== "open") return record;
@@ -1523,6 +1534,10 @@ export class Batches {
     // The project may have moved during any read above: nothing goes to a former address.
     if (!(await stackReady(this.options, repo, result.members)) || !this.stillAt(repo))
       return this.record(repo.id);
+    // The host can have merged the pull request while this combined: what is pushed to it now
+    // would never land.
+    const merged = await this.merges.mergedMeanwhile(repo, this.record(repo.id), forge);
+    if (merged) return merged;
     // The base this combine verified for a declared fix is kept before the push, which may
     // never come back: it joins the saved record alone, whose hold and version stay as they were.
     const { pushing: _earlier, ...based } = withBases(this.record(repo.id), result);
@@ -1604,6 +1619,10 @@ export class Batches {
     /** Whether the combine left a change waiting on purpose (`recombine`'s `holdBack`). */
     heldBack: (change: BatchChange) => boolean = () => false,
   ): Promise<BatchRecord> {
+    // Merged as the push went out, at the version before it: the batch ends there, and nobody is
+    // told of a version that never merges.
+    const merged = await this.merges.mergedMeanwhile(repo, record, forge, result.head);
+    if (merged) return merged;
     let next = this.save(
       repo.id,
       combined(release(record), result, {

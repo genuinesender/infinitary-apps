@@ -1,4 +1,4 @@
-import type { BatchRebuild, BatchRecord, OpenBatch } from "@shared/batches";
+import type { BatchMember, BatchRebuild, BatchRecord, OpenBatch } from "@shared/batches";
 import { heldVersions } from "./repairSet";
 
 /** The changes, by task and approved version, the open batch's version carries. */
@@ -77,8 +77,66 @@ export function keptBatchVersions(previous: BatchRecord, saved: BatchRecord): Ba
     if (!first.has(version.head)) first.set(version.head, version);
   const named = new Set(namedBatchVersions(next).map((version) => JSON.stringify(version)));
   const earlier = [...first.values()].filter((version) => !named.has(JSON.stringify(version)));
-  const same = JSON.stringify(earlier) === JSON.stringify(open.earlier ?? []);
-  return same ? next : { ...next, open: { ...open, earlier } };
+  const earlierCommits = keptCommits({ ...previous, open: previous.open }, open, earlier);
+  const same =
+    JSON.stringify(earlier) === JSON.stringify(open.earlier ?? []) &&
+    JSON.stringify(earlierCommits) === JSON.stringify(open.earlierCommits ?? []);
+  if (same) return next;
+  const { earlierCommits: _was, ...rest } = open;
+  return {
+    ...next,
+    open: { ...rest, earlier, ...(earlierCommits.length ? { earlierCommits } : {}) },
+  };
+}
+
+function withoutBody({ body: _body, ...member }: BatchMember): Omit<BatchMember, "body"> {
+  return member;
+}
+
+/**
+ * The commits each of `earlier` was made of (`OpenBatch.earlierCommits`): those kept already, and
+ * `previous`'s own and its early runs' as each version joins the list, when they still name every
+ * change it carried.
+ */
+function keptCommits(
+  previous: Pick<BatchRecord, "repairSet"> & { open: OpenBatch },
+  next: OpenBatch,
+  earlier: readonly BatchBranchVersion[],
+): NonNullable<OpenBatch["earlierCommits"]> {
+  const own = {
+    head: previous.open.head,
+    ...(previous.open.generated !== undefined ? { generated: previous.open.generated } : {}),
+    members: previous.open.members.map(withoutBody),
+  };
+  const runs = (previous.repairSet?.fixes ?? []).flatMap(({ trial }) =>
+    trial
+      ? [
+          {
+            head: trial.head,
+            ...(trial.generated !== undefined ? { generated: trial.generated } : {}),
+            members: trial.members.map(withoutBody),
+          },
+        ]
+      : [],
+  );
+  const known = [
+    ...(previous.open.earlierCommits ?? []),
+    ...(next.earlierCommits ?? []),
+    own,
+    ...runs,
+  ];
+  return earlier.flatMap(({ head, members }) => {
+    const kept = known.find(
+      (version) =>
+        version.head === head &&
+        members.every((carried) =>
+          version.members.some(
+            (member) => member.taskId === carried.taskId && member.head === carried.head,
+          ),
+        ),
+    );
+    return kept ? [kept] : [];
+  });
 }
 
 /**

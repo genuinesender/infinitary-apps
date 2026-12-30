@@ -189,6 +189,13 @@ export const batchHoldSchema = z.object({
    */
   unconfirmed: z.literal(true).optional(),
   /**
+   * The host merged the batch's pull request at a version the record never kept
+   * (`BatchMerges.finish`), so nothing says which changes it carried: no change is recorded
+   * merged and nothing is sent to that pull request. Try again puts the changes back in line for
+   * a new one. Beside `merge-way`, so an older app reads the hold as a refused merge.
+   */
+  mergedUnknown: z.literal(true).optional(),
+  /**
    * The checks of the held version that were cancelled, skipped or still
    * unfinished when last read: none of them ran to an end on its changes.
    * Absent where it is not known: the reading was incomplete, the batch is
@@ -437,6 +444,23 @@ export const openBatchSchema = z.object({
       z.object({
         head: z.string(),
         members: z.array(z.object({ taskId: z.string(), head: z.string() })),
+      }),
+    )
+    .optional(),
+  /**
+   * For each of `earlier` that was the batch's own version, its changes' commits there, and the
+   * generated commit on top of them, in commit order: the host may merge a version the app has
+   * already combined over, and only this names the commits that landed then (`atMergedVersion`,
+   * `src/core/batches/mergedVersion.ts`). Apart from `earlier`, whose readers compare its members
+   * whole, and without the changes' bodies, which no receipt reads. Absent on a batch saved before
+   * it was kept, whose commits are read by their titles.
+   */
+  earlierCommits: z
+    .array(
+      z.object({
+        head: z.string(),
+        generated: z.string().optional(),
+        members: z.array(batchMemberSchema.omit({ body: true })),
       }),
     )
     .optional(),
@@ -1569,6 +1593,8 @@ export const batchesViewSchema = z.object({
               detail: z.string().nullable(),
               /** The host did not confirm its merge (`BatchHold.unconfirmed`); absent otherwise, and from an older home. */
               unconfirmed: z.literal(true).optional(),
+              /** The host merged it at a version the app does not know (`BatchHold.mergedUnknown`); absent otherwise, and from an older home. */
+              mergedUnknown: z.literal(true).optional(),
             })
             .nullable(),
           /** In the host's own merge queue at its version. */
