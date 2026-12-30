@@ -214,6 +214,23 @@ describe("a press whose answer the connection lost", () => {
     expect(state().cardActionErrors.second).toBe(m.phoneJoinUnconfirmed());
   });
 
+  // The home pushed its list before the press reached it, and the push came while the window read again.
+  it("stays drawn once a reading shows it made, whatever older list came meanwhile", async () => {
+    const { answers, cards } = shown();
+    const reads: ((cards: Card[]) => void)[] = [];
+    window.infinitary.cards.list = () => new Promise((resolve) => reads.push(resolve));
+    void state().pressNote("first");
+    answers[0]?.reject(lostAnswer());
+    await settle();
+    state().applyCards([...cards]);
+    reads[0]?.(cards.slice(1));
+    await settle();
+    expect(stackIds()).toEqual(["second", "third"]);
+    state().applyCards(cards.slice(1));
+    expect(state().presses).toEqual([]);
+    expect(state().cardActionErrors.first).toBeUndefined();
+  });
+
   it("puts a lost reply's words back ahead of what was typed since, and takes its line away", async () => {
     const { answers } = shown({ thread: [] });
     state().applyThread("first", []);
