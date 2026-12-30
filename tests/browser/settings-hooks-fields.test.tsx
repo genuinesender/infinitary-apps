@@ -61,9 +61,8 @@ const turnsOn = (place: string) =>
 
 test("Hooks shows a hook's args, its if rule and each field Infinitary cannot run", async () => {
   await openSize();
-  const { answers } = await freshHome();
   const bridge = fakeBridge({
-    ...answers,
+    ...freshHome(),
     "inf:settings:hooks:get": { enabled: true, rows: ROWS, written: [] },
   });
   await openWindow(bridge);
