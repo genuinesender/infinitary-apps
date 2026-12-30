@@ -238,6 +238,14 @@ export class Outbox {
     return by;
   }
 
+  /** Of `waiting`, the bytes of pushes on `channels` not yet begun, which a whole list would replace. */
+  waitingPushes(channels: ReadonlySet<string>): number {
+    let bytes = 0;
+    for (const { about, begun, bytes: frame } of this.queue)
+      if (!begun && typeof about === "object" && channels.has(about.channel)) bytes += frame;
+    return bytes;
+  }
+
   /**
    * Sends one text frame, in pieces if it is longer than one: the pieces of
    * one message, or, to a device that reads parts, a header and then each

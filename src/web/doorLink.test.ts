@@ -207,6 +207,44 @@ describe("a paired browser's place in the first mate's updates", () => {
   });
 });
 
+// The goal of sending only changed cards: "a held list with the changes applied equals the whole list".
+describe("the cards a paired browser hears change", () => {
+  const card = (id: string, title: string) => ({ id, title });
+  const change = (seq: number, baseSeq: number, ids: string[], upserts: unknown[]) => ({
+    t: "push",
+    seq,
+    channel: "inf:cards:delta",
+    payload: { baseSeq, ids, upserts },
+  });
+
+  it("reach the window as the whole list, in the first mate's order", async () => {
+    const heard: unknown[] = [];
+    const { socket } = await connected([], (channel, payload) => heard.push([channel, payload]));
+    const [tide, pilot] = [card("tide", "Tide log"), card("pilot", "Pilot boat")];
+    socket.tell({ t: "push", seq: 8, channel: "inf:cards", payload: [tide, pilot] });
+    const sailed = card("pilot", "Pilot boat sailed");
+    const berth = card("berth", "Berth 4 is free");
+    socket.tell(change(9, 8, ["berth", "pilot", "tide"], [berth, sailed]));
+    expect(heard).toEqual([
+      ["inf:cards", [tide, pilot]],
+      ["inf:cards", [berth, sailed, tide]],
+    ]);
+  });
+
+  it("come again from the push before when they change a list the page does not hold", async () => {
+    const heard: unknown[] = [];
+    const { socket } = await connected([], (channel) => heard.push(channel));
+    socket.tell({ t: "push", seq: 8, channel: "inf:cards", payload: [card("tide", "Tide log")] });
+    // A new connection holds no list, though the page's window still shows one.
+    const second = await socket.dropped();
+    second.socket.welcome(8, "replay");
+    second.socket.tell(change(9, 8, ["tide"], []));
+    expect(second.socket.closed).toBe(true);
+    expect((await second.socket.next()).cursor).toEqual({ epoch: "epoch-1", seq: 8 });
+    expect(heard).toEqual(["inf:cards"]);
+  });
+});
+
 describe("a request past half a frame, from a paired browser", () => {
   const picture = (bytes: number) => ({ mimeType: "image/png", data: "A".repeat(bytes) });
 

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CARDS_DELTA_CHANNEL } from "@shared/cardChanges";
 import { channelIn, type Spelling } from "@shared/codeNames";
 import { type ConnectionCursor, REPLACED_PUSH_CHANNEL } from "@shared/connection";
 
@@ -103,12 +104,14 @@ export class EventJournal {
 
 /**
  * The pushes whose every one carries a whole list, each with the channels it
- * replaces: the card list replaces every earlier card list, and the whole
- * board every earlier board and every change to one. A replay sends only
+ * replaces: the card list replaces every earlier card list and every change
+ * to one, and the whole board every earlier board and every change to one.
+ * The journal keeps each card list whole, so only an outbox holds a change
+ * to one. A replay sends only
  * what the newest of each leaves (docs/connection.md, "Catching up").
  */
 export const WHOLE_LISTS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["inf:cards", new Set(["inf:cards"])],
+  ["inf:cards", new Set(["inf:cards", CARDS_DELTA_CHANNEL])],
   ["inf:tasks", new Set(["inf:tasks", "inf:tasks:delta"])],
 ]);
 

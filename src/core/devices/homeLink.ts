@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BuildIdentity } from "@shared/buildIdentity";
+import { CARDS_DELTA_CHANNEL, HeldCards } from "@shared/cardChanges";
 import {
   channelIn,
   FIRST_SPELLING,
@@ -761,6 +762,7 @@ export class HomeLink {
       let wire: { readonly bytesRead: number } | undefined;
       // A connection that skipped a push number hands on nothing after it.
       let holed = false;
+      const heldCards = new HeldCards();
       let endedHere: EndedHere | undefined;
       let welcomedAt = 0;
       // A long frame comes as parts when this hello listed `frame-parts`.
@@ -880,7 +882,22 @@ export class HomeLink {
           return;
         }
         if (frame.t === "push") {
-          if (this.skipped(frame.seq)) {
+          const missed = this.skipped(frame.seq);
+          let channel = ownChannel(frame.channel);
+          let payload: unknown = frame.payload;
+          let astray = false;
+          if (!missed && channel === "inf:cards") heldCards.whole(frame.seq, payload);
+          else if (!missed && channel === CARDS_DELTA_CHANNEL) {
+            channel = "inf:cards";
+            payload = heldCards.changed(frame.seq, payload);
+            astray = payload === null;
+            if (astray)
+              console.warn(
+                `[home-link] push ${frame.seq} changed cards this window does not hold: dialing again for the whole list`,
+              );
+          }
+          // The place stays before a change that did not follow, so the replay brings the list whole.
+          if (missed || astray) {
             holed = true;
             endedHere = "hole";
             socket.terminate();
@@ -888,13 +905,9 @@ export class HomeLink {
           }
           if (this.cursor) this.cursor = { epoch: this.cursor.epoch, seq: frame.seq };
           // A replayed push a later whole list replaced moves the cursor and carries nothing.
-          if (ownChannel(frame.channel) !== REPLACED_PUSH_CHANNEL) {
+          if (channel !== REPLACED_PUSH_CHANNEL) {
             try {
-              this.options.onPush(
-                ownChannel(frame.channel),
-                frame.payload,
-                frame.seq <= this.welcomedAt,
-              );
+              this.options.onPush(channel, payload, frame.seq <= this.welcomedAt);
             } catch {
               // One listener's failure is not the connection's.
             }

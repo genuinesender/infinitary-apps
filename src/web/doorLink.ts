@@ -6,6 +6,7 @@ import {
   browserChallengeSchema,
   browserProofText,
 } from "@shared/browsers";
+import { CARDS_DELTA_CHANNEL, HeldCards } from "@shared/cardChanges";
 import { ownChannel, SPELLINGS } from "@shared/codeNames";
 import {
   CONNECTION_CLOSE,
@@ -131,6 +132,8 @@ export class DoorLink {
   private cursor: ConnectionCursor | null = null;
   /** The newest push the latest welcome numbered: one at or before it is a replay. */
   private welcomedAt = 0;
+  /** The card list this connection's pushes add up to. */
+  private heldCards = new HeldCards();
   private takesParts = false;
   private nextId = 1;
   private readonly waiting = new Map<number, Waiting>();
@@ -331,6 +334,7 @@ export class DoorLink {
         this.everWelcomed = true;
         const epoch = String(frame.epoch);
         this.welcomedAt = Number(frame.seq);
+        this.heldCards = new HeldCards();
         // A replay goes on from this page's place, which moves with each replayed push, so a drop
         // partway through replays the rest (docs/connection.md, "Catching up").
         if (frame.catchUp !== "replay" || this.cursor?.epoch !== epoch)
@@ -358,12 +362,23 @@ export class DoorLink {
           this.abandon(this.socket);
           return;
         }
+        let channel = ownChannel(String(frame.channel));
+        let payload = frame.payload;
+        if (channel === "inf:cards") this.heldCards.whole(Number(frame.seq), payload);
+        else if (channel === CARDS_DELTA_CHANNEL) {
+          channel = "inf:cards";
+          payload = this.heldCards.changed(Number(frame.seq), payload);
+          if (payload === null) {
+            // The place stays before it, so the replay brings the list whole.
+            if (this.socket) this.abandon(this.socket);
+            return;
+          }
+        }
         if (this.cursor && typeof frame.seq === "number")
           this.cursor = { ...this.cursor, seq: frame.seq };
-        const channel = ownChannel(String(frame.channel));
         const replayed = typeof frame.seq === "number" && frame.seq <= this.welcomedAt;
         if (VIEW_PUSHES.has(channel as never) || PAGE_PUSHES.has(channel as never))
-          this.options.onPush(channel, frame.payload, replayed);
+          this.options.onPush(channel, payload, replayed);
         return;
       }
       case "live": {

@@ -7,6 +7,7 @@ import {
   homeSocketUrl,
   pinnedSocket,
 } from "@core/devices/dial";
+import { CARDS_DELTA_CHANNEL, HeldCards } from "@shared/cardChanges";
 import { ownChannel, SPELLINGS } from "@shared/codeNames";
 import {
   CONNECTION_PATH,
@@ -38,6 +39,8 @@ import { WebSocket } from "ws";
  */
 
 type Welcome = Extract<HomeFrame, { t: "welcome" }>;
+/** A push as it crossed: `cards-delta`'s own channel, and the length of the whole frame. */
+export type ReceivedFrame = { seq: number; channel: string; bytes: number };
 export type ReceivedPush = {
   seq: number;
   channel: PushChannel;
@@ -50,8 +53,13 @@ export type ReceivedLive = { channel: string; payload: unknown };
 
 export type ConnectionClient = {
   welcome: Welcome;
-  /** Every push this connection received, in order, replayed ones first. */
+  /**
+   * Every push this connection received, in order, replayed ones first. Changed
+   * cards (`cards-delta`) stand here as the whole list they make, as a view
+   * hands them on; `frames` says how each push crossed.
+   */
   pushes: ReceivedPush[];
+  frames: ReceivedFrame[];
   lives: ReceivedLive[];
   /** The cursor to hand back on the next hello. */
   cursor: () => ConnectionCursor;
@@ -145,6 +153,7 @@ export async function connectClient(
       ? await tamperedSocket(grant, options.tamper)
       : await dialHome(grant, options.dial);
   const pushes: ReceivedPush[] = [];
+  const frames: ReceivedFrame[] = [];
   const lives: ReceivedLive[] = [];
   const asked: { channel: string; args: unknown }[] = [];
   const orders: { id: number | string; bytes: number }[] = [];
@@ -162,6 +171,7 @@ export async function connectClient(
     heardUnpaired = resolve;
   });
   const parts = new FramePartsReader();
+  const heldCards = new HeldCards();
   socket.on("message", (raw) => {
     const text = parts.read(Buffer.isBuffer(raw) ? raw : String(raw));
     if (text === undefined) return;
@@ -171,14 +181,24 @@ export async function connectClient(
       welcomed(welcome);
     } else if (frame.t === "push") {
       // Kept as the wire spelled it; checked against the contract by its own name.
-      const channel = frame.channel as PushChannel;
+      let channel = frame.channel as PushChannel;
+      let payload: unknown = frame.payload;
+      frames.push({ seq: frame.seq, channel, bytes: Buffer.byteLength(text, "utf8") });
+
+      if (ownChannel(channel) === "inf:cards") heldCards.whole(frame.seq, payload);
+      else if (ownChannel(channel) === CARDS_DELTA_CHANNEL) {
+        // Kept as the whole list the change makes, as every view hands it on.
+        payload = heldCards.changed(frame.seq, payload);
+        if (payload === null) throw new Error(`Push ${frame.seq} changed cards this client lacks`);
+        channel = channel.slice(0, -":delta".length) as PushChannel;
+      }
       // A replayed push a later whole list replaced is numbered and carries nothing.
       if (ownChannel(channel) !== REPLACED_PUSH_CHANNEL)
-        pushContract[ownChannel(channel) as PushChannel].payload.parse(frame.payload);
+        pushContract[ownChannel(channel) as PushChannel].payload.parse(payload);
       pushes.push({
         seq: frame.seq,
         channel,
-        payload: frame.payload,
+        payload,
         ...(frame.changesFeed ? { changesFeed: frame.changesFeed } : {}),
       });
       for (const watcher of watchers) watcher();
@@ -265,6 +285,7 @@ export async function connectClient(
       return welcomeFrame();
     },
     pushes,
+    frames,
     lives,
     cursor: () => ({
       epoch: welcomeFrame().epoch,
