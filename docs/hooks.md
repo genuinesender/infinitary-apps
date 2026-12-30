@@ -81,6 +81,12 @@ Infinitary starts it the same way (`execForm`, `src/core/hooks/hookRunner.ts`), 
   `$CLAUDE_PROJECT_DIR`,
   `./` or `../`,
   each only when it has no kept copy.
+  On Windows a path takes either slash,
+  so `.\` and `..\` count as `./` and `../` do,
+  in a command line too,
+  and a program named from a drive's own folder,
+  such as `C:guard.exe`,
+  is at a relative path.
 - A program that is not installed is a hook that cannot start, so it stops the call.
   So is a `.cmd` or `.bat` file on Windows, which only `cmd.exe` can start; Claude Code cannot start one with `args` either.
 - `args` that is not a list of text is Not run.

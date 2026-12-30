@@ -45,9 +45,14 @@ function unquoted(word: string): string {
   return text;
 }
 
-/** A text that starts with the project's folder, by its variable or from where a hook runs. */
+/**
+ * A text that starts with the project's folder, by its variable or from
+ * where a hook runs. Windows parts folders at either slash; elsewhere `\`
+ * is a character of a name, as in the pattern `.\w+$`.
+ */
 const namesProject = (text: string) =>
-  /^(?:\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b|\.\.?\/)/.test(text);
+  /^(?:\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b|\.\.?\/)/.test(text) ||
+  (hostPlatform() === "win32" && /^\.\.?\\/.test(text));
 
 /**
  * A word that names a file from the project's folder, which a crewmate's
@@ -246,7 +251,9 @@ export function hookArgsFiles(
   let large = false;
   let unkept = false;
   const keptAs = (text: string, runs: "program" | "script" | undefined): number | undefined => {
-    const byPath = text.includes("/") || text.includes(sep);
+    // Windows reads `C:guard.exe` from the folder it runs in on that drive.
+    const onDrive = hostPlatform() === "win32" && /^[A-Za-z]:/.test(text);
+    const byPath = text.includes("/") || text.includes(sep) || onDrive;
     const placed = withProject(text, places.project ?? "\u0000");
     const names = !placed.includes("\u0000") && (runs === "script" || byPath);
     const path = !names
