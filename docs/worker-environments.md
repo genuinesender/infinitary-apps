@@ -107,7 +107,9 @@ it downloads the image from its registry (`registry.ts`), checks each part by it
   It does so with the `ssh.exe` of Git for Windows, never Windows' own:
   that one (9.5) can wait for good after a command's end, when input for the command arrives at that moment.
   Git's ssh hangs up its way there as it ends, which on Windows can end programs that have nothing to do with it, so a shell that ignores the hangup stands between.
-  A machine that turns off need not end its connections either, so ssh asks every 15 seconds whether it is still there, and a command whose machine leaves three asks unanswered ends as one that lost its connection.
+  A machine that turns off need not end its connections either,
+  so ssh asks every 15 seconds whether it is still there,
+  and a command whose machine leaves three asks unanswered ends as one that lost its connection.
   A machine that never got through its first start holds no work, and its files may be half written, so its next start gives it a new system disk.
   Its key is made for that machine alone and goes with it.
   Its network is Hyper-V's Default Switch, which a Windows Server does not have; there `WORKENV_HYPERV_SWITCH` names one, or `open` is refused by its field.
