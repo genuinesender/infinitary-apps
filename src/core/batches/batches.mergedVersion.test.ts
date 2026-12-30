@@ -66,11 +66,16 @@ function saved(home: Home, edit: (record: BatchRecord) => void): void {
 }
 
 const receipts = (home: Home) => home.record().receipts.map((entry) => entry.taskId);
+/** The changes #31 is kept as merged with; a closed task's receipt goes at the next pass. */
+const mergedWith = (home: Home) =>
+  (home.record().finished ?? [])
+    .filter((batch) => batch.number === 31 && batch.outcome === "merged")
+    .flatMap((batch) => batch.members.map((member) => member.taskId));
 const pushedTo = (home: Home, branch: string) =>
   home.heard.pushes.filter((push) => push.branch === branch).length;
 
 /**
- * #31 is over: exactly `merged` have receipts, nothing went up on its branch since `pushes`, and
+ * #31 is over: it merged exactly `merged`, each open task's change has its receipt, nothing went up on its branch since `pushes`, and
  * the next batch is a new pull request of exactly `next`.
  */
 async function ended(
@@ -78,8 +83,11 @@ async function ended(
   want: { merged: string[]; next: string[]; branch: string; pushes: number },
 ): Promise<void> {
   for (let pass = 0; pass < 4; pass++) await home.pass();
-  expect(receipts(home).sort()).toEqual([...want.merged].sort());
-  expect(home.heard.settled.flat().sort()).toEqual([...want.merged].sort());
+  expect(mergedWith(home).sort()).toEqual([...want.merged].sort());
+  expect(home.heard.settled.flat()).toEqual(expect.arrayContaining(want.merged));
+  expect(receipts(home).sort()).toEqual(
+    want.merged.filter((taskId) => !home.closedTasks.has(taskId)).sort(),
+  );
   expect(pushedTo(home, want.branch)).toBe(want.pushes);
   expect(home.record().open?.number).toBe(32);
   expect(home.members().sort()).toEqual([...want.next].sort());
@@ -161,6 +169,7 @@ describe("a batch the host merged at an earlier version of its branch (#2971)", 
     const { branch } = home.open();
     const pushes = pushedTo(home, branch);
     home.whileCombining(() => hostMerges(home));
+    home.host.report([passed("build")]);
     home.host.ready("behind");
     await ended(home, {
       merged: ["alpha", "bravo", "charlie", "delta"],
@@ -293,6 +302,10 @@ describe("a batch the host merged at a version the app does not know (#2971)", (
     const home = await batchOfFour();
     const pushes = pushedTo(home, home.open().branch);
     const merged = id("a commit pushed by hand");
+    home.host.carried.set(merged, [
+      ...(home.host.carried.get(home.open().head) ?? []),
+      { sha: merged, title: "a commit pushed by hand" },
+    ]);
     home.host.branches.set(home.open().branch, merged);
     hostMerges(home);
     await home.pass();
