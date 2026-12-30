@@ -63,7 +63,7 @@ test("Hooks shows a hook's args, its if rule and each field Infinitary cannot ru
   await openSize();
   const bridge = fakeBridge({
     ...freshHome(),
-    "inf:settings:hooks:get": { enabled: true, rows: ROWS, written: [] },
+    "inf:settings:hooks:get": { enabled: true, rows: ROWS, written: [], organization: [] },
   });
   await openWindow(bridge);
   await userEvent.click(page.getByRole("button", { name: "Settings", exact: true }));
