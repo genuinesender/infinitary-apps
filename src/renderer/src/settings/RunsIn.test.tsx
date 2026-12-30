@@ -65,7 +65,7 @@ describe("Runs in's options", () => {
       { runtime: "hyperv", state: "needs-access" },
     ]);
     expect(shown).toContain("WSL");
-    expect(shown).toContain("Hyper-V · not allowed for your account");
+    expect(shown).toContain("Hyper-V\u2003not allowed for your account");
   });
 
   it("keep a chosen WSL on a computer that is no Windows PC, and say what it needs", () => {
@@ -76,7 +76,7 @@ describe("Runs in's options", () => {
       ],
       project(null, "wsl"),
     );
-    expect(shown.at(-1)).toBe("WSL · only on Windows");
+    expect(shown.at(-1)).toBe("WSL\u2003only on Windows");
   });
 
   it("carry no mark while the computer has not said", () => {

@@ -109,9 +109,12 @@ for (const { runtime, name, program, onWindows, mark, refusal } of CHOICES) {
       const runsIn = settings.getByRole("combobox", { name: m.settingsProjectsRunsIn() });
       await expect(runsIn).toHaveValue("");
       // The captain's answer on INF-18976's review: the chosen computer's apps are marked.
-      await expect(runsIn.locator(`option[value="${runtime}"]`)).toHaveText(`${name} · ${mark}`, {
-        timeout: 15_000,
-      });
+      await expect(runsIn.locator(`option[value="${runtime}"]`)).toHaveText(
+        `${name}\u2003${mark}`,
+        {
+          timeout: 15_000,
+        },
+      );
       await focusOn(runsIn);
       await runsIn.pressSequentially(name);
       await page.keyboard.press("Enter");
