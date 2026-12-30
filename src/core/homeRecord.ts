@@ -180,7 +180,6 @@ export async function openHomeRecord({
       agentSqlService,
       recordReader,
       repos,
-      workspace,
       forges: forgeSignIns,
       forgeChanges: forges.changes,
       homeForges: forges,

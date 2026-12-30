@@ -27,10 +27,6 @@ import type { CardStore } from "./storage/cardStore";
 import type { AppDatabase } from "./storage/db";
 import type { StartReads } from "./storage/startReads";
 
-/**
- * The start's last part, once the crew and the first mate are made: what watches them, boot
- * recovery, the accounts' cards and upkeep, the first launch and the first quota reading.
- */
 type Watches = Parameters<typeof startHomeComputerWatches>[0];
 type SavedWords = Parameters<typeof startHomeSavedOutsideData>[0];
 type Port = Parameters<typeof startHomeComputerPort>[0];
@@ -38,6 +34,10 @@ type AccountCards = Parameters<typeof startHomeAccountCards>[0];
 type AccountUpkeep = Parameters<typeof startHomeAccountUpkeep>[0];
 type Launch = Parameters<typeof startFirstLaunch>[0];
 
+/**
+ * The start's last part, once the crew and the first mate are made: what watches them, boot
+ * recovery, the accounts' cards and upkeep, the first launch and the first quota reading.
+ */
 export async function endHomeStart({
   host,
   emit,

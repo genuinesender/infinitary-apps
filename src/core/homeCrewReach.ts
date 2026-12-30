@@ -23,15 +23,15 @@ import type { StartTimings } from "./startTimings";
 import type { AppDatabase } from "./storage/db";
 import type { DecisionStore } from "./storage/decisionStore";
 
-/**
- * What the crew reaches outside its own work, made before the crew: the containers, the
- * integrations, the personal panels, the decision models and the tasks' browsers.
- */
 type Integrations = Parameters<typeof startHomeIntegrations>[0];
 type Panels = Parameters<typeof startHomePersonal>[0];
 type Questions = Parameters<typeof startHomeQuestions>[0];
 type Browsers = Parameters<typeof startHomeBrowsers>[0];
 
+/**
+ * What the crew reaches outside its own work, made before the crew: the containers, the
+ * integrations, the personal panels, the decision models and the tasks' browsers.
+ */
 export async function openHomeCrewReach({
   host,
   emit,

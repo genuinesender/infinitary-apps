@@ -22,7 +22,7 @@ import { adoptBundledGit } from "./workspace/bundledGit";
 
 /**
  * The start's first part: the saved-data check, the administrator's policy, the accounts and
- * the database. Nothing here may run after a part that reads one of them.
+ * the database.
  */
 export async function openHomeStart({
   host,
@@ -126,7 +126,6 @@ export async function openHomeStart({
     db,
     late,
     services: {
-      paths,
       recordDatabase: db,
       auth,
       vault,
