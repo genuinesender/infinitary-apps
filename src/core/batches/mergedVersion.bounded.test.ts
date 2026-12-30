@@ -10,8 +10,8 @@ import { id, REPO, type StandInPull, setup } from "../../../tests/helpers/batche
 //    them whose task is open has its receipt, at the version of it that merged;
 // 2. every other change whose approval stands is in line or in the next batch, once;
 // 3. that batch ends, and nothing goes on its branch after the merge.
-// Bounded check on the real batches over the stand-in host: a batch of three changes and every
-// sequence of up to two steps, each a member leaving, a member approved at a newer version or a new
+// Bounded check on the real batches over the stand-in host: a batch of one to three changes and
+// every sequence of up to two steps, each a member leaving, a member approved at a newer version or a new
 // approval; the host merging any version the branch showed, once the app stands at the last one or
 // while it combines it; from a record with each version's commits or without; with a restart or not.
 
@@ -20,19 +20,23 @@ type Home = ReturnType<typeof setup>;
 
 const TASKS = ["alpha", "bravo", "charlie"];
 
-const STEPS: Step[] = [
-  ...TASKS.map((task): Step => ({ kind: "leaves", task })),
-  ...TASKS.map((task): Step => ({ kind: "newer", task })),
-  { kind: "joins", task: "delta" },
-];
-
-const sequences: Step[][] = [
-  [],
-  ...STEPS.map((step) => [step]),
-  ...STEPS.flatMap((first) =>
-    STEPS.filter((second) => second.task !== first.task).map((second) => [first, second]),
-  ),
-];
+/**
+ * The first `size` changes and what happens to them. A change that joins waits in line until every
+ * member of the batch left, so only the smallest batch has it on a later version of the same pull
+ * request, which the merged version then lacked.
+ */
+function sequences(size: number): { tasks: string[]; steps: Step[] }[] {
+  const tasks = TASKS.slice(0, size);
+  const each: Step[] = [
+    ...tasks.map((task): Step => ({ kind: "leaves", task })),
+    ...tasks.map((task): Step => ({ kind: "newer", task })),
+    { kind: "joins", task: "delta" },
+  ];
+  const pairs = each.flatMap((first) =>
+    each.filter((second) => second.task !== first.task).map((second) => [first, second]),
+  );
+  return [[], ...each.map((step) => [step]), ...pairs].map((steps) => ({ tasks, steps }));
+}
 
 /** One title for each version of a change, so the host's commits name the version they carry. */
 const change = (taskId: string, version = 1): BatchChange => ({
@@ -69,11 +73,17 @@ function merges(home: Home, branch: string, at: string): void {
   home.host.branches.set(branch, now);
 }
 
-type Case = { steps: Step[]; merged: number | "while combining"; bare: boolean; restart: boolean };
+type Case = {
+  tasks: string[];
+  steps: Step[];
+  merged: number | "while combining";
+  bare: boolean;
+  restart: boolean;
+};
 
 async function broken(at: Case): Promise<string[] | "no such version"> {
   const home = setup();
-  for (const task of TASKS) home.approve(change(task));
+  for (const task of at.tasks) home.approve(change(task));
   await home.pass();
   await home.pass();
   const { branch } = home.open();
@@ -90,6 +100,9 @@ async function broken(at: Case): Promise<string[] | "no such version"> {
   const versions = home.heard.pushes.filter((push) => push.branch === branch);
   const merged = at.merged === "while combining" ? during : versions[at.merged as number]?.head;
   if (merged === undefined) return "no such version";
+  // Every member left with nothing in line: the app closed it, and no host merges a closed one.
+  if (at.merged !== "while combining" && home.host.pulls.get(31)?.state !== "open")
+    return "no such version";
   if (at.merged !== "while combining") merges(home, branch, merged);
   if (at.bare) {
     const record: BatchRecord = structuredClone(home.record());
@@ -132,17 +145,19 @@ const pushedBefore = (home: Home, branch: string, head: string): number =>
 it("ends a batch at whichever version of its branch the host merged, each change in one place", async () => {
   const wrong: string[] = [];
   let tried = 0;
-  for (const steps of sequences)
+  const all = [1, 2, 3].flatMap(sequences);
+  for (const { tasks, steps } of all)
     for (const merged of [0, 1, 2, "while combining"] as const)
       for (const bare of [false, true])
         for (const restart of [false, true]) {
-          const found = await broken({ steps, merged, bare, restart });
+          const found = await broken({ tasks, steps, merged, bare, restart });
           if (found === "no such version") continue;
           tried++;
-          const name = `${steps.map((step) => `${step.task} ${step.kind}`).join(", ") || "no step"}; merged ${merged}${bare ? "; no commits kept" : ""}${restart ? "; restart" : ""}`;
+          const name = `${tasks.length} changes; ${steps.map((step) => `${step.task} ${step.kind}`).join(", ") || "no step"}; merged ${merged}${bare ? "; no commits kept" : ""}${restart ? "; restart" : ""}`;
           wrong.push(...found.map((line) => `${name}: ${line}`));
         }
   expect(wrong).toEqual([]);
-  // Every sequence reaches the host's merge of at least its first version, from both records.
-  expect(tried).toBeGreaterThanOrEqual(sequences.length * 4);
+  // Every sequence reaches the host's merge of at least its first version, from both records, but
+  // the four after which the app closed the pull request.
+  expect(tried).toBeGreaterThanOrEqual((all.length - 4) * 4);
 }, 120_000);
