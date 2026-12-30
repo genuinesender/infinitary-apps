@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -19,6 +20,7 @@ import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import { containedOpen } from "../environments/containedOpen";
 import type { BoundTool } from "../session/tools";
 import { adoptTaskBranch } from "./adoptTaskBranch";
+import { noteAt } from "./copyNote";
 import { followFolder } from "./folderFollow";
 import { git } from "./git";
 import { withScratchIndex } from "./scratchIndex";
@@ -214,6 +216,7 @@ describe("a task's own clone", () => {
       );
       writeFileSync(join(cwd, "notes.txt"), "typed by hand\n");
 
+      await expect(syncTaskClone(cwd)).rejects.toThrow(cwd);
       expect(await workspace.retireTaskWorktree(copy)).toMatchObject({
         outcome: "removed",
         left: true,
@@ -227,9 +230,21 @@ describe("a task's own clone", () => {
       expect((await refs(repo)).filter((ref) => ref.startsWith("refs/infinitary/clone/"))).toEqual(
         [],
       );
-      expect(taskCloneAt(cwd)).toBeUndefined();
+      expect(taskCloneAt(cwd)).toBeNull();
     },
   );
+
+  it("brings its commits home once it was restored from a backup, where the app's note no longer names it", async () => {
+    const { repo, copy } = await cloned();
+    const { cwd, branch } = copy;
+    const backup = join(scratchDir("infinitary-backup-"), "copy");
+    renameSync(cwd, backup);
+    cpSync(backup, cwd, { recursive: true, verbatimSymlinks: true });
+    expect(await noteAt(cwd, "aabbccdd")).toBe("other");
+    const own = await commit(cwd, "own.txt", "own", "own work");
+    await syncTaskClone(cwd);
+    expect(await git(repo, ["rev-parse", branch])).toBe(own);
+  });
 
   // The review of INF-18976: a worktree's checkout keeps a person off the task's branch, and a
   // clone does not, so commits they made on it in the project's folder must outlive a sync.
@@ -431,7 +446,10 @@ describe("a task's own clone", () => {
     renameSync(join(copy.cwd, ".git"), join(elsewhere, "git"));
     writeFileSync(join(copy.cwd, ".git"), `gitdir: ${join(repo, ".git")}\n`);
     await expect(syncTaskClone(copy.cwd)).rejects.toThrow("no longer holds a git repository");
-    expect(await workspace.retireTaskWorktree(copy)).toMatchObject({ outcome: "kept" });
+    expect(await workspace.retireTaskWorktree(copy)).toMatchObject({
+      outcome: "removed",
+      left: true,
+    });
     expect(existsSync(copy.cwd)).toBe(true);
   });
 

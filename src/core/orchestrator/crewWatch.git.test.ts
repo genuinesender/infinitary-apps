@@ -9,7 +9,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { ChangePresentation } from "@shared/changePresentation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -586,6 +586,10 @@ describe("closed task worktrees always go, work saved first (real git)", {
       writeFileSync(join(at("my-clone"), ".env"), SECRET);
       mkdirSync(at("my-notes"));
       writeFileSync(join(at("my-notes"), "plan.txt"), "typed by hand\n");
+      await git(paths.worktreesDir, ["clone", "--quiet", copy.repoDir, at("my-broken")]);
+      rmSync(join(at("my-broken"), ".git", "HEAD"));
+      const broken = await workspace.createTaskWorktree("ghost3");
+      rmSync(join(copy.repoDir, ".git", "worktrees", basename(broken.cwd), "HEAD"));
       const { dir: gone } = gitRepo("gone");
       await workspace.createTaskWorktree("ghost2", gone);
       writeFileSync(join(at("ghost2"), "draft.txt"), "never committed\n");
@@ -606,7 +610,8 @@ describe("closed task worktrees always go, work saved first (real git)", {
         events.flatMap((event) => (event.type === "firstmate_note" ? [event.text] : [])).sort(),
       ).toEqual(
         [
-          ...["closed1", "my-clone", "my-notes", "my-try"].map(notTheTasks),
+          ...["closed1", "my-broken", "my-clone", "my-notes", "my-try"].map(notTheTasks),
+          "1 working copy with no task is kept because its work could not be saved first: ghost3.",
           `${at("ghost2")} stays where it is, because its project's folder is not where it was.`,
         ].sort(),
       );

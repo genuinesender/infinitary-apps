@@ -105,15 +105,15 @@ export async function folderAtCopy(copy: RecordedCopy): Promise<FolderAtCopy> {
 
 /**
  * What the feed says of a folder with no record that git reads as no working
- * copy: the project it was made from is no longer where it was, it is no
- * working copy at all, or `unread` when it is one git fails on.
+ * copy: the project it was made from is no longer where it was, it is not
+ * the task's, or `unread` when the app's note names it as the task's copy.
  */
 export async function whyUnread(
   folder: string,
 ): Promise<"recordFolderProjectMoved" | "recordFolderNotTaskCopy" | "unread"> {
   const admin = await worktreeAdmin(folder);
   if (admin && !(await pathExists(repositoryOf(admin)))) return "recordFolderProjectMoved";
-  return admin || (await pathExists(join(folder, ".git"))) ? "unread" : "recordFolderNotTaskCopy";
+  return (await noteAt(folder, basename(folder))) === "own" ? "unread" : "recordFolderNotTaskCopy";
 }
 
 /**

@@ -1069,6 +1069,8 @@ a close, a discard, a purge, the start's retries, the removal after a move betwe
 - **A folder with no `.git`, or one git cannot read,** is not the task's either, unless the note tells it as the task's; a copy that a mounted disk may hide is refused instead.
   A close then says that the copy was not in its place and offers no discard, since a discard would leave that folder too.
 - **Commits a task's own clone made off its branch** are saved with the branch when another folder stands in the clone's place.
+  Its container stays, since it can hold the only copy of the task's latest work (`AnotherInClonesPlace`).
+  It goes once the clone is back in its place, or at a discard.
 - **A move** to another computer or repository writes that line in place of the one that says the copy was removed.
 - **A folder no record explains** stays with one feed line at each start that says why: it is not marked as a task's own copy, or its project's folder is not where it was.
   "Its work could not be saved first" is said only of a copy whose save failed.

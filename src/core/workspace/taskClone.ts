@@ -26,7 +26,7 @@ import {
 import { lacking, localFetch } from "./localFetch";
 import { stashesOf } from "./stashes";
 import { type TaskClone, taskCloneAt, taskCloneFile } from "./taskCloneFile";
-import { cloneRefPrefix, cloneTreeRefFor, PROJECT_BRANCH_REF } from "./workspaceRefs";
+import { cloneRefPrefix, cloneTreeRefFor, copyMarkFor, PROJECT_BRANCH_REF } from "./workspaceRefs";
 import { pathExists } from "./worktreeLink";
 
 /**
@@ -122,7 +122,8 @@ export type BranchApart = { branch: string; tip: string };
  * `copy` is the task's copy inside for a caller that is about to destroy it;
  * any other leaves it to be found. `whole` is for one after which this clone
  * or the copy inside can go: it refuses, by name, while the inside holds a
- * file git there cannot read, since that file is nowhere else.
+ * file git there cannot read, since that file is nowhere else. Every caller
+ * is refused while another repository stands in the clone's place.
  */
 export function syncTaskClone(
   cwd: string,
@@ -133,14 +134,30 @@ export function syncTaskClone(
     // Read again: a move to another branch may have been queued before this.
     const now = taskCloneAt(cwd);
     if (!now || !(await pathExists(cwd))) return undefined;
-    // Another repository in the clone's place would bring its own commits, and drop the clone's.
-    if ((await noteAt(cwd, now.taskId)) === "other") return undefined;
+    if (await anotherInPlace(cwd, now.taskId)) throw new AnotherInClonesPlace(cwd);
     const inside = copy ?? (await insideCopyOf(now.taskId));
     const apart = await bringHome(cwd, now, inside);
     const left = whole && inside ? leftInside(inside.id) : [];
     if (left.length) throw new CopyHoldsUnreadFiles(left);
     return apart;
   });
+}
+
+/**
+ * Another repository stands in the clone's place. Its commits are not the
+ * task's, and an answer that all came home would have a caller destroy the
+ * copy inside, which can be the only one left.
+ */
+export class AnotherInClonesPlace extends SaidError {
+  constructor(cwd: string) {
+    super(saidPart("recordFolderNotTaskCopy", { folder: cwd }));
+  }
+}
+
+/** By the mark first, as a cleanup asks (`folderAtCopy`): the note of a clone restored from a backup no longer matches. */
+async function anotherInPlace(cwd: string, taskId: string): Promise<boolean> {
+  if ((await noteAt(cwd, taskId)) !== "other") return false;
+  return !(await git(cwd, ["for-each-ref", copyMarkFor(taskId)]));
 }
 
 const NAMED_UNREAD = 10;
@@ -388,6 +405,19 @@ function renote(cwd: string, change: Partial<TaskClone>): Promise<boolean> {
     await rename(`${file}.new`, file);
     return true;
   });
+}
+
+/**
+ * Forgets the clone a cleanup found another folder in the place of, unless a
+ * copy inside its container can still hold the task's latest work: with the
+ * clone's note gone, the next sweep takes that container for one with nothing
+ * to bring, and destroys it. Only a discard lets that work go.
+ */
+export async function forgetReplacedClone(cwd: string): Promise<void> {
+  const clone = taskCloneAt(cwd);
+  if (!clone) return;
+  const inside = await insideCopyOf(clone.taskId).then(Boolean, () => true);
+  if (!inside) await forgetTaskClone(cwd);
 }
 
 /** Once the clone's folder is gone: its note, and the refs its other commits came home on. */

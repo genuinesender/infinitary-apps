@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -25,6 +26,7 @@ import { APP_KEPT_PARTS, removeTaskLeftovers } from "../tasks/taskLeftovers";
 import { cloneSettingsDir } from "../workspace/cloneSettings";
 import { git } from "../workspace/git";
 import { configureInsideCopies, forgetInside, type InsideCopy } from "../workspace/insideCopy";
+import { markCopy } from "../workspace/ownCopy";
 import { bringTaskBranch, makeTaskClone, syncTaskClone } from "../workspace/taskClone";
 import { keptRefFor } from "../workspace/workspaceRefs";
 import { WorkspaceService } from "../workspace/workspaceService";
@@ -131,7 +133,7 @@ function environments({ copyInside = true } = {}): TaskEnvironments {
 }
 
 /** A project, and a task's clone of it with the folders the app keeps beside it. */
-async function project() {
+async function project(at?: string) {
   const repo = join(root, "website");
   mkdirSync(repo);
   await git(repo, ["init", "--quiet", "-b", "main"]);
@@ -141,7 +143,7 @@ async function project() {
   await git(repo, [...ME, "commit", "--quiet", "-m", "base"]);
   await git(repo, ["branch", "inf/task"]);
   const folder = join(root, "tasks", TASK);
-  const cwd = join(folder, "copy");
+  const cwd = at ?? join(folder, "copy");
   mkdirSync(folder, { recursive: true });
   await makeTaskClone({ cwd, repoDir: repo, branch: "inf/task", taskId: TASK });
   const evidence = join(folder, "evidence");
@@ -445,6 +447,39 @@ describe.skipIf(process.platform === "win32")("a working copy inside its contain
     expect(computer.containers.size).toBe(1);
     await run(await enterAgain(here), "mv .git-away .git", cwd);
     expect(existsSync(kept)).toBe(true);
+    await here.sweep(() => false);
+    expect(computer.containers.size).toBe(0);
+    expect(await git(repo, ["log", "-1", "--format=%s", "inf/task"])).toBe("last");
+  });
+
+  // Outside report #3591: a cleanup leaves a folder a person put in the copy's place, which can
+  // receive none of the task's work, so the container that holds it stays.
+  it("keeps a container while a person's clone stands in its copy's place, and closes it once the copy is back", async () => {
+    const { repo, task, cwd } = await project(join(root, "worktrees", TASK));
+    await markCopy(cwd, TASK);
+    const here = environments();
+    const { enter } = await here.open(task);
+    await run(enter, "git commit -q --allow-empty -m last", cwd);
+    const away = join(root, "moved-copy");
+    renameSync(cwd, away);
+    await git(repo, ["clone", "--quiet", repo, cwd]);
+    writeFileSync(join(cwd, "notes.txt"), "typed by hand\n");
+
+    await expect(here.close(TASK)).rejects.toThrow(
+      `${cwd} stays where it is, because it is not marked as a task's own working copy.`,
+    );
+    const workspace = new WorkspaceService(appPathsFor(join(root, "app")), { pool: false });
+    const copy = { cwd, repoDir: repo, branch: "inf/task", taskId: TASK };
+    expect(await workspace.retireTaskWorktree(copy)).toMatchObject({
+      outcome: "removed",
+      left: true,
+    });
+
+    expect(await here.sweep(() => false)).toEqual(["docker"]);
+    expect(computer.containers.size).toBe(1);
+    expect(readFileSync(join(cwd, "notes.txt"), "utf8")).toBe("typed by hand\n");
+    renameSync(cwd, join(root, "theirs"));
+    renameSync(away, cwd);
     await here.sweep(() => false);
     expect(computer.containers.size).toBe(0);
     expect(await git(repo, ["log", "-1", "--format=%s", "inf/task"])).toBe("last");

@@ -64,6 +64,7 @@ import { branchOfTask, defaultTaskBranch, taskBranches } from "../workspace/task
 import {
   bindCloneRemote,
   bringTaskBranch,
+  forgetReplacedClone,
   forgetTaskClone,
   giveToClone,
   strayCloneTips,
@@ -1155,13 +1156,17 @@ export class WorkingCopies {
           for (const name of keptRefsFor(task))
             await git(workspace.repoDir, ["update-ref", "-d", name]).catch(() => {});
       }
-      return this.forgetRetired(task, left);
+      return this.forgetRetired(task, left, left ? forgetReplacedClone : forgetTaskClone);
     });
   }
 
   /** Drops what this computer keeps beside a copy that is gone, or that `left` stands in the place of. */
-  private async forgetRetired(task: string, left: string | undefined): Promise<FolderLeft> {
-    await forgetTaskClone(this.dir(task));
+  private async forgetRetired(
+    task: string,
+    left: string | undefined,
+    forget: typeof forgetTaskClone,
+  ): Promise<FolderLeft> {
+    await forget(this.dir(task));
     await this.forgetBranch(task);
     for (const ref of ["branch", "kept", "move"] as const)
       await rm(this.bundleFile(task, ref), { force: true });
@@ -1183,7 +1188,7 @@ export class WorkingCopies {
         for (const name of keptRefsFor(task))
           await git(workspace.repoDir, ["update-ref", "-d", name]).catch(() => {});
       }
-      return this.forgetRetired(task, left);
+      return this.forgetRetired(task, left, forgetTaskClone);
     });
   }
 
