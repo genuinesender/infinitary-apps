@@ -12,7 +12,9 @@ export default function seed(
     seedTask(new TaskService({ db, strict: true }), {
       id: "moved",
       title,
-      ...(started ? { status: "active" } : { status: "queued", startPolicy: "on-request" }),
+      ...(started
+        ? { status: "running" as const }
+        : { status: "queued" as const, startPolicy: "on-request" as const }),
     });
   } finally {
     db.close();
