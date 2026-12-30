@@ -464,8 +464,8 @@ import XCTest
     }
     /// The same ask, "the very bottom", on a phone on its side, whose cards run on under the top bar: as it comes back its 78
     /// points cover the words and leave them where they are, at rest or carried on. Upright the scroller stands below the bar
-    /// and moves by its 54 points, and its words with it. It starts clear of every phone's own safe area, up to 62 points, which
-    /// SwiftUI would otherwise run it on under.
+    /// and moves by its 54 points, and its words with it. It starts clear of any phone's own safe area, which SwiftUI
+    /// would otherwise run it on under.
     func testTheBarLeavesTheWordsWhereTheyAreOnScreen() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let cases: [(start: CGFloat, bar: CGFloat, moved: CGFloat)] = [(0, 78, 0), (100, 0, 54)]
