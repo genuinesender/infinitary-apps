@@ -9,8 +9,8 @@ import { stageAtRest } from "./stack";
 import { openSize, openWindow } from "./window";
 
 /**
- * "A refused press returns with the home's words" (primitives/predicted-changes.md, "Failure and
- * recovery"): a record that left the screen before its tag or its model was answered can say
+ * "A press that was not made says so where it was made" (primitives/predicted-changes.md, "Failure
+ * and recovery"): a record that left the screen before its tag or its model was answered can say
  * nothing, so the line below the message box says why the change was not made. One kept behind the
  * task's Crewmate tab does not say it again as it returns, and one still open says it itself.
  */

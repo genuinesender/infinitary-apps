@@ -421,7 +421,7 @@ A move follows focus at once when its result is already drawn;
 changing the view or a lane's page forgets a follow still waiting for that result,
 so it never takes focus later in the place you chose next.
 When a live change takes the focused tile away - another surface moved its task, or a page shrank under it - focus goes to the task where the view draws it now, turning its lane's page, or else to the row now nearest its old place, and the live line says where the task went.
-When that task's move was just refused, the reason stays and where the task went follows it.
+When that task's move was just refused, or cancelled because the task changed, the reason stays and where the task went follows it.
 
 ## Keys
 
