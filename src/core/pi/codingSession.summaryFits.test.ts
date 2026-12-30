@@ -282,18 +282,19 @@ it("answers a message that fits when the provider refuses the summary before it,
 });
 
 it("sends no refused summary again while the account is refused everything, and summarizes once it answers again", async () => {
-  let refusing = false;
+  // From the size check's first summary on, until the account is let in again.
+  let refusing: boolean | undefined;
   const fm = await open(
-    (request) => (refusing ? { refused: REFUSED } : honest(request)),
+    (request) => {
+      if (request.summary) refusing ??= true;
+      return refusing ? { refused: REFUSED } : honest(request);
+    },
     "crewmate",
     500_000,
   );
-  // Full enough that the size check summarizes before the next message.
-  while (filledTokens(service) < NEAR_FULL) await grow(fm, 1, STEP);
   const prompts: Sent[] = [];
-  refusing = true;
   while (!prompts.some(summarizedFirst) && prompts.length < 60)
-    prompts.push(...(await grow(fm, 1, 1_000)));
+    prompts.push(...(await grow(fm, 1, STEP)));
   const first = prompts.at(-1) as Sent;
   expect(kinds(first)).toEqual(["summary", "message"]);
   const later = [await promptOnce(fm, NOTE), await promptOnce(fm, NOTE)];

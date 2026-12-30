@@ -57,7 +57,8 @@ it("says on its card that the conversation could not be summarized when the fres
 
   expect(t.sessions).toHaveLength(2);
   expect(told(t)).toHaveLength(1);
-  expect(t.card()?.body).toContain("the provider refused to summarize the conversation");
+  // The failure card shows the turn's own words, as it does for every failure.
+  expect(t.card()?.body).toContain("The provider refused to summarize this conversation");
   expect(t.card()?.body).not.toContain("refused your first mate");
   expect(t.waitingWords()).toContain("which tasks are open?");
 });

@@ -71,7 +71,20 @@ export function readRefusal(message: AssistantMessage, signals: RefusalSignals):
   )
     return false;
   if (signals.status !== undefined && signals.status >= 400) return isRefusedStatus(signals.status);
-  return signals.codes.some((code) => REFUSED_CODES.has(code)) || isProviderRefusal(words);
+  // Anthropic's client hands over no raw event for an error inside a started stream: it throws the
+  // event's own text, so the code is in the words.
+  const written: RefusalSignals = { codes: [...signals.codes] };
+  readRefusalSignals(jsonIn(words), written);
+  if (written.status !== undefined) return isRefusedStatus(written.status);
+  return written.codes.some((code) => REFUSED_CODES.has(code)) || isProviderRefusal(words);
+}
+
+function jsonIn(words: string): unknown {
+  try {
+    return JSON.parse(words);
+  } catch {
+    return undefined;
+  }
 }
 
 function objectOf(value: unknown): Record<string, unknown> | undefined {
