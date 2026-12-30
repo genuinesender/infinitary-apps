@@ -6,6 +6,7 @@ import {
   CLOUD,
   CONTAINER_RUNTIMES,
   type ContainerRuntime,
+  isVirtualMachine,
   isWindowsRuntime,
   RUNTIME_NAMES,
   type RuntimeFact,
@@ -29,7 +30,7 @@ import type { LeftoverSweep } from "../tasks/leftoverPrograms";
 import { enterInside, forgetInside, type InsideCopy } from "../workspace/insideCopy";
 import { syncTaskClone, withCloneTurn } from "../workspace/taskClone";
 import { pathExists } from "../workspace/worktreeLink";
-import { containerHost, enterText, holdsAny } from "./containerDriver";
+import { containerHost, enterText, holdsAny, PROGRAMS } from "./containerDriver";
 import { type ContainerRoom, holdRoom } from "./containerRoom";
 import { dialInside } from "./dialInside";
 import type { DriverHost, HostSpec } from "./driverHost";
@@ -64,7 +65,7 @@ const PROBE_MS = 5_000;
 
 // i18n-exempt: said to the first mate and an agent beside a failure's kind and field
 const WORDS = {
-  gone: "This task's container is gone",
+  gone: "This task's container or virtual machine is gone",
   closed: "This task has closed",
   noRelay:
     "The image has neither perl nor BusyBox's nc, and git inside needs one of them to reach the code host",
@@ -195,24 +196,21 @@ export class TaskEnvironments {
   readonly #turns = new Map<string, Promise<unknown>>();
 
   readonly #inside: RelayInside;
-  readonly #driversDir: string;
 
   constructor(options: TaskEnvironmentsOptions) {
     this.#options = options;
     this.questions = options.questions ?? new Questions();
     this.#inside = new RelayInside(join(options.scriptsDir, "helpers"));
-    this.#driversDir = join(options.scriptsDir, "drivers");
   }
 
   #newHost(runtime: ContainerRuntime): DriverHost {
-    const { stateDir, owner, log, hostOf } = this.#options;
-    const driversDir = this.#driversDir;
+    const { stateDir, scriptsDir, owner, log, hostOf } = this.#options;
     return (
       hostOf?.(runtime) ??
       containerHost({
         runtime,
         stateDir,
-        driversDir,
+        scriptsDir,
         owner,
         questions: this.questions,
         ...(log ? { log } : {}),
@@ -572,10 +570,10 @@ export class TaskEnvironments {
     const path = this.#enterPath(taskId);
     await mkdir(join(this.#options.stateDir, "enter"), { recursive: true, mode: 0o700 });
     const { runtime } = task;
-    const { stateDir } = this.#options;
+    const { scriptsDir, stateDir } = this.#options;
     // The clone is the person's, and a command inside can run as root.
     const settings = [...parameters, "'safe.directory=*'"];
-    const text = await enterText({ runtime, stateDir, driversDir: this.#driversDir }, id, settings);
+    const text = await enterText({ runtime, stateDir, scriptsDir }, id, settings);
     const draft = `${path}.${randomUUID().slice(0, 8)}`;
     await writeFile(draft, text, { mode: 0o700 });
     await chmod(draft, 0o700);
@@ -691,8 +689,8 @@ export class TaskEnvironments {
     if (!live) return undefined;
     const { provider } = await live.hosts.work.facts();
     return {
-      name: live.name,
-      ...(live.task.runtime !== CLOUD && isGuest(live.task.runtime) && { guest: true }),
+      name: RUNTIME_NAMES[live.runtime],
+      ...(isVirtualMachine(live.runtime) && { guest: true }),
       ...(provider === null ? {} : { provider }),
       exec: (command, values) => live.hosts.work.exec(live.id, command, values),
     };
