@@ -619,8 +619,8 @@ export default function TaskBoardCard({
     setLive({ text: why, tone: "refused", refused: { taskId, why } });
   /**
    * A refusal can come just before the reading that shows why, such as a task another window
-   * started: where the tile then went follows the reason, and does not take its place. The tile
-   * can move twice, back to where it was and then on, so the reason stays for every such move.
+   * started: where the tile then went follows the reason, and does not take its place. A
+   * task being started is in Queued before Working, so the reason stays for every such move.
    */
   const sayMoved = (taskId: string, text: string) =>
     setLive((last) =>

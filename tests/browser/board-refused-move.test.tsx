@@ -13,8 +13,8 @@ vi.mock("../../src/panels/now/board.css", () => ({ default: "" }));
 /**
  * "A refused press returns with the home's words" (primitives/predicted-changes.md, "Failure and
  * recovery"): the refusal of a move can land just before the reading that shows the task already
- * started elsewhere, and the tile's own moves, back from the lane it was drawn in and on to
- * Working, then took the reason's place.
+ * started elsewhere, and the tile's own moves, to Queued while it starts and on to Working, then
+ * took the reason's place.
  */
 
 const TITLE = "Haul the anchor";
