@@ -93,6 +93,7 @@ import {
 } from "./record";
 import { keepSignInsToAsk } from "./signInAgain";
 import { type FreeBytes, freeAt, oneDisk } from "./space";
+import { bringBackStartedWork, type WorkLeft } from "./startedWork";
 
 export { HOME_ARRIVING_DIR } from "./record";
 /** A move's arrival in its folder, which every later ask of it answers (`arrived`). */
@@ -172,6 +173,8 @@ type Arriving = {
    * `steps` holds only what an earlier version noted here, or an undo left.
    */
   handOver?: { steps: HandOverStep[] };
+  /** What a takeover could not bring back, which its answer names after a restart too. */
+  left?: WorkLeft;
 };
 
 export type IncomingHomeMoveOptions = {
@@ -266,7 +269,7 @@ function keepsSecrets(homeData: string): boolean {
 }
 
 /** As `inf:home:arrive` answers: an arrival is only kept once its first mate started. */
-type Arrived = { addresses: string[]; started: true };
+type Arrived = { addresses: string[]; started: true; left?: WorkLeft };
 
 /**
  * A computer that runs work taking the first mate in (docs/devices.md,
@@ -443,7 +446,7 @@ export class IncomingHomeMove {
   async recover(
     move: string,
     signal?: AbortSignal,
-  ): Promise<{ addresses: string[]; homeNumber: number } | null> {
+  ): Promise<{ addresses: string[]; homeNumber: number; left?: WorkLeft } | null> {
     signal?.throwIfAborted();
     const dir = this.dirOf(move);
     const arrivedFile = join(dir, ARRIVED_FILE);
@@ -454,6 +457,7 @@ export class IncomingHomeMove {
       return {
         addresses: settled.addresses,
         homeNumber: readHomeNumber(join(this.options.homeData, "devices")),
+        ...(settled.left ? { left: settled.left } : {}),
       };
     signal?.throwIfAborted();
     if (!(await this.undo(move))) return null;
@@ -544,7 +548,11 @@ export class IncomingHomeMove {
     if (!started) return null;
     return this.arrived(
       move,
-      { addresses: state.addresses, started: true },
+      {
+        addresses: state.addresses,
+        started: true,
+        ...(state.left ? { left: state.left } : {}),
+      },
       state.handOver !== undefined,
       fromMove ? readHomeNumber(join(this.options.homeData, "devices")) : null,
     );
@@ -1262,27 +1270,52 @@ export class IncomingHomeMove {
       rewriteDatabases(homeData, [manifest.from.userData], homeData, fromSep);
       // The new home asks for each sign-in the old one had: none crossed.
       if (manifest.signIns) keepSignInsToAsk(homeData, manifest.name, manifest.signIns);
+      const projects: Parameters<typeof bringBackStartedWork>[0]["projects"][number][] = [];
+      const made = (dir: string) => {
+        state.clones.push(dir);
+        keep();
+      };
+      const copying = (pid: number) => {
+        state.copying = { pid, at: Date.now() };
+        keep();
+      };
       for (const [index, project] of manifest.projects.entries()) {
         this.steps.set(order.move, {
           phase: "clone",
           done: index + 1,
           total: manifest.projects.length,
         });
-        const to = await this.cloneProject(
+        const { to, cloned } = await this.cloneProject(
           project,
           manifest,
           files,
-          (clone) => {
-            state.clones.push(clone);
-            keep();
-          },
-          (pid) => {
-            state.copying = { pid, at: Date.now() };
-            keep();
-          },
+          made,
+          copying,
           this.fromCopy.has(order.move),
         );
+        projects.push({
+          path: to,
+          name: pathRulesOf(project.path).basename(project.path),
+          cloned,
+          remotes: project.remotes,
+        });
         if (to !== project.path) rewriteDatabases(homeData, [project.path], to, fromSep);
+      }
+      if (this.fromCopy.has(order.move)) {
+        state.left = await bringBackStartedWork({
+          homeData,
+          move: order.move,
+          manifest,
+          projects,
+          made,
+          copying,
+          log: this.options.log,
+        }).catch((caught: unknown) => {
+          // i18n-exempt: a line of the work log, never shown
+          this.options.log(`could not bring back the started work: ${String(caught)}`);
+          return undefined;
+        });
+        keep();
       }
       const devices = join(homeData, "devices");
       writeHomeNumber(devices, order.homeNumber);
@@ -1320,7 +1353,7 @@ export class IncomingHomeMove {
     this.options.log(`the first mate moved here from ${manifest.name}`);
     return this.arrived(
       order.move,
-      { addresses, started: true },
+      { addresses, started: true, ...(state.left ? { left: state.left } : {}) },
       state.handOver !== undefined,
       this.fromCopy.has(order.move) ? null : order.homeNumber,
     );
@@ -1378,13 +1411,14 @@ export class IncomingHomeMove {
     made: (clone: string) => void,
     copying: (pid: number) => void,
     fromRemotes = false,
-  ): Promise<string> {
+  ): Promise<{ to: string; cloned: boolean }> {
     let to = this.landingOfProject(project.path, manifest);
     // A folder already there is never written over: the project lands beside it.
     for (let n = 2; existsSync(to); n++)
       to = `${this.landingOfProject(project.path, manifest)}-${n}`;
     made(to);
     mkdirSync(dirname(to), { recursive: true });
+    let whole = true;
     if (project.bundle) {
       const bundle = join(files, ...project.bundle.split("/"));
       await git(dirname(to), ["clone", bundle, to], {
@@ -1408,6 +1442,7 @@ export class IncomingHomeMove {
     ) {
       // Taking over: cloned again from where it lives, with this computer's own sign-in.
     } else {
+      whole = false;
       if (fromRemotes && project.remotes.length)
         this.options.log(`could not clone ${project.path} again; it starts empty`);
       mkdirSync(to, { recursive: true });
@@ -1434,7 +1469,7 @@ export class IncomingHomeMove {
         else if (!(await git(to, ["symbolic-ref", "--quiet", ref]).catch(() => "")))
           await git(to, ["update-ref", "--no-deref", "-d", ref]).catch(() => "");
       }
-    return to;
+    return { to, cloned: whole };
   }
 }
 

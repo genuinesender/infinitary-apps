@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { UNPUSHED_LIMIT } from "@shared/workCopies";
 import type { CrewMachines } from "../placed/crewMachines";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -35,22 +34,20 @@ export const UNPUSHED_COMMITS_KEPT = UNPUSHED_LIMIT;
  * version where the project lives (INF-7438), read with git where the
  * working copy lives: on this computer, or asked of the computer it runs
  * on (INF-8206). Undefined when nothing is ahead or the pushed version is
- * not in the working copy. Null when the computer there cannot say, as one
- * on an older contract, out of reach or failing the read cannot: the caller
- * keeps what it last read, since a home reading before its paired
- * connection is back would otherwise end a merge card's `tip` hold.
+ * not in the working copy. Null when nothing can say: the computer there is
+ * on an older contract, out of reach or failed the read, the folder or its
+ * checkout is missing here, or the commits last read past this version are
+ * not in the folder, as in one a takeover brought back from what was
+ * pushed (docs/devices.md, "What the takeover brings back"). The caller
+ * then keeps what it last read, since a hold on Merge stands on it.
  * Undefined too while the task's checks follow another change it selected
  * (`checkTarget`): `headSha` is then that change's version, which the
  * task's own commits never push to, so a hold would never clear.
- * A copy this computer has no folder or checkout for answers `unread`,
- * undefined by default; a caller that must tell it from a copy with
- * nothing ahead passes null.
  */
 export async function unpushedCommits(
   record: TaskRecord,
   pushed = record.delivery?.headSha,
   machines?: Pick<CrewMachines, "unpushed">,
-  unread: null | undefined = undefined,
 ): Promise<NonNullable<TaskRecord["delivery"]>["unpushed"] | null> {
   if (record.delivery?.checkTarget || !pushed) return undefined;
   if (record.deviceId) {
@@ -59,20 +56,31 @@ export async function unpushedCommits(
     return there === null ? null : there && { pushed, ...there };
   }
   const dir = record.worktreeDir;
-  if (!dir || !existsSync(dir)) return unread;
-  const head = await git(dir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).catch(
-    () => "",
-  );
-  if (!head) return unread;
+  if (!dir) return null;
+  const commitAt = (ref: string) =>
+    git(dir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).catch(() => "");
+  const head = await commitAt("HEAD");
+  if (!head) return null;
+  const last = lastUnpushed(record, pushed);
+  if (last && !(await commitAt(last.head))) return null;
   const ahead = await unpushedPast(dir, pushed, head);
   return ahead ? { pushed, ...ahead } : undefined;
 }
 
+/** The commits last read past `pushed`, which stand while a new read answers null. */
+export function lastUnpushed(
+  record: TaskRecord,
+  pushed = record.delivery?.headSha,
+): NonNullable<TaskRecord["delivery"]>["unpushed"] {
+  const last = record.delivery?.unpushed;
+  return last && last.pushed === pushed ? last : undefined;
+}
+
 /**
  * Saves a task's unpushed commits as the check watch reads them after each
- * turn (`TaskDelivery.unpushed`). A read the computer there cannot answer
- * saves nothing, so the reading a merge card's `tip` hold stands on outlasts
- * a paired computer out of reach for a moment (INF-8206).
+ * turn (`TaskDelivery.unpushed`). A read nothing can answer saves nothing,
+ * so the reading a merge card's hold stands on outlasts a paired computer
+ * out of reach for a moment (INF-8206) and a folder that is gone.
  */
 export async function recordUnpushed(
   tasks: Pick<TaskService, "get" | "delivery">,
@@ -125,7 +133,7 @@ export async function otherCheckedOutBranch(
   const dir = record.worktreeDir;
   const branch = record.deviceId
     ? (await options.machines?.checkedOut(record.id))?.branch
-    : dir && existsSync(dir)
+    : dir
       ? await git(dir, ["symbolic-ref", "--quiet", "--short", "HEAD"]).catch(() => undefined)
       : undefined;
   return branch && branch !== record.branch ? branch : undefined;

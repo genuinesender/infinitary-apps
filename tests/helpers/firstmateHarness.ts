@@ -52,6 +52,7 @@ import { AdmissionClock } from "./admissionClock";
 import { readContexts } from "./contextReader";
 import { freshDatabase as openInMemoryDatabase } from "./database";
 import { FAKE_CONTROL_PROFILE, fakeBinding, fakeSessionFactory, heldTools } from "./fakeSession";
+import { madeFolder } from "./madeFolder";
 import { scratchDir } from "./scratchDirs";
 
 /**
@@ -441,7 +442,7 @@ export function setup(
     workspace: {
       createTaskWorktree: vi.fn(async (taskId: string, repoDir?: string) => ({
         taskId,
-        cwd: join(paths.worktreesDir, taskId),
+        cwd: madeFolder(paths.worktreesDir, taskId),
         branch: `fm/task-${taskId}`,
         repoDir: repoDir ?? paths.defaultWorkspaceDir,
       })),

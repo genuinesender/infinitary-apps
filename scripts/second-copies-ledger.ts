@@ -27,6 +27,7 @@ const SETTINGS_ROWS = "Settings and the channels it reads draw the home's own ro
 const OWN_WIRING = "the home's own wiring hands its own store to the part that serves it, before the shape is built from it";
 const FOLDER_RECORD = "the task record keeps the folder of its working copy, which the home reads to reach it or to tell its task apart";
 const OWN_POLICY = "this computer's own surface applies its own administrator's policy where the surface is built";
+const OLD_HOME_RAN = "the task record names the tasks the lost home itself ran, whose folders did not cross; one on a computer that runs work keeps its folder there";
 const DEVICES = "Settings, Devices acts on one named computer: its setup, update or move";
 const HAND_OVER = "a first mate arriving on a computer takes over the work its work service ran there, so it names that service and the folders of its working copies";
 
@@ -51,6 +52,7 @@ export const LEDGER: Ledger = {
       stands("owns", "a task on the home reads the home's files as the home, so only a task on another computer has that computer asked where it runs", 1),
     ],
     "src/core/homeMove/arriving.ts": [stands("link", HAND_OVER, 1)],
+    "src/core/homeMove/startedWork.ts": [stands("one record", OLD_HOME_RAN, 1)],
     "src/core/homeMove/wiring.ts": [stands("link", "moving the home finds the tasks that run on the home itself", 1)],
     "src/core/integrations/savedOutsideData.ts": [
       stands("owns", "a conversation on a computer that runs work is replaced there, by the computer that holds it", 1),
@@ -158,6 +160,7 @@ export const LEDGER: Ledger = {
     "src/core/orchestrator/keptApproval.ts": [stands("one record", BRANCH_HOME, 1)],
     "src/core/orchestrator/lostStarts.ts": [stands("link", OUT_OF_REACH, 1)],
     "src/core/orchestrator/messageHandover.ts": [stands("older", "a computer takes hand-over files only where its contract lists the change that adds them", 1), stands("owns", "a file kept for a message is copied to the computer that runs the task", 1)],
+    "src/core/orchestrator/missingFolder.ts": [stands("owns", FILES_THERE, 2)],
     "src/core/orchestrator/modelReroutes.ts": [stands("link", MOVES, 4)],
     "src/core/orchestrator/moveTellings.ts": [stands("link", MOVES, 1)],
     "src/core/orchestrator/personalRead.ts": [stands("owns", "the personal workspace's version is read on the computer that holds it", 1)],
@@ -207,6 +210,7 @@ export const LEDGER: Ledger = {
     ],
     "src/core/orchestrator/workflowEvidence.ts": [stands("owns", FILES_THERE, 6)],
     "src/core/orchestrator/workShape.ts": [stands("owns", FILES_THERE, 4)],
+    "src/core/standby/stepDown.ts": [stands("one record", OLD_HOME_RAN, 1)],
     "src/core/quota/creditsCards.ts": [stands("owns", SIGN_IN_THERE, 1)],
     "src/core/quota/homeCredits.ts": [stands("owns", SIGN_IN_THERE, 3)],
     "src/core/routing/router.ts": [
@@ -581,6 +585,9 @@ export const LEDGER: Ledger = {
         "src/core/orchestrator/homeChangeDelivery.ts": [stands("one record", FOLDER_RECORD, 1)],
         "src/core/dispatcher/projectFolder.ts": [stands("one record", FOLDER_RECORD, 1)],
         "src/core/homeMove/handOver.ts": [stands("link", HAND_OVER, 1)],
+        "src/core/homeMove/startedWork.ts": [stands("one record", OLD_HOME_RAN, 6)],
+        "src/core/standby/stepDown.ts": [stands("one record", OLD_HOME_RAN, 1)],
+        "src/core/orchestrator/missingFolder.ts": [stands("one record", FOLDER_RECORD, 4)],
         "src/core/orchestrator/hostOps.ts": [stands("one record", FOLDER_RECORD, 1)],
         "src/core/orchestrator/intake.ts": [stands("one record", FOLDER_RECORD, 2)],
         "src/core/orchestrator/intakeReviews.ts": [stands("one record", FOLDER_RECORD, 1)],

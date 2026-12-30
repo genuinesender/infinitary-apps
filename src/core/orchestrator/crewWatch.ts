@@ -34,6 +34,7 @@ import { IDLE_CLIENT_LOOK_MS } from "./crewSessions";
 import { JOB_BOUND_MS } from "./idleLadder";
 import { retireLeftoverBranches } from "./leftoverBranches";
 import { MainCheckWatcher } from "./mainCheckWake";
+import { folderGone } from "./missingFolder";
 import { NamedTaskWakes } from "./namedTaskWakes";
 import { refusedKind } from "./promptContext";
 import { sendQuietLooks } from "./quietLook";
@@ -733,6 +734,13 @@ export class CrewWatch {
         saidPart("restartWhySubscriptionGone"),
       );
       this.orphanTaskGuidance(taskId, record, saidPart("recordNoteCrewWhySubscriptionGone"));
+      return;
+    }
+    // Its folder is gone from this computer: no try can open its conversation,
+    // so the guidance is kept on its timeline, not retried.
+    if (folderGone(record)) {
+      this.core.restarts.recordRestartOutcome(taskId, "stopped", saidPart("restartWhyFolderGone"));
+      this.orphanTaskGuidance(taskId, record, saidPart("restartWhyFolderGone"));
       return;
     }
     // A task a previous process left idle or interrupted: resume and

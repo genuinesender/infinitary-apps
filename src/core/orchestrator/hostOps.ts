@@ -48,6 +48,7 @@ import type { CrewCore } from "./crewCore";
 import type { InterruptSource } from "./crewRuntime";
 import type { PluginConsentHandler, ProjectSetupHandler } from "./crewSupervisorOptions";
 import { stallCardId } from "./idleLadder";
+import { folderGone, folderGoneText } from "./missingFolder";
 import { awaitsGo } from "./readyGo";
 import { crewRefusedOf } from "./refusedAccounts";
 import { REQUIRED_ACTION_TERMINAL } from "./requiredActionCard";
@@ -947,9 +948,9 @@ export class HostOps {
     const waits = () => graph.requestedStartHolds(record, audience);
     if (backlog) {
       const { blockers } = waits();
-      return blockers.length
-        ? startWaitRefusal(record, handle, blockers, audience, true, chainHead(graph, record))
-        : undefined;
+      if (blockers.length)
+        return startWaitRefusal(record, handle, blockers, audience, true, chainHead(graph, record));
+      return folderGone(record) ? folderGoneText(record, audience) : undefined;
     }
     if (
       record.status === "open" &&
@@ -1325,7 +1326,7 @@ export class HostOps {
     panel?: string,
   ): string | undefined {
     const record = this.core.options.tasks.get(taskId);
-    if (record?.status === "active" && record.backlogSince != null) {
+    if (record?.status === "active" && record.backlogSince != null && !folderGone(record)) {
       this.startFromBacklog(record, "captain", from, panel);
       return undefined;
     }

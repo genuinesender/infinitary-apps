@@ -77,6 +77,7 @@ import { CrewStops } from "./crewStops";
 import type { ResumeAccount } from "./crewSupervisorOptions";
 import { CrewTurn } from "./crewTurn";
 import { customConnectionGone } from "./customConnection";
+import { folderGone, folderGoneText } from "./missingFolder";
 import { notePersonalRead } from "./personalRead";
 import { premiumWaitAt } from "./premiumHold";
 import { keptOn, reopenedOn } from "./reopenedOn";
@@ -939,6 +940,7 @@ export class CrewSessions {
       );
     const retired = this.retiredProviderOf(taskId);
     if (retired) throw new Error(retiredResumeText(taskId, retired));
+    if (folderGone(record)) throw new Error(folderGoneText(record, "captain"));
     // A resume is an attachment point: re-check the recorded account and
     // move to a sibling (transcript intact) if it died or was removed.
     const previousProvider = this.core.options.router?.servedProvider(taskId);

@@ -32,6 +32,7 @@ import type { PlanCritiqueFinding } from "@shared/planCritique";
 import type { FseventsdReading } from "@shared/resources";
 import type { AdvisedQuestion } from "@shared/reviewAdvice";
 import type { EffectiveTaskPolicies } from "@shared/taskPolicies";
+import { UNPUSHED_LIMIT } from "@shared/workCopies";
 import { appTool, seatTool } from "../axi/appToolWords";
 import { notStartedCause } from "../batches/words";
 import type { StayingCopy } from "../computers/copyClose";
@@ -409,6 +410,23 @@ export type NoticeFacts =
       kept?: { sha: string; ref: string };
       /** The task now runs on the computer whose repository holds that ref. */
       here: boolean;
+    }
+  | {
+      /**
+       * A computer that kept a copy took over as the home, and this task's
+       * folder was made again there from its pushed branch
+       * (docs/devices.md, "What the takeover brings back"). Guidance for the
+       * next turn, told once per takeover.
+       */
+      kind: "work-brought-back";
+      /** The old home, as it is named. */
+      computer: string;
+      /** The task's working copy on the old home. */
+      folder: string;
+      /** The pushed commit the copy here starts at. */
+      head: string;
+      /** Commits last read there that were never pushed, at most `UNPUSHED_LIMIT`. */
+      missing: number;
     }
   | {
       /**
@@ -1168,6 +1186,7 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
   "batch-start-failed": (facts) => renderBatchStartFailed(facts),
   "batch-unmerged": (facts) => renderBatchUnmerged(facts),
   "away-copy-kept": (facts) => awayCopyKeptWords(facts),
+  "work-brought-back": (facts) => workBroughtBackWords(facts),
   "closed-copy-stays": (facts) => closedCopyStaysWords(facts),
   "computer-move-ended": (facts) => moveEndedWords(facts),
   "left-computer-leftovers": (facts) => leftComputerWords(facts),
@@ -1285,6 +1304,20 @@ function leftComputerWords(
         ]
       : []),
     "Keep working without restarting; this notice changes nothing else.",
+  ].join(" ");
+}
+
+/** What a crewmate is told once a takeover made its working copy again from what it pushed. */
+function workBroughtBackWords(facts: Extract<NoticeFacts, { kind: "work-brought-back" }>): string {
+  // i18n-exempt: a notice served to a crewmate, never shown to a person
+  const many = facts.missing >= UNPUSHED_LIMIT ? `${facts.missing} or more` : String(facts.missing);
+  // i18n-exempt: a notice served to a crewmate, never shown to a person
+  return [
+    `${facts.computer} stopped answering, and your first mate now runs on another computer from its copy. Your working copy was made again here from what your branch had pushed, at ${facts.head.slice(0, 7)}.`,
+    facts.missing > 0
+      ? `${many} ${facts.missing === 1 ? "commit" : "commits"} you never pushed ${facts.missing === 1 ? "is" : "are"} not in it: ${facts.missing === 1 ? "it is" : "they are"} on ${facts.computer}, in ${facts.folder}. A merge of the version pushed before stays held, so do that work again here and push it.`
+      : `Anything you had not pushed, uncommitted edits included, is only on ${facts.computer}, in ${facts.folder}.`,
+    "Compare what the branch holds with what you had done, and install the project's dependencies again where your work needs them. This notice changes nothing else.",
   ].join(" ");
 }
 

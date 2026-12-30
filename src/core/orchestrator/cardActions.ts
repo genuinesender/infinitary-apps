@@ -74,6 +74,7 @@ import { type StillAsking, stillAskingOf } from "./keepsOpen";
 import { standingAuthorization } from "./mergeAuthorization";
 import { MergeCardActions } from "./mergeCardActions";
 import { filesRefusal as taskFilesRefusal } from "./messageHandover";
+import { branchGone } from "./missingFolder";
 import { PlanCritiques } from "./planCritiques";
 import type { ProjectFilter } from "./projectFilter";
 import { ReviewAdvices } from "./reviewAdvices";
@@ -556,6 +557,8 @@ export class CardActions {
         this.core.cards.showOpenCard(card.id);
         throw new CardChoiceUnavailableError("merge-behind", behind);
       }
+      if (this.merges.mergeModeFor(associated.id) === "land" && branchGone(associated))
+        throw new Error(m.mergeRefusedBranchGone({ branch: associated.branch ?? "" }));
     }
     const exception =
       chosen.passes === "checks" && captains

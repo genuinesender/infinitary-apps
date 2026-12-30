@@ -6,7 +6,9 @@ import {
   STEPPED_DOWN_LINES,
   type SteppedDown,
 } from "@shared/devices";
+import * as m from "@shared/i18n/messages.generated";
 import type { OtherHome } from "@shared/standby";
+import { UNPUSHED_LIMIT } from "@shared/workCopies";
 import type { WebSocket } from "ws";
 import { HomeLink } from "../devices/homeLink";
 import { FIRST_HOME_NUMBER } from "../devices/homeNumber";
@@ -15,6 +17,7 @@ import type { ReturningIdentity } from "../devices/pairing";
 import type { HomeHandOver } from "../homeMove/outgoing";
 import { MOVED_AWAY_DIR } from "../homeMove/record";
 import type { AppDatabase } from "../storage/db";
+import { TaskStore } from "../storage/taskRecords";
 
 /** What a home's welcome said, heard at one copy's addresses. */
 export type HeardHome = { homeNumber: number; takeOver: string | null; name: string | null };
@@ -309,11 +312,39 @@ export class StepDownWatch {
 }
 
 /**
- * What changed on this home after `since`, which no copy holds: the newest
+ * The started tasks whose work a copy of the record never holds: commits
+ * last read here as unpushed, or a folder with no pushed version on record,
+ * each with where it is on this computer. Newest first.
+ */
+function workOnlyHere(db: AppDatabase): SteppedDown["lines"] {
+  const store = new TaskStore(db);
+  return store
+    .getMany(store.liveOrClosedSinceIds(Number.POSITIVE_INFINITY))
+    .flatMap((record) => {
+      const folder = record.worktreeDir;
+      if (record.kind !== "work" || record.status !== "active" || record.deviceId) return [];
+      if (!record.branch || !folder || record.workspaceState !== "present") return [];
+      const count = record.delivery?.unpushed?.commits.length ?? 0;
+      if (!count && (record.delivery?.headSha || record.shape?.kind === "review")) return [];
+      const text = !count
+        ? m.settingsSteppedDownNoPush({ folder })
+        : count >= UNPUSHED_LIMIT
+          ? m.settingsSteppedDownUnpushedMore({ count, folder })
+          : m.settingsSteppedDownUnpushed({ count, folder });
+      return [{ task: record.title.slice(0, 160), at: record.updatedAt, text: text.slice(0, 300) }];
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, STEPPED_DOWN_LINES);
+}
+
+/**
+ * What this home holds that no copy does: first the work that is only in its
+ * folders (`workOnlyHere`), then what changed after `since`, the newest
  * task feed lines, each with its task's title. All of them when the copy's
  * time is unknown.
  */
 export function neverSentLines(db: AppDatabase, since: number | null): SteppedDown["lines"] {
+  const work = workOnlyHere(db);
   const rows = db
     .prepare(
       `SELECT e.task_id AS taskId, e.at AS at, e.text AS text, t.title AS title
@@ -322,17 +353,20 @@ export function neverSentLines(db: AppDatabase, since: number | null): SteppedDo
         ORDER BY e.at DESC, e.id DESC
         LIMIT ?`,
     )
-    .all(since ?? 0, STEPPED_DOWN_LINES) as {
+    .all(since ?? 0, STEPPED_DOWN_LINES - work.length) as {
     taskId: string;
     at: number;
     text: string;
     title: string;
   }[];
-  return rows.map((row) => ({
-    task: row.title.slice(0, 160),
-    at: row.at,
-    text: row.text.slice(0, 300),
-  }));
+  return [
+    ...work,
+    ...rows.map((row) => ({
+      task: row.title.slice(0, 160),
+      at: row.at,
+      text: row.text.slice(0, 300),
+    })),
+  ];
 }
 
 /**
