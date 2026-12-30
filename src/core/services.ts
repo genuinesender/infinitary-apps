@@ -62,7 +62,6 @@ import { SETTINGS_READ_GAP_TICKS } from "./models/accountStore";
 import { startHomeObserve } from "./observe/homeObserve";
 import { CardDrafts } from "./orchestrator/cardDrafts";
 import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
-import { DirectionCards } from "./orchestrator/directionCards";
 import { confirmEarlierDirections } from "./orchestrator/directionsUpgrade";
 import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
 import { startHomeAsks } from "./orchestrator/homeAsks";
@@ -71,6 +70,7 @@ import { startHomeChangeDelivery } from "./orchestrator/homeChangeDelivery";
 import { startHomeCrew } from "./orchestrator/homeCrew";
 import { attachHomeCrewDevices } from "./orchestrator/homeCrewDevices";
 import { openHomeCrewTools } from "./orchestrator/homeCrewTools";
+import { startHomeDirectionCards } from "./orchestrator/homeDirectionCards";
 import { startHomeFirstmate } from "./orchestrator/homeFirstmate";
 import { openHomeInbox, recoverHomeInbox } from "./orchestrator/homeInbox";
 import { startHomeJobs } from "./orchestrator/homeJobs";
@@ -1196,17 +1196,7 @@ async function buildServices(
       awakeBackgroundMoved = started.backgroundMoved;
     },
   });
-  const directionCards = new DirectionCards({
-    directions: knowledge.directions,
-    taskOpen: (id) => ["open", "active"].includes(tasks.get(id)?.status ?? ""),
-    cards: {
-      open: () => supervisor.cards.snapshot(),
-      past: (id) => supervisor.cards.past(id),
-      raise: (card) => supervisor.cards.hostCards.raiseHostCard(card),
-      withdraw: (id, reason) => supervisor.cards.hostCards.withdrawHostCard(id, reason),
-    },
-  });
-  supervisor.hostOps.setDirectionCards(directionCards);
+  const directionCards = startHomeDirectionCards({ knowledge, tasks, supervisor });
   sweepAtBoot({ supervisor, workspace, now: ticker.now, version: host.app.version });
   void sweepHomeContainers({ environments, tasks, homeData: paths.userData });
   // What a closed task left on disk goes on its owners' clocks (docs/task-retention.md).
