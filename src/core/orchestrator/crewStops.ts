@@ -226,7 +226,7 @@ export class CrewStops {
     // back to the backlog (INF-2114: a merge needs no turn) and Switch now, whose work carries on.
     let revoked = false;
     if (!source.backlog && !source.switching)
-      this.core.unsaved.attempt(taskId, "the end of its kept merge", () => {
+      this.core.unsaved.attempt(taskId, "merge-approval", () => {
         revoked = this.core.settling.approvals.revokeMergeAuthorization(
           taskId,
           source.actor === "captain"

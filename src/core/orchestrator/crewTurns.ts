@@ -163,7 +163,7 @@ export class CrewTurns {
       );
       if (install.outcome !== "skipped" && this.core.options.tasks.get(task.id)) {
         // A failed install is news: the crewmate's first turn runs without it.
-        this.core.unsaved.attempt(task.id, "its install's line", () => {
+        this.core.unsaved.attempt(task.id, "install-line", () => {
           this.core.options.tasks.note(task.id, installSaid(install), {
             news: install.outcome === "failed",
             data: {
@@ -183,7 +183,7 @@ export class CrewTurns {
       this.core.sessions.finish(task, "cancelled");
       return;
     }
-    this.core.unsaved.attempt(task.id, "its brief", () =>
+    this.core.unsaved.attempt(task.id, "brief", () =>
       this.core.options.tasks.recordBrief(task.id, brief, inboxIds[0]),
     );
     if (task.turn.takeStop()) {
@@ -235,7 +235,7 @@ export class CrewTurns {
     // client can go on by itself as it opens. A session refuses a second prompt, which would close
     // the task as failed: these rows go back unspent, for the running turn or the one after it.
     if (task.turn.running) {
-      this.core.unsaved.attempt(task.id, "its rows", () =>
+      this.core.unsaved.attempt(task.id, "lane-rows", () =>
         this.core.options.inbox.reparkUndelivered(inboxIds),
       );
       return;
@@ -467,7 +467,7 @@ export class CrewTurns {
         }
       }
       if (!task.turn.pause)
-        this.core.unsaved.attempt(task.id, "its restart's outcome", () =>
+        this.core.unsaved.attempt(task.id, "restart-outcome", () =>
           this.core.restarts.recordRestartOutcome(task.id, "stopped", message),
         );
       if (task.turn.closing) {
@@ -857,7 +857,7 @@ export class CrewTurns {
       task.lastTurnCut = true;
       task.lastTurnUnexpected = cut.unexpected ? true : undefined;
       if (task.turn.rows.length === 0 && task.turn.pause?.row === undefined)
-        this.core.unsaved.attempt(task.id, "the word of its cut", () => {
+        this.core.unsaved.attempt(task.id, "cut-wake", () => {
           this.core.options.inbox.enqueue(task.id, {
             facts: { kind: "turn-resumed", stopped: "quit" },
           });
@@ -870,7 +870,7 @@ export class CrewTurns {
       task.lastTurnCutOff = cutOff;
     }
     if (unheard)
-      this.core.unsaved.attempt(task.id, "its unheard end's line", () => {
+      this.core.unsaved.attempt(task.id, "unheard-line", () => {
         this.core.options.tasks.note(task.id, UNHEARD_END_SAID, { news: true });
       });
     const interrupted = task.turn.takeStop() || unheard === true;
@@ -1378,7 +1378,7 @@ export class CrewTurns {
           }
         : undefined;
       if (answeredThere && outage.failures > 0)
-        unsaved.attempt(task.id, "the end of its outage", () =>
+        unsaved.attempt(task.id, "outage-end", () =>
           this.core.ladder.endOutage(
             task,
             outage.failures,
@@ -1388,7 +1388,7 @@ export class CrewTurns {
         );
       const backAgain = connectionBack?.ended;
       if (backAgain)
-        unsaved.attempt(task.id, "the word that its connection is back", () =>
+        unsaved.attempt(task.id, "connection-back-wake", () =>
           tellConnectionBack(this.core, task, computer, backAgain),
         );
       // A refusal is told once per account and words (docs/inbox.md, "The
@@ -1436,7 +1436,7 @@ export class CrewTurns {
       // Going idle is the crewmate's close-out: a card the captain already had
       // comes back or redraws with its last write, and a new card no report
       // released reaches the stage.
-      unsaved.attempt(task.id, "its cards' close-out", () =>
+      unsaved.attempt(task.id, "cards-close-out", () =>
         this.core.cards.closeOut({ kind: "crewmate", taskId: task.id }, "idle"),
       );
       if (report) {
@@ -1480,7 +1480,7 @@ export class CrewTurns {
           ? commitLiveTurn(this.core, task, report, personal)
           : undefined;
       const sort = (sorted: string) =>
-        void unsaved.attemptLater(task.id, "its report's sort", () =>
+        void unsaved.attemptLater(task.id, "report-sort", () =>
           this.sorting.sortReport(task, sorted, acts, declared),
         );
       // Refused, the word of the end is told again whole; what it reads is settled above.
@@ -1605,12 +1605,10 @@ export class CrewTurns {
           sort(report);
         }
       };
-      unsaved.attempt(task.id, "the word of its end", tellEnd);
+      unsaved.attempt(task.id, "end-wake", tellEnd);
       // After the sort: a put-off still holds the report of the turn that heard it.
       if (leftJob)
-        unsaved.attempt(task.id, "its own move", () =>
-          this.core.cards.putOffs.noteOwnMove(task.id),
-        );
+        unsaved.attempt(task.id, "own-move", () => this.core.cards.putOffs.noteOwnMove(task.id));
       this.afterTurn(task, recoverContext);
     };
   }
@@ -1619,7 +1617,7 @@ export class CrewTurns {
   private afterTurn(task: TaskRuntime, recoverContext = false): void {
     const { unsaved } = this.core;
     let again = false;
-    unsaved.attempt(task.id, "what follows its turn", () => {
+    unsaved.attempt(task.id, "idle-hand-off", () => {
       // A close that waits to be written, or a turn begun before this one's second try, owns the task.
       if (this.core.disposed() || unsaved.waits(task.id, "close")) return;
       if (again && (this.core.tasks.get(task.id) !== task || task.turn.busy)) return;

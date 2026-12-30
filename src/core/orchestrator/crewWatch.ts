@@ -780,14 +780,14 @@ export class CrewWatch {
         this.core.restarts.recordRestartOutcome(taskId, "waiting", caught.message);
         return;
       }
-      this.core.unsaved.attempt(taskId, "why it did not open", () =>
+      this.core.unsaved.attempt(taskId, "open-failure", () =>
         this.core.restarts.recordRestartOutcome(
           taskId,
           "stopped",
           caught instanceof Error ? caught.message : String(caught),
         ),
       );
-      this.core.unsaved.attempt(taskId, "its rows", () => this.core.options.inbox.release(ids));
+      this.core.unsaved.attempt(taskId, "lane-rows", () => this.core.options.inbox.release(ids));
     }
   }
 

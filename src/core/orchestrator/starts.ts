@@ -402,9 +402,9 @@ export class CrewStarts {
       this.core.sessions.releaseSession(made);
       this.core.tasks.delete(taskId);
     }
-    unsaved.attempt(taskId, "its cards' end", () => this.core.cards.deleteRowsForTask(taskId));
+    unsaved.attempt(taskId, "cards-end", () => this.core.cards.deleteRowsForTask(taskId));
     const machine = this.core.facts.machineOf(taskId);
-    unsaved.attempt(taskId, "its failed start", () => {
+    unsaved.attempt(taskId, "start-failed", () => {
       const record = this.core.options.tasks.get(taskId);
       if (!record || TaskService.isClosed(record) || this.core.tasks.has(taskId)) return;
       this.settle.settleFailedStart(taskId, caught, machine, true);
@@ -1088,9 +1088,7 @@ export class CrewStarts {
       if (claim && this.startingBranches.get(claim) === taskId) this.startingBranches.delete(claim);
     }
     this.lostAt.delete(taskId);
-    this.core.unsaved.attempt(taskId, "the end of its wait for room", () =>
-      this.spent.started(taskId),
-    );
+    this.core.unsaved.attempt(taskId, "room-wait-end", () => this.spent.started(taskId));
     this.core.options.broadcastEvent({
       type: "task_started",
       taskId,

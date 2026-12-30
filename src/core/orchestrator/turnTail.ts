@@ -19,7 +19,7 @@ export function turnEnded(core: CrewCore, taskId: string): void {
     .then((apart) => {
       if (task && apart && task.branchApartAt !== apart.tip) {
         const words = said("crewmateCloneBranchApart", { branch: apart.branch });
-        core.unsaved.attempt(taskId, "its branch's line", () =>
+        core.unsaved.attempt(taskId, "branch-line", () =>
           core.options.tasks.note(taskId, words, { news: true }),
         );
       }

@@ -203,7 +203,7 @@ export class RequestedStarts {
       return await start();
     } catch (caught) {
       if (!this.core.disposed())
-        this.core.unsaved.attempt(taskId, "the end of its start", () =>
+        this.core.unsaved.attempt(taskId, "start-shown", () =>
           this.core.options.tasks.starts.clearStartAttempt(taskId),
         );
       throw caught;

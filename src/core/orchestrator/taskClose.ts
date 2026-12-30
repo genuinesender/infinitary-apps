@@ -851,7 +851,7 @@ export class TaskClosing {
     }
     if (status === "cancelled") void this.closeOpenPullRequest(taskId);
     // Closed from here on: a step after it that the disk refuses never opens it again.
-    this.attempt(taskId, "its cards' end", () => {
+    this.attempt(taskId, "cards-end", () => {
       if (actor === "firstmate") writeCancelledLines(this.host.cards, clicked, sentence);
       if (merged) {
         // The cards end as a merge's done close ends them (`closeTask`).
@@ -864,7 +864,7 @@ export class TaskClosing {
     this.host.asksMoved?.();
     void this.retireDeliveryChildren(taskId, this.host.tasks.get(taskId)?.title);
     void this.retireWorkspace(taskId);
-    if (closed) this.attempt(taskId, "the word of its close", closed);
+    if (closed) this.attempt(taskId, "close-wake", closed);
   }
 
   /**

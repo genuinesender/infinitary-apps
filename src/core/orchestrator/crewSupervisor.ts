@@ -1675,7 +1675,7 @@ export class CrewSupervisor {
         task.turn.pause?.row === undefined &&
         this.facts.machineOf(task.id) === LOCAL_MACHINE_ID
       )
-        this.unsaved.attempt(task.id, "the word of this quit", () => {
+        this.unsaved.attempt(task.id, "quit-wake", () => {
           this.options.inbox.enqueue(task.id, {
             facts: { kind: "turn-resumed", stopped: "quit" },
           });

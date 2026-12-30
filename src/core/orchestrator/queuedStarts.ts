@@ -601,10 +601,10 @@ export class QueuedStarts {
       if (after && TaskService.isClosed(after)) return;
       const message = caught instanceof Error ? caught.message : String(caught);
       const { unsaved } = this.core;
-      unsaved.attempt(taskId, "its failed start", () =>
+      unsaved.attempt(taskId, "start-failed", () =>
         this.settle.settleOutsideStart(taskId, caught, asked, !options.requested),
       );
-      unsaved.attempt(taskId, "the word of its failed start", () => {
+      unsaved.attempt(taskId, "start-failed-wake", () => {
         const current = this.core.options.tasks.get(taskId);
         if (!this.spent.failed(taskId, caught))
           this.core.routeCrewEvent(

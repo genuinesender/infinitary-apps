@@ -386,6 +386,29 @@ describe("a write of a crewmate's record the disk refuses", () => {
       });
   }
 
+  for (const [name, end] of Object.entries(END))
+    it(`tries no more each minute the longer the disk refuses ${name}`, async () => {
+      const w = world();
+      await started(w);
+      await end.before?.(w);
+      w.disk.arm(1, Number.POSITIVE_INFINITY);
+      end.go(w);
+      await w.settle();
+      await w.minutes(10);
+      const triedIn = async (minutes: number) => {
+        const before = w.disk.seen.refused;
+        await w.minutes(minutes);
+        return w.disk.seen.refused - before;
+      };
+      const early = await triedIn(10);
+      expect(early).toBeGreaterThan(0);
+      await w.minutes(100);
+      expect(await triedIn(10)).toBeLessThanOrEqual(early);
+      await recovers(w);
+      expect(stuck(w)).toBeUndefined();
+      if (end.reports) expect(w.ops.filter((op) => op.includes(REPORT))).toHaveLength(1);
+    });
+
   it("ends a task left running with no crewmate on the regular pass", async () => {
     const w = world();
     await started(w);

@@ -53,7 +53,7 @@ export class StartsBehind {
       try {
         this.core.options.tasks.starts.queueForStart(taskId);
       } catch (caught) {
-        this.core.unsaved.attempt(taskId, "the end of its start", () =>
+        this.core.unsaved.attempt(taskId, "start-shown", () =>
           this.core.options.tasks.starts.clearStartAttempt(taskId),
         );
         throw caught;
@@ -96,7 +96,7 @@ export class StartsBehind {
           console.warn("[crew] a start behind the first mate's answer failed:", caught);
           // The task would go on showing Starting.
           if (record && !this.core.disposed())
-            await this.core.unsaved.attemptLater(taskId, "what its start came to", () =>
+            await this.core.unsaved.attemptLater(taskId, "start-outcome", () =>
               this.settle.settleStartAttempt(record, audience),
             );
         }),
@@ -183,10 +183,10 @@ export class StartsBehind {
           if (this.core.disposed()) return;
           const reason = startFailureReason(caught);
           const { unsaved } = this.core;
-          unsaved.attempt(taskId, "its failed start", () =>
+          unsaved.attempt(taskId, "start-failed", () =>
             this.settle.settleOutsideStart(taskId, caught, true, false),
           );
-          unsaved.attempt(taskId, "the word of its failed start", () => {
+          unsaved.attempt(taskId, "start-failed-wake", () => {
             if (this.spent.failed(taskId, caught)) return;
             const open = this.core.options.tasks.get(taskId)?.status === "open";
             this.core.routeCrewEvent(

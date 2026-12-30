@@ -1447,7 +1447,7 @@ export class CrewSessions {
     // told its client's background tasks ended, and one that stops or
     // closes has nobody waiting, so their rows go (`JobEnds`). A quit marked
     // them first (`CrewSupervisor.disposeAll`).
-    this.core.unsaved.attempt(runtime.id, "the end of its background tasks", () =>
+    this.core.unsaved.attempt(runtime.id, "job-ends", () =>
       ended || runtime.turn.closing
         ? this.core.jobEnds.clientClosed(runtime.id)
         : this.core.jobEnds.clientEnded(runtime.id),

@@ -175,7 +175,7 @@ export class UnsavedWrites {
     if (!record || !this.leftRunning(record)) return;
     const { starts } = this.core.options.tasks;
     const returned = starts.beganNothing(taskId);
-    const ended = this.attempt(taskId, "its end", () =>
+    const ended = this.attempt(taskId, "left-running", () =>
       returned ? starts.returnUnbegun(taskId) : this.interrupt(taskId),
     );
     if (ended) this.tell(record, undefined, returned);
@@ -227,7 +227,7 @@ export class UnsavedWrites {
   }
 
   private tell(record: TaskRecord, caught: unknown, returned: boolean): void {
-    this.attempt(record.id, "the first mate's word of it", () => {
+    this.attempt(record.id, "record-refused-wake", () => {
       this.core.hooks().notifyOp(
         {
           facts: {
