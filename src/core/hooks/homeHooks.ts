@@ -14,6 +14,7 @@ import {
   type ApprovedHook,
   type FoundHook,
   HOOK_SET_ROOT,
+  type HookField,
   type HookFileText,
   type HookRow,
   type HookRun,
@@ -31,8 +32,8 @@ import {
   UNMANAGED,
 } from "@shared/managedPolicy";
 import type { ResolveClaudeSettings } from "../claude/claudeAccess";
-import { keptCopyPath } from "./hookCommand";
-import { type FoundHookFiles, findHooks, type HookProject } from "./hookSources";
+import { keptCopyPath, shellWord } from "./hookCommand";
+import { type FoundHookFiles, findHooks, type HookProject, missedField } from "./hookSources";
 import { organizationRows, organizationRuns } from "./organizationHooks";
 
 /**
@@ -61,8 +62,16 @@ export type HomeHooksOptions = {
   policy?: () => ManagedPolicy;
 };
 
+/** A hook's command as one line, with each argument that is not plain text quoted, to name it by: never run. */
+function commandLine(hook: Pick<FoundHook, "command" | "args">): string {
+  const args = (hook.args ?? []).map(({ text }) =>
+    /^[\w@%+=:,./-]+$/.test(text) ? text : shellWord(text, "linux"),
+  );
+  return [hook.command, ...args].join(" ");
+}
+
 /** How the crewmate's words and the record name a hook: where it came from, and its command. */
-function hookName(hook: Pick<FoundHook, "source" | "project" | "command">): string {
+function hookName(hook: Pick<FoundHook, "source" | "project" | "command" | "args">): string {
   // i18n-exempt: served to the crewmate model and the first mate with the gate's line.
   const from =
     hook.source === "user"
@@ -70,18 +79,30 @@ function hookName(hook: Pick<FoundHook, "source" | "project" | "command">): stri
       : hook.source === "settings"
         ? "Settings"
         : `${hook.project?.name ?? "project"} ${hook.source === "project-local" ? ".claude/settings.local.json" : ".claude/settings.json"}`;
-  const command = hook.command.length > 400 ? `${hook.command.slice(0, 399)}…` : hook.command;
-  return `${from}: ${command}`;
+  const line = commandLine(hook);
+  return `${from}: ${line.length > 400 ? `${line.slice(0, 399)}…` : line}`;
+}
+
+/** Why a hook turned on before Infinitary read this field of it stops its calls, in the words the crewmate reads. */
+function missedWords(field: HookField): string {
+  // i18n-exempt: served to the crewmate's model, never shown
+  return `the captain turned it on while Infinitary showed it without its ${field}, so it never ran as written; in Settings, General, under Hooks, the captain can turn it on again or off`;
 }
 
 export function hookRunOf(hook: ApprovedHook): HookRun {
   return {
     id: hook.id,
     name: hookName(hook),
+    ...(hook.fieldMissed ? { refuse: missedWords(hook.fieldMissed) } : {}),
     event: hook.event,
     matcher: hook.matcher,
     timeout: hook.timeout,
     parts: hook.parts,
+    ...(hook.args
+      ? {
+          args: hook.args.map(({ text, file }) => (file === undefined ? text : { file })),
+        }
+      : {}),
     files: hook.files.map((file) => ({
       sha256: file.sha256,
       name: basename(file.path),
@@ -93,7 +114,26 @@ export function hookRunOf(hook: ApprovedHook): HookRun {
 export class HomeHooks {
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly options: HomeHooksOptions) {}
+  constructor(private readonly options: HomeHooksOptions) {
+    this.readMissedFields();
+  }
+
+  /**
+   * Once, on a record saved by a build that read no `args` or `shell`: an
+   * approval whose settings file holds one of them was shown and kept as its
+   * command alone, a guard that never ran, so it is marked to stop its calls.
+   */
+  private readMissedFields(): void {
+    const saved = this.options.saved.get();
+    if (saved.fieldsRead || saved.approved.length === 0) return;
+    this.save({
+      ...saved,
+      approved: saved.approved.map((hook) => {
+        const field = missedField(hook, this.options.home);
+        return field ? { ...hook, fieldMissed: field } : hook;
+      }),
+    });
+  }
 
   enabled(): boolean {
     return this.options.saved.get().enabled;
@@ -176,7 +216,7 @@ export class HomeHooks {
     const rows: HookRow[] = found.map(({ data: _data, ...hook }) => {
       const kept = approved.get(hook.id);
       if (!kept) return { hook, state: "off" };
-      return kept.fingerprint === hook.fingerprint && !hook.notRun
+      return kept.fingerprint === hook.fingerprint && !hook.notRun && !kept.fieldMissed
         ? { hook, state: "on" }
         : { hook, state: "changed", approved: kept };
     });
@@ -260,7 +300,7 @@ export class HomeHooks {
         if (hook.fingerprint !== change.fingerprint)
           throw new HooksRefused(m.settingsHooksRefusedChanged());
         this.keep(hook);
-        const { data: _data, notRun: _notRun, ...shown } = hook;
+        const { data: _data, notRun: _notRun, notRunField: _field, ...shown } = hook;
         const approved: ApprovedHook = {
           ...shown,
           event: hook.event as ApprovedHook["event"],
@@ -289,7 +329,7 @@ export class HomeHooks {
   }
 
   private save(hooks: SavedHooks): void {
-    this.options.saved.set(hooks);
+    this.options.saved.set({ ...hooks, fieldsRead: true });
     for (const listener of [...this.listeners]) listener();
   }
 

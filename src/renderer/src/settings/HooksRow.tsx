@@ -17,6 +17,7 @@ import { Badge, type BadgeTone, Button, Input, Switch, WorkingMark } from "../de
 import { FIRSTMATE_SELECT_STYLE } from "./GeneralTab";
 import {
   hookCallsWords,
+  hookFieldWords,
   hookNotRunWords,
   hookSourceWords,
   hookStateWords,
@@ -225,11 +226,7 @@ function OrganizationHooks({ rows }: { rows: readonly OrganizationHookRow[] }) {
           </div>
           {row.notRun ? <div style={QUIET}>{hookNotRunWords(row.notRun)}</div> : null}
           {row.problem ? <div style={QUIET}>{organizationProblemWords(row.problem)}</div> : null}
-          {row.if !== undefined && !row.notRun ? (
-            <div style={QUIET} data-hook-if="">
-              {m.settingsHooksIfIgnored({ rule: row.if })}
-            </div>
-          ) : null}
+          {row.if !== undefined && !row.notRun ? <IfIgnored rule={row.if} /> : null}
           {row.command ? (
             <div style={MONO_BLOCK} data-hook-command="">
               {row.command}
@@ -264,18 +261,63 @@ const MONO_BLOCK = {
 
 const QUIET = { fontSize: "var(--text-sm)", color: SETTINGS_QUIET_TEXT } as const;
 
-/** What a hook runs: its command, each file it names with its fingerprint and a way to read it, and its time limit. */
-function HookRuns({ hook }: { hook: Pick<FoundHook, "id" | "command" | "files" | "timeout"> }) {
+/** A hook's `if` rule, which narrows it in Claude Code and does nothing here. */
+function IfIgnored({ rule }: { rule: string }) {
+  return (
+    <div style={QUIET} data-hook-if="">
+      {m.settingsHooksIfIgnored({ rule })}
+    </div>
+  );
+}
+
+/** What a hook runs: its command and arguments, each file it names with its fingerprint and a way to read it, and its time limit. */
+function HookRuns({
+  hook,
+}: {
+  hook: Pick<FoundHook, "id" | "command" | "args" | "files" | "timeout">;
+}) {
   return (
     <>
       <div style={MONO_BLOCK} data-hook-command="">
         {hook.command}
       </div>
+      {hook.args?.length ? <HookArgs args={hook.args} /> : null}
       {hook.files.map((file) => (
         <HookFileLine key={file.path} id={hook.id} file={file} />
       ))}
       <div style={QUIET}>{m.settingsHooksTimeLimit({ seconds: String(hook.timeout) })}</div>
     </>
+  );
+}
+
+/** Each argument in a box of its own, since a line of them would hide where one with spaces ends. */
+function HookArgs({ args }: { args: NonNullable<FoundHook["args"]> }) {
+  const label = useId();
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+      <div style={QUIET} id={label}>
+        {m.settingsHooksArgs()}
+      </div>
+      <ol
+        data-hook-args=""
+        aria-labelledby={label}
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "var(--space-2)",
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+        }}
+      >
+        {args.map((arg, place) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: an argument is its place, and two may hold the same text.
+          <li key={place} style={{ ...MONO_BLOCK, minWidth: 0, minHeight: "1lh" }}>
+            {arg.text}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -423,7 +465,12 @@ function HookEntry({
           </Button>
         ) : null}
       </div>
-      {hook.notRun ? <div style={QUIET}>{hookNotRunWords(hook.notRun)}</div> : null}
+      {hook.notRun ? (
+        <div style={QUIET}>
+          {hook.notRunField ? hookFieldWords(hook.notRunField) : hookNotRunWords(hook.notRun)}
+        </div>
+      ) : null}
+      {hook.if !== undefined && !hook.notRun ? <IfIgnored rule={hook.if} /> : null}
       <HookRuns hook={hook} />
       {approved && state !== "on" ? <ApprovedCopy approved={approved} state={state} /> : null}
       <SettingError error={error ?? null} />
@@ -431,7 +478,7 @@ function HookEntry({
   );
 }
 
-/** The copy that keeps running while its source changed or went. */
+/** The copy that keeps running while its source changed or went, or the one that stops its calls since it was turned on without its `args` or `shell`. */
 function ApprovedCopy({ approved, state }: { approved: ApprovedHook; state: HookRow["state"] }) {
   return (
     <div
@@ -445,7 +492,11 @@ function ApprovedCopy({ approved, state }: { approved: ApprovedHook; state: Hook
       }}
     >
       <div style={QUIET}>
-        {state === "removed" ? m.settingsHooksRemovedNote() : m.settingsHooksChangedNote()}
+        {approved.fieldMissed
+          ? m.settingsHooksFieldMissedNote({ field: approved.fieldMissed })
+          : state === "removed"
+            ? m.settingsHooksRemovedNote()
+            : m.settingsHooksChangedNote()}
       </div>
       <HookRuns hook={approved} />
     </div>

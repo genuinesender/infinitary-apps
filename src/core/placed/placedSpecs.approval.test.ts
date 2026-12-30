@@ -8,6 +8,7 @@ import {
   ACTION_GATE,
   approvalRefusal,
   CREW_APPROVAL,
+  HOOK_ARGS,
   hooksRefusal,
   ORGANIZATION_HOOKS,
   PERSONAL_HOOKS,
@@ -93,6 +94,25 @@ describe("a computer that cannot run the person's hooks", () => {
     const spec = { hooks: { runs: () => [GUARD], context: { copies: undefined, owner: "t" } } };
     expect(hooksRefusal({}, "work-mac", () => false)).toBe(undefined);
     expect(hooksRefusal(spec, "work-mac", (change) => change === PERSONAL_HOOKS)).toBe(undefined);
+  });
+
+  // INF-23612: a hook with args "never runs its command alone", and a computer
+  // that reads none drops them off the wire, as it drops a personal hook's refusal.
+  it.each([
+    ["args", { args: ["/opt/guards/guard.py"] }],
+    ["a refusal", { refuse: "it was turned on without its args" }],
+  ])("is refused while a hook with %s is on, until it lists that change", (_name, field) => {
+    let on: HookRun[] = [{ ...GUARD, ...field }];
+    const spec = { hooks: { runs: () => on, context: { copies: undefined, owner: "t" } } };
+    const older = (change: string) => change === PERSONAL_HOOKS;
+    const refusal = hooksRefusal(spec, "work-mac", older);
+    expect(refusal?.change).toBe(HOOK_ARGS);
+    expect(refusal?.stillRequired?.()).toBe(true);
+    expect(hooksRefusal(spec, "work-mac", (change) => older(change) || change === HOOK_ARGS)).toBe(
+      undefined,
+    );
+    on = [GUARD];
+    expect(refusal?.stillRequired?.()).toBe(false);
   });
 });
 

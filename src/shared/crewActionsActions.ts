@@ -52,7 +52,13 @@ export const crewActionsLines = {
           event: row.hook.event,
           matcher: row.hook.matcher,
           command: row.hook.command,
-          state: row.hook.notRun ? "not-run" : row.state,
+          ...(row.hook.args ? { args: row.hook.args.map((arg) => arg.text) } : {}),
+          // Turned on while its `args` or `shell` went unread, it stops its calls, whatever its source holds now.
+          state: row.approved?.fieldMissed
+            ? "stops-every-call"
+            : row.hook.notRun
+              ? "not-run"
+              : row.state,
         })),
         ...(view.organization?.length
           ? {

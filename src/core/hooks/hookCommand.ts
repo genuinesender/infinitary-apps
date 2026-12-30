@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, posix, resolve, sep, win32 } from "node:path";
-import { HOOK_FILE_MAX_BYTES, type HookFile, type HookPart } from "@shared/hooks";
+import { HOOK_FILE_MAX_BYTES, type HookArg, type HookFile, type HookPart } from "@shared/hooks";
 import { hostPlatform } from "../platform";
 
 /**
@@ -45,6 +45,10 @@ function unquoted(word: string): string {
   return text;
 }
 
+/** A text that starts with the project's folder, by its variable or from where a hook runs. */
+const namesProject = (text: string) =>
+  /^(?:\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b|\.\.?\/)/.test(text);
+
 /**
  * A word that names a file from the project's folder, which a crewmate's
  * hook would read from its working copy, where the crewmate writes, unless
@@ -52,7 +56,7 @@ function unquoted(word: string): string {
  */
 function fromProject(word: string, runs: boolean): boolean {
   const text = unquoted(word);
-  if (/^(?:\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b|\.\.?\/)/.test(text)) return true;
+  if (namesProject(text)) return true;
   return runs && text.includes("/") && !isAbsolute(text) && !/^(?:~|\$)/.test(text);
 }
 
@@ -71,6 +75,9 @@ const RUNS_SCRIPT = new Map<string, readonly string[]>([
   ["perl", ["-e", "-E"]],
 ]);
 
+/** A program's entry in `RUNS_SCRIPT`: looked up by its file name, a Windows path's and `.exe` included. */
+const programName = (program: string) => win32.basename(program).replace(/\.exe$/i, "");
+
 /**
  * Whether `option` is one of `options`, alone or within a cluster of short
  * options such as `-lc` or `-ne`, where the code still follows.
@@ -86,8 +93,7 @@ function inlineCode(option: string, options: readonly string[]): boolean {
  * the line's start and after each `;`, `&`, `|`, `(` or line break, never
  * after a redirection such as `&>` or `2>&1`, or the script a shell or
  * interpreter it names runs. Code given inline, as `bash -c` or `node -e`
- * takes it, is the command's own text, kept whole. A program is looked up
- * by its file name, a Windows path's and `.exe` included.
+ * takes it, is the command's own text, kept whole.
  */
 function* lineWords(command: string): Generator<{ word: string; index: number; runs: boolean }> {
   let end = 0;
@@ -98,7 +104,7 @@ function* lineWords(command: string): Generator<{ word: string; index: number; r
     const gap = command.slice(end, index).replace(/&>>?|>>?&|<&/g, "");
     const program = end === 0 ? /^\s*$/.test(gap) : /[;&|(\n]/.test(gap);
     const runs = program || (script !== undefined && !word.startsWith("-"));
-    if (program) script = RUNS_SCRIPT.get(win32.basename(unquoted(word)).replace(/\.exe$/i, ""));
+    if (program) script = RUNS_SCRIPT.get(programName(unquoted(word)));
     else if (runs || (script && inlineCode(unquoted(word), script))) script = undefined;
     end = index + word.length;
     yield { word, index, runs };
@@ -137,50 +143,144 @@ function readFile(path: string): { data: Buffer; exec: boolean } | "large" | und
   }
 }
 
+type ReadFile = HookFile & { data: Buffer };
+
+/** What a hook's command names, each file read now. */
+type NamedFiles = {
+  files: ReadFile[];
+  large: boolean;
+  /** A word names a file from the project's folder that has no kept copy, so it would run from the working copy. */
+  unkept: boolean;
+};
+
+/**
+ * Where the regular file at `path` sits in `files`, read into it once;
+ * `large` for one too large to keep, and undefined when there is none under
+ * the home folder or the project's folder.
+ */
+function fileAt(
+  path: string | undefined,
+  files: ReadFile[],
+  places: HookPlaces,
+): number | "large" | undefined {
+  const inside =
+    path !== undefined &&
+    (under(path, places.home) || (places.project !== undefined && under(path, places.project)));
+  const read = inside ? readFile(path) : undefined;
+  if (path === undefined || !read) return undefined;
+  if (read === "large") return "large";
+  const index = files.findIndex((file) => file.path === path);
+  if (index >= 0) return index;
+  files.push({
+    path,
+    sha256: sha256(read.data),
+    size: read.data.length,
+    exec: read.exec,
+    data: read.data,
+  });
+  return files.length - 1;
+}
+
 /** The files a command names and its parts, each file read now. */
 export function hookCommandFiles(
   command: string,
   places: HookPlaces,
-): {
-  files: (HookFile & { data: Buffer })[];
-  parts: HookPart[];
-  large: boolean;
-  /** A word names a file from the project's folder that has no kept copy, so it would run from the working copy. */
-  unkept: boolean;
-} {
-  const files: (HookFile & { data: Buffer })[] = [];
+): NamedFiles & { parts: HookPart[] } {
+  const files: ReadFile[] = [];
   const parts: HookPart[] = [];
   let large = false;
   let unkept = false;
   let at = 0;
   for (const { word, index: start, runs } of lineWords(command)) {
-    const path = wordPath(word, places);
-    const inside =
-      path !== undefined &&
-      (under(path, places.home) || (places.project !== undefined && under(path, places.project)));
-    const read = inside && path ? readFile(path) : undefined;
-    if (read === "large") large = true;
-    if (!path || !read || read === "large") {
+    const index = fileAt(wordPath(word, places), files, places);
+    if (index === "large") large = true;
+    if (index === undefined || index === "large") {
       if (fromProject(word, runs)) unkept = true;
       continue;
     }
     if (start > at) parts.push(command.slice(at, start));
-    let index = files.findIndex((file) => file.path === path);
-    if (index < 0) {
-      files.push({
-        path,
-        sha256: sha256(read.data),
-        size: read.data.length,
-        exec: read.exec,
-        data: read.data,
-      });
-      index = files.length - 1;
-    }
     parts.push({ file: index });
     at = start + word.length;
   }
   if (at < command.length) parts.push(command.slice(at));
   return { files, parts, large, unkept };
+}
+
+/**
+ * `text` with `${CLAUDE_PROJECT_DIR}` replaced by `folder`: the one thing
+ * Claude Code replaces in an exec-form hook, where `$CLAUDE_PROJECT_DIR`,
+ * `$HOME` and `~` reach the program as they are.
+ */
+export const withProject = (text: string, folder: string) =>
+  text.replace(/\$\{CLAUDE_PROJECT_DIR\}/g, () => folder);
+
+/**
+ * The options of `RUNS_SCRIPT`'s programs whose value is the next argument,
+ * so that value is not the script. One missing here makes its value read as
+ * the script, which lists the hook as Not run rather than running it.
+ */
+const OPTION_VALUE = new Map<string, RegExp>([
+  ...["sh", "bash", "zsh", "dash"].map((shell): [string, RegExp] => [shell, /^[-+][A-Za-z]*[oO]$/]),
+  ["node", /^(?:-r|--require|--import|--loader|--experimental-loader|-C|--conditions)$/],
+  ["bun", /^(?:-r|--preload)$/],
+  ["python", /^-[A-Za-z]*[WX]$/],
+  ["python3", /^-[A-Za-z]*[WX]$/],
+  ["ruby", /^-[rICE]$/],
+  ["perl", /^-I$/],
+]);
+
+/**
+ * The files Claude Code's exec form names, a program with its arguments
+ * (docs/hooks.md, "A hook with args"), each with the place of its kept copy.
+ * Nothing is a shell's here: each text is one word as it stands, quotes, `~`
+ * and `$HOME` included. The program, by a path, and the script a shell or
+ * interpreter runs, by any name, are what runs, so one that is neither kept
+ * nor absolute marks the hook `unkept`: the working copy would decide it.
+ */
+export function hookArgsFiles(
+  command: string,
+  args: readonly string[],
+  places: HookPlaces,
+): NamedFiles & { parts: HookPart[]; args: HookArg[] } {
+  const files: ReadFile[] = [];
+  let large = false;
+  let unkept = false;
+  const keptAs = (text: string, runs: "program" | "script" | undefined): number | undefined => {
+    const byPath = text.includes("/") || text.includes(sep);
+    const placed = withProject(text, places.project ?? "\u0000");
+    const names = !placed.includes("\u0000") && (runs === "script" || byPath);
+    const path = !names
+      ? undefined
+      : isAbsolute(placed)
+        ? resolve(placed)
+        : places.project
+          ? resolve(places.project, placed)
+          : undefined;
+    const index = fileAt(path, files, places);
+    if (index === "large") large = true;
+    else if (index !== undefined) return index;
+    const working = runs === "script" || (runs === "program" && byPath);
+    if ((working && !isAbsolute(text)) || namesProject(text)) unkept = true;
+    return undefined;
+  };
+  const program = keptAs(command, "program");
+  const name = programName(command);
+  let script = RUNS_SCRIPT.get(name);
+  let value = false;
+  const kept = args.map((text): HookArg => {
+    const option = text.startsWith("-") || value || (name === "bun" && text === "run");
+    const file = keptAs(text, script && !option ? "script" : undefined);
+    if (script && (!option || (!value && inlineCode(text, script)))) script = undefined;
+    value = !value && (OPTION_VALUE.get(name)?.test(text) ?? false);
+    return { text, ...(file !== undefined ? { file } : {}) };
+  });
+  return {
+    files,
+    parts: [program !== undefined ? { file: program } : command],
+    args: kept,
+    large,
+    unkept,
+  };
 }
 
 /**

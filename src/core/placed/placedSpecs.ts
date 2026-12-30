@@ -101,6 +101,9 @@ export const PERSONAL_HOOKS = contractChange("personal-hooks");
 /** A computer that runs an organization's hooks as the home sends them, refusals included (`organization-hooks.md`). */
 export const ORGANIZATION_HOOKS = contractChange("organization-hooks");
 
+/** A computer that starts a person's hook with its `args`, and stops the calls of one turned on without them (`hook-args.md`). */
+export const HOOK_ARGS = contractChange("hook-args");
+
 /** The task's hooks a computer is sent now: the organization's, and the person's while Hooks is on. */
 export function hooksNow(spec: Pick<SessionSpec, "hooks">): HookRun[] | undefined {
   const runs = spec.hooks?.runs();
@@ -109,11 +112,12 @@ export function hooksNow(spec: Pick<SessionSpec, "hooks">): HookRun[] | undefine
 
 /**
  * The refusal for a computer without `personal-hooks.md` while the task has
- * a hook to run, or without `organization-hooks.md` while one is the
- * organization's: it would run the crewmate's calls with no hook, or run a
- * hook the policy wrote wrong instead of stopping its calls, so no message
- * is sent there until it updates. It holds only while such a hook is
- * there, read again each time.
+ * a hook to run, without `organization-hooks.md` while one is the
+ * organization's, or without `hook-args.md` while one of the person's has
+ * `args`: it would run the crewmate's calls with no hook, run a hook the
+ * policy wrote wrong instead of stopping its calls, or run a guard's
+ * command alone, so no message is sent there until it updates. It holds
+ * only while such a hook is there, read again each time.
  */
 export function hooksRefusal(
   spec: Pick<SessionSpec, "hooks">,
@@ -124,6 +128,9 @@ export function hooksRefusal(
   const organization = () =>
     (hooksNow(spec) ?? []).some((hook) => hook.organization) && !lists(ORGANIZATION_HOOKS);
   const personal = () => hooksNow(spec) !== undefined && !lists(PERSONAL_HOOKS);
+  const withArgs = () =>
+    (hooksNow(spec) ?? []).some((hook) => !hook.organization && (hook.args || hook.refuse)) &&
+    !lists(HOOK_ARGS);
   if (organization())
     return new ComputerBehindError(
       // i18n-exempt: served to the first mate, which words it for the captain.
@@ -139,6 +146,14 @@ export function hooksRefusal(
       deviceId,
       PERSONAL_HOOKS,
       personal,
+    );
+  if (withArgs())
+    return new ComputerBehindError(
+      // i18n-exempt: served to the first mate, which words it for the captain.
+      "This computer must be updated before a crewmate can work on it while a hook with args is on in Settings, General: this version would run the hook's command without them.",
+      deviceId,
+      HOOK_ARGS,
+      withArgs,
     );
   return undefined;
 }

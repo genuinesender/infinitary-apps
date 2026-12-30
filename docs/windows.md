@@ -180,7 +180,20 @@ so a file that fails there runs three more rounds in the same job,
 which goes on with its list when they all pass ([alpha](alpha.md),
 "Failed alpha checks").
 A call that names `tests`, as a pushed branch's check does for the Windows-only tests its change reaches (`docs/testing.md`, "What a pull request runs"), builds nothing, so the fresh Windows 11 check skips too, and `tests` runs only the named files, each alone, every one though another failed.
-It runs `src/core/policy/readPolicy.registry.integration.test.ts`, which reads a policy from the machine's real registry (`docs/managed-policy.md`), `src/core/hooks/hookRunner.integration.test.ts`, which runs hooks whose program is missing under the real `cmd.exe` ([hooks](hooks.md), "Where it runs"), and `src/core/integrations/providers/mcp/windowsRuns.integration.test.ts`, which starts MCP servers from Runs lines written as a person on Windows writes them ([integrations](integrations.md), "MCP servers"); Each test the job runs is one file in `.github/windows-tests/` with its name, its test file and why it runs there, so a new test adds a file; `scripts/windows-paths.ts` counts those entries and the test files they name as the check's own, so a change to one runs the Windows check.
+It runs `src/core/policy/readPolicy.registry.integration.test.ts`,
+which reads a policy from the machine's real registry (`docs/managed-policy.md`),
+`src/core/hooks/hookRunner.integration.test.ts`,
+which runs hooks whose program is missing under the real `cmd.exe`,
+and hooks with `args` under none ([hooks](hooks.md),
+"Where it runs"),
+and `src/core/integrations/providers/mcp/windowsRuns.integration.test.ts`,
+which starts MCP servers from Runs lines written as a person on Windows writes them ([integrations](integrations.md),
+"MCP servers");
+Each test the job runs is one file in `.github/windows-tests/` with its name,
+its test file and why it runs there,
+so a new test adds a file;
+`scripts/windows-paths.ts` counts those entries and the test files they name as the check's own,
+so a change to one runs the Windows check.
 It also runs `src/core/terminalStep/wrapper.integration.test.ts`,
 a terminal step's PowerShell wrapper under the real Windows PowerShell ([required actions](required-actions.md),
 "A step that runs in your terminal"),

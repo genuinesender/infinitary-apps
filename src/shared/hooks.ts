@@ -73,6 +73,23 @@ export const HOOK_NOT_RUN = [
 export const hookNotRunSchema = z.enum(HOOK_NOT_RUN);
 export type HookNotRun = z.infer<typeof hookNotRunSchema>;
 
+/**
+ * A field of a hook that Infinitary cannot run as written: `args` that is
+ * not a list of texts, or a `shell` other than `bash`. A field of its own
+ * beside `notRun`, since a new member of that closed list would break the
+ * views built before it.
+ */
+export const hookFieldSchema = z.enum(["args", "shell"]);
+export type HookField = z.infer<typeof hookFieldSchema>;
+
+/** One of a hook's arguments as written, and the kept copy of the file it names, which runs in its place. */
+export const hookArgSchema = z.object({
+  text: z.string().max(HOOK_COMMAND_MAX),
+  /** An index into the hook's files. */
+  file: z.number().int().nonnegative().optional(),
+});
+export type HookArg = z.infer<typeof hookArgSchema>;
+
 /** One hook as a source holds it now. */
 export const foundHookSchema = z.object({
   /** Stable while the hook keeps its source, project, moment, matcher and place among its matcher's hooks. */
@@ -86,21 +103,39 @@ export const foundHookSchema = z.object({
   matcher: z.string().max(1024),
   type: z.string().max(64),
   command: z.string().max(HOOK_COMMAND_MAX),
+  /**
+   * Claude Code's exec form: `command` is one program, started with exactly
+   * these and no shell. Absent for a command line; empty is a program
+   * started with none.
+   */
+  args: z.array(hookArgSchema).optional(),
+  /** Claude Code's `if` rule as written, which Infinitary does not read, so the hook runs on every call its matcher covers. */
+  if: z.string().max(HOOK_COMMAND_MAX).optional(),
   /** Its time limit in seconds, its own or the default. */
   timeout: z.number().int().positive(),
   files: z.array(hookFileSchema),
+  /** The command line, or the one program of a hook with `args`. */
   parts: z.array(hookPartSchema),
   /** Absent when it runs; otherwise why it does not. */
   notRun: hookNotRunSchema.optional(),
+  /** The field Infinitary cannot run as written; `notRun` is then `type`, which a view that does not know this field shows. */
+  notRunField: hookFieldSchema.optional(),
   /** What it holds now, which Turn on names, so the home refuses one that changed since it was shown. */
   fingerprint: z.string().min(1).max(128),
 });
 export type FoundHook = z.infer<typeof foundHookSchema>;
 
 /** A hook the person turned on: the copy that runs, as they saw it. */
-export const approvedHookSchema = foundHookSchema
-  .omit({ notRun: true })
-  .extend({ event: hookEventSchema, approvedAt: z.number() });
+export const approvedHookSchema = foundHookSchema.omit({ notRun: true, notRunField: true }).extend({
+  event: hookEventSchema,
+  approvedAt: z.number(),
+  /**
+   * The field its source held when Infinitary did not read it yet, so the
+   * person was shown, and turned on, the command alone. It never runs: it
+   * stops every call it covers until they turn the hook on again, or off.
+   */
+  fieldMissed: hookFieldSchema.optional(),
+});
 export type ApprovedHook = z.infer<typeof approvedHookSchema>;
 
 /** A hook written in Settings. */
@@ -130,15 +165,22 @@ export const hookRunSchema = z.object({
    */
   organization: z.literal(true).optional(),
   /**
-   * Why an organization's hook cannot run as written: it stops every call
-   * it covers before a call, and fails every result after one, with these
-   * words, as a hook that cannot start does.
+   * Why a hook cannot run as written, an organization's or one the person
+   * turned on before Infinitary read its `args` or `shell`: it stops every
+   * call it covers before a call, and fails every result after one, with
+   * these words, as a hook that cannot start does.
    */
   refuse: z.string().max(512).optional(),
   event: hookEventSchema,
   matcher: z.string().max(1024),
   timeout: z.number().int().positive().max(HOOK_TIMEOUT_MAX_SECONDS),
   parts: z.array(hookPartSchema),
+  /**
+   * The arguments of a hook in Claude Code's exec form, whose `parts` hold
+   * its one program: it starts with exactly these, with no shell
+   * (`hook-args.md`).
+   */
+  args: z.array(hookPartSchema).optional(),
   files: z.array(
     z.object({
       sha256: z.string().regex(/^[0-9a-f]{64}$/),
@@ -250,5 +292,12 @@ export const savedHooksSchema = z.object({
   enabled: z.boolean(),
   approved: z.array(z.unknown()),
   written: z.array(z.unknown()),
+  /** Absent while its approvals were saved by a build that read no `args` or `shell`. */
+  fieldsRead: z.literal(true).optional(),
 });
-export type SavedHooks = { enabled: boolean; approved: ApprovedHook[]; written: WrittenHook[] };
+export type SavedHooks = {
+  enabled: boolean;
+  approved: ApprovedHook[];
+  written: WrittenHook[];
+  fieldsRead?: true | undefined;
+};
