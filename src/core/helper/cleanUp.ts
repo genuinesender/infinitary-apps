@@ -103,6 +103,8 @@ const ALWAYS = [
   "worktree-seeds",
   "worktree-trash",
   "task-channel",
+  // What tells each working copy from another folder at its place (`markCopy`).
+  "copy-notes",
   // The branches the home named for each task, which only this computer's git endpoint reads.
   "task-branches",
   HOME_ARRIVING_DIR,

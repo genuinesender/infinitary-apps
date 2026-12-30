@@ -104,6 +104,7 @@ export const MOVE_CROSSING = {
         "bundles",
         "artifacts",
         "task-branches",
+        "copy-notes",
       ],
     },
     computer: { crosses: "packed there and checked by digest and tree where it lands" },
