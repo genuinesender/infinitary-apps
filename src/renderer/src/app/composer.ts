@@ -312,7 +312,10 @@ export function transcribeRecording(
 export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
   /** A refused press on the messages or the first mate's turn says why below the message box. */
   const sayRefusal = (caught: unknown): void =>
-    get().showPressNotice({ words: caught instanceof Error ? caught.message : String(caught) });
+    get().showPressNotice({
+      message: true,
+      words: caught instanceof Error ? caught.message : String(caught),
+    });
   return {
     inputText: "",
     attachments: [],
@@ -431,7 +434,7 @@ export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
         const { answer } = sent;
         // A refusal for a message already taken back still draws it so.
         if (answer.outcome === "refused" && answer.reason !== "taken-back") {
-          get().showPressNotice({ words: m.refuseNoMessageToRevert() });
+          get().showPressNotice({ message: true, words: m.refuseNoMessageToRevert() });
           return;
         }
       } catch (caught) {

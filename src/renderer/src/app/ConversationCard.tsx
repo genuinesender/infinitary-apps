@@ -389,17 +389,17 @@ function Mate({
           sending ? "sending" : words === null ? "working" : problem ? "problem" : "reply"
         }
       >
-          {sending ? (
-            m.phoneCommonSendingEllipsis()
-          ) : words === null ? (
-            stopping ? (
-              m.shellInterrupting()
-            ) : (
-              m.shellLastTurnWorking()
-            )
+        {sending ? (
+          m.phoneCommonSendingEllipsis()
+        ) : words === null ? (
+          stopping ? (
+            m.shellInterrupting()
           ) : (
-            <KeyedText text={words} />
-          )}
+            m.shellLastTurnWorking()
+          )
+        ) : (
+          <KeyedText text={words} />
+        )}
       </div>
       {tryAgain && <TryAgain askId={tryAgain} />}
     </div>

@@ -43,7 +43,6 @@ import {
   isTurnIntent,
   PRESS_WAIT_MS,
   type Press,
-  type PressEnd,
   type PressEvent,
   type Reading,
   sendsIn,
@@ -51,6 +50,7 @@ import {
   stepLedger,
   type ThreadLine,
 } from "./pressLedger";
+import type { PressEnd } from "./pressSteps";
 import { linkNow, noteChange, sendWatched } from "./sentChanges";
 import { heldEntryId, reconcileStack, shownEntry, stackOf } from "./stack";
 import type { ShellGet, ShellSet, ShellState } from "./store";

@@ -36,6 +36,8 @@ Do not queue a press for later: out of reach, it is refused where it is made, in
   which `createApi` puts under every request the desktop window and the browser page make,
   and which tells the page of each change before it leaves and once it is answered (`changes.follow`).
 - The step every ledger takes: `stepPresses` in [`../src/renderer/src/app/pressSteps.ts`](../src/renderer/src/app/pressSteps.ts), pure.
+  Each ledger hands it its own rules (`PressRules`);
+  one whose lists only count their lines, as messages do, adds `lines`.
 - What a sender may ask of a request:
   whether its answer was lost,
   whether a change can be made now,
