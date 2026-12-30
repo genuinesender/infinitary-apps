@@ -68,40 +68,39 @@ function fromProject({ word, runs, code }: LineWord): boolean {
   return runs && text.includes("/") && !isAbsolute(text) && !/^(?:~|\$)/.test(text);
 }
 
-const SHELLS = ["sh", "bash", "zsh", "dash"];
+/** The shells that take an option's name only from the next word; zsh takes `-oerrexit` too. */
+const PLAIN_SHELLS = ["sh", "bash", "dash"];
+const SHELLS = [...PLAIN_SHELLS, "zsh"];
+
+/** Each program's short options that take no value, which may stand before one that does, as in `-ne`. */
+const FLAGS = {
+  python: "-[bBdEiIOPqRsStuvx]*",
+  ruby: "-[acdlnpsSUvwWy0-9]*",
+  perl: "-[acdfglnpsStTuUvwWX0-9]*",
+};
 
 /**
  * Programs whose first argument that is not an option is the script they
- * run, each with its options after which it runs code given inline or a
- * module instead.
+ * run, each with its options that give it code inline or a module instead:
+ * in the same word, which the group holds, or else in the next. An option
+ * with a value attached, such as `ruby -rset`, holds no other option's letter.
  */
-const RUNS_SCRIPT = new Map<string, readonly string[]>([
-  ...SHELLS.map((shell): [string, string[]] => [shell, ["-c"]]),
-  ["node", ["-e", "-p", "--eval", "--print"]],
-  ["bun", ["-e", "-p", "--eval", "--print"]],
-  ["python", ["-c", "-m"]],
-  ["python3", ["-c", "-m"]],
-  ["ruby", ["-e"]],
-  ["perl", ["-e", "-E"]],
+const RUNS_SCRIPT = new Map<string, RegExp>([
+  ...PLAIN_SHELLS.map((shell): [string, RegExp] => [shell, /^-[A-Za-z]*c[A-Za-z]*$/]),
+  ["zsh", /^-[A-Za-np-z]*c[A-Za-z]*$/],
+  ["node", /^(?:-e|-p|-pe|--print|--eval(?:=(.*))?)$/s],
+  ["bun", /^(?:-[ep]|--(?:eval|print)(?:=|$))(.*)$/s],
+  ["python", new RegExp(`^${FLAGS.python}[cm](.*)$`, "s")],
+  ["python3", new RegExp(`^${FLAGS.python}[cm](.*)$`, "s")],
+  ["ruby", new RegExp(`^${FLAGS.ruby}e(.*)$`, "s")],
+  ["perl", new RegExp(`^${FLAGS.perl}[eE](.*)$`, "s")],
 ]);
 
 /** A program's entry in `RUNS_SCRIPT`: looked up by its file name, a Windows path's and `.exe` included. */
 const programName = (program: string) => win32.basename(program).replace(/\.exe$/i, "");
 
-/**
- * Whether `option` is one of `options`, alone or within a cluster of short
- * options such as `-lc` or `-ne`, where the code still follows.
- */
-function inlineCode(option: string, options: readonly string[]): boolean {
-  if (options.includes(option)) return true;
-  if (!/^-[A-Za-z]{2,}$/.test(option)) return false;
-  return options.some((one) => /^-[A-Za-z]$/.test(one) && option.includes(one[1] ?? ""));
-}
-
 /** Code a program is given inline: a shell's is a command line of its own, another program's is not. */
 type InlineCode = "shell" | "other";
-
-const inlineCodeOf = (name: string): InlineCode => (SHELLS.includes(name) ? "shell" : "other");
 
 type LineWord = {
   word: string;
@@ -112,37 +111,126 @@ type LineWord = {
   code?: InlineCode | undefined;
 };
 
+/** Matches one of these options alone. */
+const oneOf = (options: string) => new RegExp(`^(?:${options.trim().split(/\s+/).join("|")})$`);
+
+const PYTHON_VALUE = new RegExp(`^(?:${FLAGS.python}[WX]|--check-hash-based-pycs)$`);
+
+/**
+ * The options of `RUNS_SCRIPT`'s programs whose value is the next argument,
+ * so that value is not the script, as each program's own help and a run of
+ * it say. One missing here makes its value read as the script: the hook is
+ * then listed as Not run, unless that value is a full path or a kept file,
+ * when the script after it goes unchecked. bun's `--config` is not one: its
+ * value counts only after `=`.
+ */
+const OPTION_VALUE = new Map<string, RegExp>([
+  ...PLAIN_SHELLS.map((shell): [string, RegExp] => [
+    shell,
+    /^(?:[-+][A-Za-z]*[oO][A-Za-z]*|--rcfile|--init-file)$/,
+  ]),
+  ["zsh", /^(?:[-+][A-Za-np-z]*o|--emulate)$/],
+  [
+    "node",
+    // i18n-exempt: node's own options, never shown
+    oneOf(`
+      -r -C --(?:experimental-)?loader --allow-fs-(?:read|write) --build-snapshot-config
+      --conditions --(?:cpu|heap)-prof-(?:dir|interval|name) --debug-port --diagnostic-dir
+      --disable-(?:proto|warning) --dns-result-order --env-file(?:-if-exists)?
+      --experimental-(?:config-file|sea-config|test-isolation) --heapsnapshot-near-heap-limit
+      --(?:heapsnapshot|report|watch-kill)-signal --icu-data-dir --import --input-type
+      --inspect-(?:port|publish-uid) --localstorage-file --max-http-header-size
+      --max-old-space-size-percentage --network-family-autoselection-attempt-timeout
+      --openssl-config --redirect-warnings --report-(?:dir|directory|filename) --require --run
+      --secure-heap(?:-min)? --snapshot-blob --test-(?:concurrency|global-setup|isolation)
+      --test-coverage-(?:branches|exclude|functions|include|lines) --test-(?:name|skip)-pattern
+      --test-reporter(?:-destination)? --test-(?:rerun-failures|shard|timeout) --title
+      --tls-(?:cipher-list|keylog) --trace-event-(?:categories|file-pattern)
+      --trace-require-module --unhandled-rejections --use-largepages --v8-pool-size --watch-path
+    `),
+  ],
+  [
+    "bun",
+    // i18n-exempt: bun's own options, never shown
+    oneOf(`
+      -r -d -l -F --preload --require --import --conditions --console-depth --cron-(?:period|title)
+      --(?:cpu|heap)-prof-(?:dir|interval|name) --cwd --define --dns-result-order --drop
+      --elide-lines --env-file --extension-order --feature --fetch-preconnect --filter --install
+      --jsx-(?:factory|fragment|import-source|runtime) --loader --main-fields
+      --max-http-header-size --port --shell --title --tsconfig-override --unhandled-rejections
+      --user-agent
+    `),
+  ],
+  ["python", PYTHON_VALUE],
+  ["python3", PYTHON_VALUE],
+  [
+    "ruby",
+    new RegExp(
+      `^(?:${FLAGS.ruby}[rICEX]|--(?:(?:external-|internal-)?encoding|enable|disable|dump))$`,
+    ),
+  ],
+  ["perl", new RegExp(`^${FLAGS.perl}I$`)],
+]);
+
+/**
+ * Reads the arguments of the program `name` in their order: the script it
+ * runs, the code it is given inline, or neither. Only a shell takes more
+ * options between `-c` and its code; `node -p` before another option runs a
+ * script.
+ */
+function argumentReader(name: string): (text: string) => "script" | InlineCode | undefined {
+  const inline = RUNS_SCRIPT.get(name);
+  const shell = SHELLS.includes(name);
+  let next: "script" | InlineCode | undefined = inline && "script";
+  let value = false;
+  return (text) => {
+    if (value || !next) {
+      value = false;
+      return undefined;
+    }
+    const option = text.startsWith("-") || (shell && /^\+[A-Za-z]/.test(text));
+    if (option || (name === "bun" && text === "run")) {
+      const code = inline?.exec(text);
+      if (code) next = code[1] ? undefined : shell ? "shell" : "other";
+      else if (next === "other") next = "script";
+      value = OPTION_VALUE.get(name)?.test(text) ?? false;
+      return undefined;
+    }
+    const role = next;
+    next = undefined;
+    return role;
+  };
+}
+
+/** A word that sets a variable, as `LOG=/tmp/guard.log` does before a command. */
+const SETS_VARIABLE = /^[A-Za-z_]\w*\+?=/;
+
 /**
  * Each word of a command line with whether the line runs it: a program, at
  * the line's start and after each `;`, `&`, `|`, `(` or line break, never
  * after a redirection such as `&>` or `2>&1`, or the script a shell or
  * interpreter it names runs. Code given inline, as `bash -c` or `node -e`
- * takes it, is the command's own text, kept whole.
+ * takes it, is the command's own text, kept whole. In a shell's own code
+ * (`within`) the words that set a variable are passed over, so the program
+ * is the first word after them.
  */
-function* lineWords(command: string): Generator<LineWord> {
+function* lineWords(command: string, within = false): Generator<LineWord> {
   let end = 0;
-  let name = "";
-  let script: readonly string[] | undefined;
-  let inline: InlineCode | undefined;
+  let sets = false;
+  let read = argumentReader("");
   for (const match of command.matchAll(WORD)) {
     const word = match[0];
+    const text = unquoted(word);
     const index = match.index ?? 0;
     const gap = command.slice(end, index).replace(/&>>?|>>?&|<&/g, "");
-    const program = end === 0 ? /^\s*$/.test(gap) : /[;&|(\n]/.test(gap);
-    const option = word.startsWith("-");
-    const runs = program || (script !== undefined && !option);
-    const code = program || option ? undefined : inline;
-    if (program || code) inline = undefined;
-    if (program) {
-      name = programName(unquoted(word));
-      script = RUNS_SCRIPT.get(name);
-    } else if (runs) script = undefined;
-    else if (script && inlineCode(unquoted(word), script)) {
-      script = undefined;
-      inline = inlineCodeOf(name);
-    }
+    const starts = sets || (end === 0 ? /^\s*$/.test(gap) : /[;&|(\n]/.test(gap));
+    sets = within && starts && SETS_VARIABLE.test(word);
+    const program = starts && !sets;
+    if (starts) read = argumentReader(program ? programName(text) : "");
+    const role = starts ? undefined : read(text);
+    const code = role === "script" ? undefined : role;
     end = index + word.length;
-    yield { word, index, runs, program, code };
+    yield { word, index, runs: program || role === "script", program, code };
   }
 }
 
@@ -153,7 +241,7 @@ function* lineWords(command: string): Generator<LineWord> {
  */
 function codeFromProject(code: string): boolean {
   let programs = 0;
-  for (const each of lineWords(code)) {
+  for (const each of lineWords(code, true)) {
     if (each.program) programs += 1;
     if (programs > 1) return false;
     if ((each.runs || each.code) && fromProject(each)) return true;
@@ -265,64 +353,6 @@ export function hookCommandFiles(
 export const withProject = (text: string, folder: string) =>
   text.replace(/\$\{CLAUDE_PROJECT_DIR\}/g, () => folder);
 
-/** Matches one of these options alone. */
-const oneOf = (options: string) => new RegExp(`^(?:${options.trim().split(/\s+/).join("|")})$`);
-
-const PYTHON_VALUE = /^(?:-[A-Za-z]*[WX]|--check-hash-based-pycs)$/;
-
-/**
- * The options of `RUNS_SCRIPT`'s programs whose value is the next argument,
- * so that value is not the script, as each program's own help and a run of
- * it say. One missing here makes its value read as the script: the hook is
- * then listed as Not run, unless that value is a full path or a kept file,
- * when the script after it goes unchecked. bun's `--config` is not one: its
- * value counts only after `=`.
- */
-const OPTION_VALUE = new Map<string, RegExp>([
-  ...SHELLS.map((shell): [string, RegExp] => [
-    shell,
-    /^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file|--emulate)$/,
-  ]),
-  [
-    "node",
-    // i18n-exempt: node's own options, never shown
-    oneOf(`
-      -r -C --(?:experimental-)?loader --allow-fs-(?:read|write) --build-snapshot-config
-      --conditions --(?:cpu|heap)-prof-(?:dir|interval|name) --debug-port --diagnostic-dir
-      --disable-(?:proto|warning) --dns-result-order --env-file(?:-if-exists)?
-      --experimental-(?:config-file|sea-config|test-isolation) --heapsnapshot-near-heap-limit
-      --(?:heapsnapshot|report|watch-kill)-signal --icu-data-dir --import --input-type
-      --inspect-(?:port|publish-uid) --localstorage-file --max-http-header-size
-      --max-old-space-size-percentage --network-family-autoselection-attempt-timeout
-      --openssl-config --redirect-warnings --report-(?:dir|directory|filename) --require --run
-      --secure-heap(?:-min)? --snapshot-blob --test-(?:concurrency|global-setup|isolation)
-      --test-coverage-(?:branches|exclude|functions|include|lines) --test-(?:name|skip)-pattern
-      --test-reporter(?:-destination)? --test-(?:rerun-failures|shard|timeout) --title
-      --tls-(?:cipher-list|keylog) --trace-event-(?:categories|file-pattern)
-      --trace-require-module --unhandled-rejections --use-largepages --v8-pool-size --watch-path
-    `),
-  ],
-  [
-    "bun",
-    // i18n-exempt: bun's own options, never shown
-    oneOf(`
-      -r -d -l -F --preload --require --import --conditions --console-depth --cron-(?:period|title)
-      --(?:cpu|heap)-prof-(?:dir|interval|name) --cwd --define --dns-result-order --drop
-      --elide-lines --env-file --extension-order --feature --fetch-preconnect --filter --install
-      --jsx-(?:factory|fragment|import-source|runtime) --loader --main-fields
-      --max-http-header-size --port --shell --title --tsconfig-override --unhandled-rejections
-      --user-agent
-    `),
-  ],
-  ["python", PYTHON_VALUE],
-  ["python3", PYTHON_VALUE],
-  [
-    "ruby",
-    /^(?:-[acdhlnpsvwS]*[rICEX]|--(?:(?:external-|internal-)?encoding|enable|disable|dump))$/,
-  ],
-  ["perl", /^-[acnpstTuUvwWX]*I$/],
-]);
-
 /**
  * The files Claude Code's exec form names, a program with its arguments
  * (docs/hooks.md, "A hook with args"), each with the place of its kept copy.
@@ -361,23 +391,12 @@ export function hookArgsFiles(
     return undefined;
   };
   const program = keptAs(command, "program");
-  const name = programName(command);
-  let script = RUNS_SCRIPT.get(name);
-  let value = false;
-  let inline = false;
+  const read = argumentReader(programName(command));
   const kept = args.map((text): HookArg => {
-    const option = text.startsWith("-") || value || (name === "bun" && text === "run");
-    if (inline && !option) {
-      inline = false;
-      if (inlineCodeOf(name) === "shell" && codeFromProject(text)) unkept = true;
-      return { text };
-    }
-    const file = keptAs(text, script && !option ? "script" : undefined);
-    if (script && (!option || (!value && inlineCode(text, script)))) {
-      inline = option;
-      script = undefined;
-    }
-    value = !value && (OPTION_VALUE.get(name)?.test(text) ?? false);
+    const role = read(text);
+    if (role === "shell" && codeFromProject(text)) unkept = true;
+    if (role === "shell" || role === "other") return { text };
+    const file = keptAs(text, role);
     return { text, ...(file !== undefined ? { file } : {}) };
   });
   return {

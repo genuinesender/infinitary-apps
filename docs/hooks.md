@@ -95,8 +95,14 @@ Infinitary starts it the same way (`execForm`, `src/core/hooks/hookRunner.ts`), 
   and a program named from a drive's own folder,
   such as `C:guard.exe`,
   is at a relative path.
-- The value of a shell's or interpreter's option, such as `--env-file` and its path, is not the script, so the script after it is still checked (`OPTION_VALUE`, `src/core/hooks/hookCommand.ts`).
-  An option that list lacks has its value read as the script: a full path or a kept file there leaves the script after it unchecked.
+- The value of a shell's or interpreter's option,
+  in the next argument, as after `--env-file`,
+  or in the option's own, as in `ruby -rset`,
+  is neither the script nor inline code,
+  so the script after it is still checked,
+  in a command line too (`argumentReader`,
+  `src/core/hooks/hookCommand.ts`).
+  An option missing from `OPTION_VALUE` there has the argument after it read as the script: a full path or a kept file there leaves the script after it unchecked.
 - A program that is not installed is a hook that cannot start, so it stops the call.
   So is a `.cmd` or `.bat` file on Windows, which only `cmd.exe` can start; Claude Code cannot start one with `args` either.
 - `args` that is not a list of text is Not run.
@@ -132,6 +138,7 @@ is kept as text and runs as written,
 with `args` or as a line,
 so a file it names has no kept copy and is read as it is when the hook runs.
 A shell's code whose first command runs a file from the project's folder, such as `bash -c '.claude/hooks/guard.sh'`, is Not run, since the crewmate's working copy holds that file.
+A variable set before that command, such as `LOG=/tmp/guard.log`, is not the file it runs.
 Only kept copies of the files a command names itself run.
 A source that changed since,
 in its command,

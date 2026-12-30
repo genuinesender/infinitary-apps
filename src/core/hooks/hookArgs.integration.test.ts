@@ -115,6 +115,8 @@ describe("a person's hook that cannot run as written", () => {
         // Read from where the hook runs, the crewmate's working copy, which the crewmate writes.
         { type: "command", command: "python3", args: ["guard.py"] },
         { type: "command", command: "python3", args: ["-X", "utf8", "scripts/guard.py"] },
+        // node -p with another option next runs the script after it.
+        { type: "command", command: "node", args: ["-p", "--no-warnings", "guard.js"] },
         { type: "command", command: "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.sh", args: [] },
         { type: "command", command: "./guard.sh", args: ["--strict"] },
         // No shell reads args, so this is a folder named ~ in the working copy.
@@ -136,6 +138,7 @@ describe("a person's hook that cannot run as written", () => {
     await hooks.change({ kind: "enabled", enabled: true });
     const { rows } = await hooks.view();
     expect(rows.map(reason)).toEqual([
+      "working-copy-file",
       "working-copy-file",
       "working-copy-file",
       "working-copy-file",
@@ -181,6 +184,46 @@ describe("a person's hook that cannot run as written", () => {
     expect((await hooks.view()).rows.map(reason)).toEqual(["working-copy-file", undefined]);
   });
 
+  // The bug: an option's attached value was searched for the letter of the option that takes code.
+  it.each([
+    ["ruby", "-rfileutils"],
+    ["perl", "-Mautodie"],
+    ["python3", "-Wonce"],
+    ["zsh", "-onoclobber"],
+  ])(
+    "is one whose script follows %s's %s, unless Infinitary keeps a copy of it",
+    async (command, option) => {
+      const person = personHooks();
+      const guard = person.file(join(person.project.path, ".claude", "hooks", "guard"), "");
+      person.writeProject(
+        bash([
+          { type: "command", command, args: [option, "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard"] },
+          {
+            type: "command",
+            command: `${command} ${option} "$CLAUDE_PROJECT_DIR"/.claude/hooks/guard`,
+          },
+          { type: "command", command, args: [option, "hooks/missing"] },
+          { type: "command", command: `${command} ${option} hooks/missing` },
+        ]),
+      );
+      const hooks = person.open();
+      await hooks.change({ kind: "enabled", enabled: true });
+      const { rows } = await hooks.view();
+      expect(rows.map(({ hook }) => hook.files.map((file) => file.path))).toEqual([
+        [guard],
+        [guard],
+        [],
+        [],
+      ]);
+      expect(rows.map(reason)).toEqual([
+        undefined,
+        undefined,
+        "working-copy-file",
+        "working-copy-file",
+      ]);
+    },
+  );
+
   it("is not a hook whose args only look like an option's value, inline code or a file it reads", async () => {
     const person = personHooks();
     person.writeUser(
@@ -188,6 +231,7 @@ describe("a person's hook that cannot run as written", () => {
         { type: "command", command: "python3", args: ["-X", "utf8", "/opt/guards/guard.py"] },
         { type: "command", command: "bash", args: ["-euo", "pipefail", "/opt/guards/guard.sh"] },
         { type: "command", command: "node", args: ["-e", "process.exit(0)"] },
+        { type: "command", command: "perl", args: ["-eprint", "notes.txt"] },
         { type: "command", command: "npx", args: ["eslint", "src/"] },
         // Claude Code reads no shell beside args, and bash is its own default.
         { type: "command", command: "node", args: ["-e", "0"], shell: "powershell" },
@@ -196,7 +240,7 @@ describe("a person's hook that cannot run as written", () => {
     );
     const hooks = person.open();
     await hooks.change({ kind: "enabled", enabled: true });
-    expect((await hooks.view()).rows.map(reason)).toEqual(Array(6).fill(undefined));
+    expect((await hooks.view()).rows.map(reason)).toEqual(Array(7).fill(undefined));
   });
 });
 
@@ -204,6 +248,8 @@ describe("a person's hook that cannot run as written", () => {
  * The same ask, for the text after a shell's `-c`, which is code. The bug: a
  * path there was replaced by its kept copy's, which the shell split at the
  * space in "Application Support", so the hook stopped every call it covers.
+ * Another: a variable the code sets first was read as its program, so a hook
+ * was Not run over a path it only writes to.
  */
 describe("a person's hook whose shell is given code", () => {
   const forms = (code: string, quoted = `'${code}'`) => [
@@ -237,21 +283,34 @@ describe("a person's hook whose shell is given code", () => {
       "./guard.sh",
       "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh",
       "node .claude/hooks/guard.mjs",
+      "STRICT=1 .claude/hooks/guard.sh",
+      "LOG=/tmp/guard.log; .claude/hooks/guard.sh",
+    ];
+    const options = [
+      { type: "command", command: "bash", args: ["-euo", "pipefail", "-c", codes[0]] },
+      { type: "command", command: `bash -euo pipefail -c '${codes[0]}'` },
+    ];
+    person.writeUser(bash([...codes.flatMap((code) => forms(code)), ...options]));
+    const hooks = person.open();
+    await hooks.change({ kind: "enabled", enabled: true });
+    expect((await hooks.view()).rows.map(reason)).toEqual(
+      Array(codes.length * 2 + options.length).fill("working-copy-file"),
+    );
+  });
+
+  it("can be turned on when that code runs no file from the working copy", async () => {
+    const person = personHooks();
+    const codes = [
+      "cd src/ && make lint",
+      "eslint src/",
+      'LOG=/tmp/guard.log; cat >> "$LOG"',
+      "PATH=/opt/bin:$PATH guard",
+      "LOG=logs/guard.log /opt/guards/guard.sh",
     ];
     person.writeUser(bash(codes.flatMap((code) => forms(code))));
     const hooks = person.open();
     await hooks.change({ kind: "enabled", enabled: true });
-    expect((await hooks.view()).rows.map(reason)).toEqual(
-      Array(codes.length * 2).fill("working-copy-file"),
-    );
-  });
-
-  it("can be turned on when that code only reads the working copy", async () => {
-    const person = personHooks();
-    person.writeUser(bash(["cd src/ && make lint", "eslint src/"].flatMap((code) => forms(code))));
-    const hooks = person.open();
-    await hooks.change({ kind: "enabled", enabled: true });
-    expect((await hooks.view()).rows.map(reason)).toEqual(Array(4).fill(undefined));
+    expect((await hooks.view()).rows.map(reason)).toEqual(Array(codes.length * 2).fill(undefined));
   });
 });
 

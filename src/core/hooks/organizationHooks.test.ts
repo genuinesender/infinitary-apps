@@ -132,6 +132,23 @@ describe("an organization's hooks at the gate", () => {
     expect(stopped.stop?.hook).toBe(`Organization policy: ${deny}`);
   });
 
+  it("runs a shell's code that sets a variable to a path before its program", async () => {
+    const guard = script(installed, "guard.sh", `echo "logged to $LOG" >&2; exit 2`);
+    const command = `/bin/sh -c 'LOG=/var/log/guard.log ${guard}'`;
+    const policy = policyOf([source("/policy.json", { hooks: pre(command) })]);
+    const stopped = await beforeCall(
+      crewHooks(
+        store({}, () => policy),
+        policy,
+      ),
+      "claude",
+      work,
+      "Bash",
+      { command: "ls" },
+    );
+    expect(stopped.stop?.words).toContain("logged to /var/log/guard.log");
+  });
+
   it("runs ahead of the person's hooks, and a stop leaves the person's unrun", async () => {
     const allow = script(installed, "org-allow.sh", "exit 0");
     const personal = script(join(home, ".claude", "hooks"), "mine.sh", "exit 0");
@@ -202,6 +219,12 @@ describe("an organization's hooks at the gate", () => {
     [
       "a path inside the working copy as a shell's inline code",
       "/bin/bash -c 'hooks/guard.sh --strict'",
+      {},
+      "project's folder",
+    ],
+    [
+      "a script inside the working copy after an interpreter's option",
+      "/usr/bin/ruby -rfileutils $CLAUDE_PROJECT_DIR/guard.rb",
       {},
       "project's folder",
     ],
