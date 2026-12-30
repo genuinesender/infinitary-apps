@@ -1,4 +1,3 @@
-import type { ModelRef } from "@shared/models";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type FakeCrewmate,
@@ -9,6 +8,8 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import { refuseWrites } from "../../../tests/helpers/refusedWrites";
+import type { PiModelRef } from "../routing/routingEngine";
+import { Ticker } from "./ticker";
 
 /**
  * Outside issue #2718: with a full disk, a task went on saying it ran or was
@@ -18,7 +19,7 @@ import { refuseWrites } from "../../../tests/helpers/refusedWrites";
  * ends at rest, in line, working or closed, and a finished turn keeps its report.
  */
 const MINUTE = 60_000;
-const CLAUDE: ModelRef = { provider: "anthropic-claude", id: "claude-fable-5" };
+const CLAUDE: PiModelRef = { provider: "anthropic-claude", id: "claude-fable-5" };
 const REPORT = "The fix is in and the checks pass.";
 const DIED = "Claude Code process exited with code 1";
 
@@ -40,7 +41,7 @@ function world() {
     open: async (spec) => {
       const crewmate = fakeCrewmate({
         sessionId: `s${sessions.length + 1}`,
-        resume: spec.shape?.record?.resume ?? {
+        resume: (spec.shape.turns === "rolling" ? spec.shape.record.resume : undefined) ?? {
           backend: "pi",
           sessionFile: `/tmp/refused-s${sessions.length + 1}.jsonl`,
         },
@@ -58,16 +59,8 @@ function world() {
     },
   });
   const disk = refuseWrites(crew.db);
-  const passes: Array<(now: number) => unknown> = [];
-  crew.supervisor.watch.startWatchdog(
-    {
-      register: (_name, _ms, pass) => {
-        passes.push(pass);
-        return () => {};
-      },
-    },
-    () => () => {},
-  );
+  const ticker = new Ticker({ timers: { repeat: () => 0, cancel: () => {} } });
+  crew.supervisor.watch.startWatchdog(ticker, () => () => {});
   open.push(() => {
     disk.restore();
     crew.supervisor.watch.stopWatchdog();
@@ -104,7 +97,7 @@ function world() {
     async minutes(count: number) {
       for (let n = 0; n < count; n += 1) {
         vi.setSystemTime(Date.now() + MINUTE);
-        for (const pass of passes) await Promise.race([Promise.resolve(pass(Date.now())), tick()]);
+        ticker.tick();
         await settle(2);
       }
     },
@@ -117,7 +110,7 @@ function stuck(w: World): string | undefined {
   const record = w.tasks.get(w.id);
   if (record?.status === "open" && w.tasks.starts.startAttemptOf(w.id)) return "shows Starting";
   if (record?.status !== "active") return undefined;
-  const runtime = w.supervisor.tasks.get(w.id);
+  const runtime = w.supervisor["tasks"].get(w.id);
   const says = record.activity === "running" || record.activity === "starting";
   if (!runtime) return says ? `says ${record.activity} with no crewmate` : undefined;
   const works = runtime.session?.isStreaming() === true;
@@ -126,8 +119,8 @@ function stuck(w: World): string | undefined {
   return undefined;
 }
 
-/** When the crew's own list says it stalled, as the first mate's context shows it. */
-const stalled = (w: World) => w.supervisor.ladder.stalledSince(w.record(), Date.now());
+/** What the crew's own list says of its stall, as the first mate reads it. */
+const stalled = (w: World) => w.supervisor.facts.crewStatus(w.id)[0]?.stalled;
 
 const queued = async (w: World) => {
   const made = await w.supervisor.intake.commission({
@@ -187,13 +180,13 @@ const END: Record<
       w.live().emit({ type: "turn_end", taskId: w.id });
       w.live().finishPrompt();
       await w.settle();
-      w.live().emit({ type: "continuation_started", taskId: w.id });
+      w.live().emit({ type: "continuation_started" });
       await w.settle(1);
     },
     go: (w) => {
       w.live().emit({ type: "assistant_delta", taskId: w.id, text: REPORT });
       w.live().emit({ type: "turn_end", taskId: w.id });
-      w.live().emit({ type: "continuation_ended", taskId: w.id });
+      w.live().emit({ type: "continuation_ended" });
     },
   },
   "a provider's failure": {
@@ -322,11 +315,10 @@ describe("a write of a crewmate's record the disk refuses", () => {
             // Finished work is neither done again nor closed as failed, and its report is read.
             expect(record.closedReason ?? null).toBeNull();
             expect(
-              record.report ??
-                w.tasks
-                  .timeline(w.id)
-                  .map((e) => e.text)
-                  .join("\n"),
+              w.tasks
+                .timeline(w.id)
+                .map((e) => e.text)
+                .join("\n"),
             ).toContain(REPORT);
             expect(w.prompts().length - asked).toBe(0);
             expect(w.ops.filter((op) => op.includes(REPORT))).toHaveLength(1);

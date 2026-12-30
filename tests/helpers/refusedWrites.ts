@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import type { Db } from "../../src/core/storage/db";
+import type { AppDatabase } from "../../src/core/storage/db";
 
 type Statement = Database.Statement<unknown[]>;
 
@@ -8,7 +8,7 @@ type Statement = Database.Statement<unknown[]>;
  * commit that holds a write, or a write outside a transaction, is rolled back
  * and throws SQLITE_FULL. Reads go on. `arm(from, to)` counts commits from 1.
  */
-export function refuseWrites(db: Db) {
+export function refuseWrites(db: AppDatabase) {
   const proto = Object.getPrototypeOf(db.prepare("SELECT 1")) as Record<
     "run" | "get" | "all",
     (this: Statement, ...given: unknown[]) => unknown
