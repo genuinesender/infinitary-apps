@@ -5,22 +5,23 @@ import { seedTask } from "../../../src/core/tasks/seedTask";
 import { TaskService } from "../../../src/core/tasks/taskService";
 
 /**
- * One task in Backlog, or the same one already started. The started one has a
+ * One task in Backlog, the same one in Queued, or already started. The started one has a
  * working copy: boot gives a start that holds none back to Backlog.
  */
 export default function seed(
   userDataDir: string,
-  { title, started }: { title: string; started: boolean },
+  { title, lane }: { title: string; lane: "backlog" | "queued" | "working" },
 ): void {
   const db = openDatabase(userDataDir);
   try {
     const tasks = new TaskService({ db, strict: true });
-    if (started) {
+    if (lane === "working") {
       const worktreeDir = join(userDataDir, "crew", "moved");
       mkdirSync(worktreeDir, { recursive: true });
       seedTask(tasks, { id: "moved", title, status: "idle", worktreeDir });
     } else {
-      seedTask(tasks, { id: "moved", title, status: "queued", startPolicy: "on-request" });
+      const startPolicy = lane === "queued" ? "when-ready" : "on-request";
+      seedTask(tasks, { id: "moved", title, status: "queued", startPolicy });
     }
   } finally {
     db.close();
