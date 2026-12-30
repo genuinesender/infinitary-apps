@@ -353,6 +353,8 @@ import XCTest
             try await Task.sleep(for: .seconds(PhoneWaitDeadline.tick))
         }
     }
+    /// Holds the main thread, so no frame is drawn; an async test may not call the sleep itself.
+    private func keepBusy(for seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
     private func end(of page: UIScrollView) -> CGFloat {
         page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height
     }
@@ -414,7 +416,7 @@ import XCTest
             page.frame = CGRect(x: 0, y: 113, width: width, height: 608)
             page.contentOffset.y = min(page.contentOffset.y, end(of: page))
             page.coasts = false
-            Thread.sleep(forTimeInterval: busy)
+            keepBusy(for: busy)
             if replaced { hold.hold(by: -22.6, follows: true, for: 0.6) { held = false } }
             try await until("The hold never ended") { !held }
             XCTAssertEqual(page.contentOffset.y, end(of: page), accuracy: 0.5,
