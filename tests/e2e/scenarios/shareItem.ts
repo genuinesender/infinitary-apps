@@ -22,6 +22,11 @@ import { calledTool, providerToolCalls, sinceLastUser } from "../providerRequest
  * One started by Take back in Community asks to take the listing back, and
  * finishes once it is.
  */
+
+/** Whether the captain's click was told: a write as sent, one that only brings changes in as gone through. */
+const clicked = (words: string) =>
+  words.includes(WRITE_ANSWERED_LEAD) || words.includes("the captain's click on ask");
+
 export const SHARE_ASKED = "share my tokyo clock panel so anyone can add it";
 const ASKED_GOAL = `Share the captain's panel "Tokyo" for others to add, with the share-item skill.`;
 /** What it says each panel does, and the answers it makes up for its pictures, by the panel's folder. */
@@ -124,7 +129,7 @@ const share =
     const told = /its folder on this computer is ([^"\\]+?)\. Copy it before/.exec(body)?.[1];
     if (!item || !(back ? listed : bring || told || body.includes(SHARE_ASKED))) return undefined;
     const [, kind, name = ""] = item;
-    const { asked, answers } = shellAnswers(body, (words) => words.includes(WRITE_ANSWERED_LEAD));
+    const { asked, answers } = shellAnswers(body, clicked);
     const said = answers.filter((one) => one !== undefined);
     // A command that became a background job answers on the turn its end starts.
     if (said.length < answers.length) return { text: "" };
@@ -145,13 +150,12 @@ const share =
       });
     if (copy) results.splice(copyAt, 2);
     const last = results.at(-1) ?? "";
-    if (body.includes(WRITE_ANSWERED_LEAD)) {
+    if (clicked(body)) {
       const waits = () =>
         report(`${name} is public and waits for its review.`, {
           check_back: { minutes: 1, waiting_for: "the listing's review" },
         });
-      if (results.length === 0)
-        return asked.includes(WRITE_ANSWERED_LEAD) ? waits() : bash(`${SHARE_COMMAND} status`);
+      if (results.length === 0) return clicked(asked) ? waits() : bash(`${SHARE_COMMAND} status`);
       const done = providerToolCalls(body).at(-1);
       if (done?.name === "report")
         return { text: done.args.check_back ? "Waiting for the review." : "Done." };
