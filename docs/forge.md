@@ -57,7 +57,10 @@ A git that passes its 10 seconds is stopped and the open fails, saying that git 
 With nothing saved under Commits as, the row says Git's settings on that computer, else the account's name and private address where it has one.
 A repository can require the provider-issued private identity for task commits on github.com by setting `git config --local infinitary.privateGitHubIdentity true` in its clone on each computer that runs its tasks.
 Global and command Git settings do not enable this opt-in.
-For an opted-in repository, the GitHub account serving the task supplies both identities instead of Commits as or Git's saved name; if that account has no usable GitHub noreply address, no task shell opens.
+For an opted-in repository,
+the GitHub account serving the task supplies both identities instead of Commits as or Git's saved name;
+if that account has no usable GitHub noreply address,
+no task shell opens.
 This changes neither the sign-in's override nor existing sessions or commits.
 The app's own commits and a batch's scratch commits keep the Infinitary name (`APP_GIT_IDENTITY`, `src/core/workspace/git.ts`).
 
