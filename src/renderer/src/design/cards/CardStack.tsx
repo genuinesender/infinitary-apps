@@ -456,7 +456,7 @@ function PagerArrows({
   const undoes = Boolean(undo);
   useLayoutEffect(() => {
     if (undoes) setHeld(between.current?.offsetWidth ?? null);
-    else if (!pointerOn) setHeld(null);
+    else setHeld(null);
   });
   return (
     <>
