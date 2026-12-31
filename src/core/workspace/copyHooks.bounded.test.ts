@@ -38,7 +38,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 const run = (cwd: string, ...args: string[]) =>
-  spawnSync("git", args, { cwd, env: cleanGitEnv(), encoding: "utf8" });
+  spawnSync("git", args, {
+    cwd,
+    // cleanGitEnv drops every GIT_ variable, and git would then read the person's own settings.
+    env: {
+      ...cleanGitEnv(),
+      GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
+    encoding: "utf8",
+  });
 
 function checkouts() {
   const root = scratchDir("infinitary-hooks-gap-");

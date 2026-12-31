@@ -3,7 +3,7 @@ import type { CopyHooks } from "@shared/workCopies";
 import { readdir, stat } from "../plainFs";
 import { hostPlatformProfile } from "../platform";
 import { configValues, git } from "./git";
-import { GIT_HOOK_EVENTS } from "./gitHooksOff";
+import { GIT_HOOK_EVENTS } from "./gitHookEvents";
 
 /**
  * Whether the project's Git hooks run in a working copy (#2875). Git says

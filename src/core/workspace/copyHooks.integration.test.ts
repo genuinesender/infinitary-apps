@@ -43,6 +43,9 @@ execFileSync("git", ["config", "core.hooksPath", ".hooks"]);
 
 const env = () => ({
   ...cleanGitEnv(),
+  // cleanGitEnv drops every GIT_ variable, and git would then read the person's own settings.
+  GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
+  GIT_CONFIG_NOSYSTEM: "1",
   GIT_AUTHOR_NAME: "Made Up",
   GIT_AUTHOR_EMAIL: "made-up@example.invalid",
   GIT_COMMITTER_NAME: "Made Up",
