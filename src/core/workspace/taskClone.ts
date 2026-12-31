@@ -2,6 +2,7 @@ import { copyFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { saidPart } from "@shared/i18n/said";
 import { SaidError } from "@shared/i18n/saidError";
+import { refuseMounts } from "../folderMounts";
 import { KeyedTurns } from "../keyedTurns";
 import {
   broughtTips,
@@ -124,7 +125,7 @@ export type BranchApart = { branch: string; tip: string };
  * any other leaves it to be found. `whole` is for one after which this clone
  * or the copy inside can go: it refuses, by name, while the inside holds a
  * file git there cannot read, since that file is nowhere else. Every caller
- * is refused while another repository stands in the clone's place.
+ * is refused while another folder stands in the clone's place.
  */
 export function syncTaskClone(
   cwd: string,
@@ -145,8 +146,8 @@ export function syncTaskClone(
 }
 
 /**
- * Another repository stands in the clone's place. Its commits are not the
- * task's, and an answer that all came home would have a caller destroy the
+ * Another folder stands in the clone's place. It holds none of the task's
+ * commits, and an answer that all came home would have a caller destroy the
  * copy inside, which can be the only one left.
  */
 export class AnotherInClonesPlace extends SaidError {
@@ -157,6 +158,10 @@ export class AnotherInClonesPlace extends SaidError {
 
 /** By the mark first, as a cleanup asks (`folderAtCopy`): the note of a clone restored from a backup no longer matches. */
 async function anotherInPlace(cwd: string, taskId: string): Promise<boolean> {
+  if (!(await pathExists(join(cwd, ".git")))) {
+    await refuseMounts(cwd);
+    return true;
+  }
   if ((await noteAt(cwd, taskId)) !== "other") return false;
   return !(await git(cwd, ["for-each-ref", copyMarkFor(taskId)]));
 }
