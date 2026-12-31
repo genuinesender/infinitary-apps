@@ -1,0 +1,124 @@
+[
+ {
+  "name": "v0.8.22-plain-a",
+  "version": "v0.8.22",
+  "source": "v0.8.22",
+  "runs": [
+   "1 plain",
+   "2 plain",
+   "3 plain",
+   "4 plain",
+   "5 plain"
+  ]
+ },
+ {
+  "name": "v0.8.22-plain-b",
+  "version": "v0.8.22",
+  "source": "v0.8.22",
+  "runs": [
+   "6 plain",
+   "7 plain",
+   "8 plain",
+   "9 plain",
+   "10 plain"
+  ]
+ },
+ {
+  "name": "alpha.287-plain-a",
+  "version": "v0.8.23-alpha.287",
+  "source": "v0.8.23-alpha.287",
+  "runs": [
+   "1 plain",
+   "2 plain",
+   "3 plain",
+   "4 plain",
+   "5 plain"
+  ]
+ },
+ {
+  "name": "alpha.287-plain-b",
+  "version": "v0.8.23-alpha.287",
+  "source": "v0.8.23-alpha.287",
+  "runs": [
+   "6 plain",
+   "7 plain",
+   "8 plain",
+   "9 plain",
+   "10 plain"
+  ]
+ },
+ {
+  "name": "main-plain-a",
+  "source": "1a3f6d7d83d8ca8332e6cd63f3cf2cb47b68476b",
+  "artifact_run": "52867488253",
+  "version": "main",
+  "runs": [
+   "1 plain",
+   "2 plain",
+   "3 plain",
+   "4 plain",
+   "5 plain"
+  ]
+ },
+ {
+  "name": "main-plain-b",
+  "source": "1a3f6d7d83d8ca8332e6cd63f3cf2cb47b68476b",
+  "artifact_run": "52867488253",
+  "version": "main",
+  "runs": [
+   "6 plain",
+   "7 plain",
+   "8 plain",
+   "9 plain",
+   "10 plain"
+  ]
+ },
+ {
+  "name": "main-max",
+  "source": "1a3f6d7d83d8ca8332e6cd63f3cf2cb47b68476b",
+  "artifact_run": "52867488253",
+  "version": "main",
+  "runs": [
+   "1 max",
+   "2 max",
+   "3 max",
+   "4 max",
+   "5 max",
+   "6 max",
+   "7 max",
+   "8 max",
+   "9 max",
+   "10 max"
+  ]
+ },
+ {
+  "name": "main-highmax",
+  "source": "1a3f6d7d83d8ca8332e6cd63f3cf2cb47b68476b",
+  "artifact_run": "52867488253",
+  "version": "main",
+  "runs": [
+   "1 highmax",
+   "2 highmax",
+   "3 highmax",
+   "4 highmax",
+   "5 highmax",
+   "6 highmax",
+   "7 highmax",
+   "8 highmax",
+   "9 highmax",
+   "10 highmax"
+  ]
+ },
+ {
+  "name": "v0.8.22-max",
+  "version": "v0.8.22",
+  "source": "v0.8.22",
+  "runs": [
+   "1 max",
+   "2 max",
+   "3 max",
+   "4 max",
+   "5 max"
+  ]
+ }
+]
