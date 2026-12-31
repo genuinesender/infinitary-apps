@@ -169,11 +169,7 @@ const PROVIDER_REFUSED_LINE = "the provider refused the crewmate's request";
 const SIGN_IN_LINE = "the provider did not accept your sign-in - sign in again";
 
 /** The ones no later try of the same request can pass. */
-const OPENROUTER_REFUSED_LINES: ReadonlySet<string> = new Set(
-  (["refused", "credits", "moderation", "region", "permission"] as const).map((kind) =>
-    englishOf(OPENROUTER_LINES[kind]),
-  ),
-);
+const OPENROUTER_FINAL = ["refused", "credits", "moderation", "region", "permission"] as const;
 
 /** The line for an OpenRouter refusal; a refused key keeps the sign-in line every provider's takes. */
 export function openRouterRefusalSaid(kind: keyof typeof OPENROUTER_LINES): SaidPart {
@@ -438,7 +434,15 @@ const LOCAL_RULES: readonly WordedRule[] = [
 const SETTLE_RULES: readonly WordedRule[] = [...MERGE_HOLD_RULES, ...GIT_RULES, ...LOCAL_RULES];
 
 const RULES: readonly Rule[] = [
-  ...Object.values(OPENROUTER_LINES).map(wordedBy),
+  // Listed one by one: a map run at load would keep the catalog's whole table
+  // in the preload (docs/i18n/bundles-without-the-table.md).
+  wordedBy(OPENROUTER_LINES.spending_limit),
+  wordedBy(OPENROUTER_LINES.refused),
+  wordedBy(OPENROUTER_LINES.busy),
+  wordedBy(OPENROUTER_LINES.credits),
+  wordedBy(OPENROUTER_LINES.moderation),
+  wordedBy(OPENROUTER_LINES.region),
+  wordedBy(OPENROUTER_LINES.permission),
   ...MERGE_HOLD_RULES,
   ...GIT_RULES,
   ...REVIEW_COPY_RULES,
@@ -754,7 +758,10 @@ export function failureProblemSaid(
  */
 export function isProviderRefusal(error: string | undefined): boolean {
   const line = crewProblem(error);
-  return line === PROVIDER_REFUSED_LINE || OPENROUTER_REFUSED_LINES.has(line);
+  return (
+    line === PROVIDER_REFUSED_LINE ||
+    OPENROUTER_FINAL.some((kind) => line === englishOf(OPENROUTER_LINES[kind]))
+  );
 }
 
 /**
