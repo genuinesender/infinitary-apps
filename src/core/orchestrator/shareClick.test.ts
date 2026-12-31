@@ -205,8 +205,8 @@ describe("a card that brings changes in", () => {
   it("offers both choices, and draws once what comes in", async () => {
     const { card } = await shown([VERSION, ONLY]);
     expect(card.actions.map(({ label }) => label)).toEqual([
-      "Not now",
       "Bring it in only",
+      "Not now",
       "Bring it in and share",
     ]);
     expect(card.actions.filter((action) => action.default).map(({ label }) => label)).toEqual([

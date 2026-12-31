@@ -246,7 +246,7 @@ describe("bringing changes into a panel", () => {
   it("tells of what it newly asks for from the files, whatever the crewmate's words are", async () => {
     await shareTheClock(world);
     const manifest = JSON.parse(published()["manifest.json"] as string);
-    const more = { ...manifest, reads: ["tasks"], actions: ["task.open"] };
+    const more = { ...manifest, reads: ["tasks.board"], actions: ["theme"] };
     onGitHub({ "manifest.json": `${JSON.stringify(more, null, 2)}\n` }, "Show the next task");
     const html = await strip(world, await draft((await start()).folder));
     expect(under(html, "It now asks for more")).toContain("<li>");
@@ -292,9 +292,11 @@ describe("one card with both choices", () => {
     const { share } = await both();
     const html = await strip(world, share);
     expect(html).toContain(SAYS);
-    expect(html).toContain("1.0.1, after 1.0.0");
     expect(html.split("Note the missing daylight time, by ana-r")).toHaveLength(2);
-    expect(html).not.toContain(KEPT.slice(3));
+    // Their own file is drawn whole above, and only what follows goes out.
+    const [, goesOut] = html.split("data-inf-call-share");
+    expect(goesOut).toContain("1.0.1, after 1.0.0");
+    expect(goesOut).not.toContain(KEPT.slice(3));
 
     expect((await click(world, share)).ok).toBe(true);
     for (const line of [KEPT, FASTER[1], ZONE_NOTE[1]])

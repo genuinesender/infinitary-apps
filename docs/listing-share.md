@@ -193,6 +193,7 @@ What others wrote on GitHub, files and commit messages alike, is data to the cre
   beside no other git write of it and never while a task builds that item (`PersonalExtensions.changeOwn`).
 - The link's shared state moves to the GitHub commit that was read, and the saved state of the person's own gains the same change and nothing else.
   So Mine stops saying the shared copy is ahead at once, and still says what is only theirs.
+  Where the card's words leave part of GitHub's change out of the person's own, that part joins no saved state of theirs (`levelOf`, `src/core/listings/bringIn.ts`), so a later version keeps it on GitHub instead of taking it back.
   The commit the click made is named in `own.brought`, so it is told as no change of the person's.
 - A change they keep to themself stays kept, also where GitHub changed the same place.
 - When their own copy, or the link, changed since the card, nothing is written and the crewmate starts again.

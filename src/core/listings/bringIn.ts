@@ -493,20 +493,19 @@ async function savedWith({
     const bytes = drafted.get(path);
     // With nothing of theirs unshared in it, the file is level as it goes.
     const goes =
-      own.files[path] === now.files[path]
-        ? bytes
-        : side.level === "clash"
-          ? await withoutUnshared(dir, path, side, bytes)
-          : side.level.bytes;
+      own.files[path] === now.files[path] ? bytes : await levelOf(dir, path, side, bytes);
     level.set(path, goes);
     if (side.level === "clash" && !sameBytes(goes, side.github.now)) met.set(path, side.github.now);
   }
-  // A file GitHub no longer has or never had can only read as theirs, so what was altered there is level too.
-  for (const path of changedFiles(now.files, blobsOf(drafted)))
+  // What was altered in a file GitHub left alone is level where it became GitHub's own, and
+  // where GitHub has no such file, since then it can only read as theirs.
+  const goesTo = blobsOf(drafted);
+  for (const path of changedFiles(now.files, goesTo))
     if (
       !sides.files.has(path) &&
-      !Object.hasOwn(sides.now, path) &&
-      own.files[path] === now.files[path]
+      (Object.hasOwn(sides.now, path)
+        ? sides.now[path] === goesTo[path]
+        : own.files[path] === now.files[path])
     )
       level.set(path, drafted.get(path));
   const saved = await ownWith(place, own, level, dir);
@@ -532,18 +531,22 @@ const blobsOf = (drafted: Drafts) =>
   Object.fromEntries([...drafted].map(([path, bytes]) => [path, blobOf(bytes)]));
 
 /**
- * A settled file as it would be level: without the person's unshared change
- * where git can take all of it back out, else their saved file with what git
- * can place of GitHub's, so that change still reads as unshared.
+ * A file that also holds a change of the person's never shared, as it would be
+ * level. One that goes otherwise than both sides put together is level without
+ * that change where git can take all of it back out: what it leaves out of
+ * GitHub's then stays out of theirs alone, and no later version takes it off
+ * GitHub unsaid. Else it is their saved file with what git can place of GitHub's.
  */
-async function withoutUnshared(
+async function levelOf(
   dir: string,
   path: string,
-  { own, saved, github: { before, now } }: Brought,
+  { own, saved, github: { before, now }, goes: whole, level }: Brought,
   goes: FileSide,
 ): Promise<FileSide> {
+  if (level !== "clash" && whole !== "clash" && sameBytes(whole.bytes, goes)) return level.bytes;
   const without = await mergeFile(dir, path, { base: own, ours: goes, theirs: saved });
   if (without !== "clash") return without.bytes;
+  if (level !== "clash") return level.bytes;
   const lines =
     saved &&
     now &&
