@@ -1291,6 +1291,9 @@ While the old home waits for the arrive's answer (below, "The stop"), it asks th
 The ask only reads, and nothing the move decides waits on it: a computer without the change is never asked, and an ask unanswered, refused or out of reach leaves the start as the last answer said; a start with no answer shows a moving stripe in its segment and its time so far.
 Under the bar the panel says when the move began and the time left until the first mate pauses, from the bytes the copy crossed over its last two minutes (`RATE_WINDOW_MS`), counting a wait for the destination inside them as nothing crossed, said once it has copied for a minute (`RATE_AFTER_MS`); from the last copy on it says how long the first mate has paused.
 The core keeps the latest push while a move runs, and a Devices tab opened mid-move reads it at once (`inf:home-move:now`), so it shows where the move stands without waiting for the next push.
+A move that fails after the first mate stopped starts the old home's app again right after its last line, so the window that heard it is gone.
+The core keeps that push (`home-moving/ended.json`, `src/core/homeMove/endedMove.ts`), and the same read answers it in the app's next run.
+It does so from the first time the Devices tab opens until another move starts or the app starts once more.
 The move's own words show on a line inside the panel where a row cannot say them: a wait for the destination, a failure, a cancel or the offer to start the first mate here.
 A destination that cannot take the move back yet counts as such a wait, so the line names the file that holds its undo until that computer answers that the undo is done.
 Failed, cancelled, out of reach, started here and moved keep their words and buttons inside the panel, and a failed or cancelled move shows the Ready list's question and sentences above it again.

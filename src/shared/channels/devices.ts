@@ -282,8 +282,9 @@ export const deviceChannels = {
     response: z.strictObject({ ok: z.boolean(), text: z.string().min(1).max(600) }),
   },
   // Where the running move stands, as its last push said, so a Devices tab
-  // opened mid-move shows it at once rather than at the next push; null with
-  // no move running (`home-move-steps.md`).
+  // opened mid-move shows it at once rather than at the next push; with none
+  // running, how the move ended that this app started again after, or null
+  // (`home-move-steps.md`, `home-move-undo-kept.md`).
   "inf:home-move:now": {
     effect: "read",
     surface: "core",

@@ -17,6 +17,7 @@ import {
   ownRecord,
 } from "../../../tests/helpers/homeMoveHarness";
 import { arrivingHere, openArriving } from "./arrivingState";
+import { homeMoveHandlers } from "./handlers";
 import { HOME_ARRIVING_DIR } from "./record";
 
 /**
@@ -160,7 +161,8 @@ describe("an undo on the computer a move was going to", () => {
         return false;
       });
       ownRecord(to);
-      const { outgoing, progress } = move(oldHome(), to);
+      const old = oldHome();
+      const { outgoing, progress, handOvers } = move(old, to);
       await outgoing.start("mini");
       const { stage, text } = await finished(progress);
       expect(stage).toBe("failed");
@@ -173,6 +175,18 @@ describe("an undo on the computer a move was going to", () => {
         "asked on the new computer\n",
       );
       expect(readFileSync(join(to.homeData, "firstmate.db"), "utf8")).toBe("the mini's own record");
+
+      // The old home's app starts again at once, and the window that heard the line goes with it.
+      await vi.waitFor(() => expect(handOvers).toEqual([null]));
+      const devicesTab = () => {
+        const started = homeMoveHandlers(move(old, to).outgoing, () => null);
+        return async () => await started["inf:home-move:now"]();
+      };
+      const shown = devicesTab();
+      expect(await shown()).toMatchObject({ deviceId: "mini", stage: "failed", text });
+      expect(await shown()).toMatchObject({ text });
+      // The run after that one says it no more.
+      expect(await devicesTab()()).toBeNull();
     },
     TIMEOUT_MS,
   );
