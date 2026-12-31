@@ -8,19 +8,21 @@ import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
  * Records how a working copy's install went, a first turn's or a moved
  * task's, and whether the project's Git hooks run there. Returns what the
  * crewmate's next turn is told, when something was left undone: a missing
- * hook lets a commit pass with no word from Git (#2875).
+ * hook lets a commit pass with no word from Git (#2875). A quit meanwhile
+ * closes the record (`disposed`), so nothing is read or written after one.
  */
 export async function recordInstall(
-  options: CrewSupervisorOptions,
+  { options, disposed }: { options: CrewSupervisorOptions; disposed: () => boolean },
   taskId: string,
   install: DependencyInstall,
 ): Promise<string | undefined> {
+  if (disposed()) return undefined;
   const repoId = options.tasks.get(taskId)?.repoId;
   const gap = install.hooks
     ? await hooksGap(repoId ? options.repos.get(repoId)?.path : undefined, install.hooks)
     : null;
   // It can close while the project's folder is read.
-  if (!options.tasks.get(taskId)) return undefined;
+  if (disposed() || !options.tasks.get(taskId)) return undefined;
   if (install.outcome !== "skipped")
     // A failed install is news: the crewmate's turn runs without it.
     options.tasks.note(taskId, installSaid(install), {

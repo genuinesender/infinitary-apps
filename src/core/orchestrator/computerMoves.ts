@@ -974,7 +974,12 @@ export class ComputerMoves {
       const install = await installing?.catch(
         (caught): DependencyInstall => ({ outcome: "failed", ms: 0, error: errorText(caught) }),
       );
-      if (install) resumed.installLeft = await recordInstall(this.options, taskId, install);
+      if (install)
+        resumed.installLeft = await recordInstall(
+          { options: this.options, disposed: () => this.host.disposed() },
+          taskId,
+          install,
+        );
       const prepared = this.options.tasks.get(taskId)?.shape?.computer_move;
       if (prepared?.preparing) {
         const { preparing: _done, ...rest } = prepared;

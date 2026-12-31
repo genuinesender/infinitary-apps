@@ -154,7 +154,7 @@ export class CrewTurns {
           error: caught instanceof Error ? caught.message : String(caught),
         }),
       );
-      task.installLeft = await recordInstall(this.core.options, task.id, install);
+      task.installLeft = await recordInstall(this.core, task.id, install);
     }
     // Settled while installing: the close already retired the runtime and
     // the brief row. Cancelled while installing: no turn is running to end,

@@ -170,4 +170,15 @@ describe("a crewmate preparing its first turn (audit row 1)", () => {
     expect(h.crewmate.servedPrompts).toHaveLength(2);
     expect(h.crewmate.servedPrompts[1]).not.toContain("Git hooks of the project");
   });
+
+  // A quit closes the task record while an install still runs; reading it then failed
+  // placedWorkingCopies.test.ts with an unhandled rejection.
+  it("reads no task record for an install that ends after a quit", async () => {
+    const h = await preparing();
+    await h.supervisor.disposeAll();
+    const read = vi.spyOn(h.tasks, "get");
+    h.install.resolve({ outcome: "skipped", hooks: { names: [] } });
+    await tick();
+    expect(read).not.toHaveBeenCalled();
+  });
 });
