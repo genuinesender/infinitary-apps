@@ -278,7 +278,8 @@ Läufe, die schon laufen, laufen in beiden Fällen weiter.
 Nach dem Update, das ihn eingeführt hat, blieb er auf jedem Computer an, dessen Crew Läufe wartend oder laufend hatte; die anderen beginnen mit ausgeschaltetem Planer.
 
 Kann ein anderer Computer diese Arbeit jetzt übernehmen, wartet sie nicht stundenlang.
-Wenn ein Lauf 30 Minuten gewartet hat, verschiebt die App seine Aufgabe auf einen Computer, der Arbeit übernimmt, innerhalb seiner Zeiten ist, keinen aufwendigen Lauf ausführt und Platz dafür hat, außer du hast den Computer der Aufgabe gewählt oder behalten oder deine Vorgaben sagen etwas anderes.
+Wenn ein Lauf 30 Minuten gewartet hat, verschiebt die App seine Aufgabe auf einen Computer, der Arbeit übernimmt, noch mehr als 30 Minuten innerhalb seiner Zeiten hat, keinen wartenden aufwendigen Lauf hat und Platz dafür hat, außer du hast den Computer der Aufgabe gewählt oder behalten oder deine Vorgaben sagen etwas anderes.
+Auf diesem Computer darf schon etwas laufen, solange sein eigener **Systemressourcen-Planer** eingeschaltet ist; ist er ausgeschaltet, übernimmt nur ein Computer ohne aufwendigen Lauf die Aufgabe.
 Sie zieht am Ende ihres Zugs um, ihr Lauf behält seinen Platz in der Warteschlange, und unter **Aktivität** der Aufgabe steht, wie lange er gewartet hat und wohin sie umgezogen ist.
 
 ## Speicherplatz auf einem Computer, der Aufgaben ausführt {#disk-space-on-a-computer-that-runs-work}

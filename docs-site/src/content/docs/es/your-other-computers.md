@@ -278,7 +278,8 @@ Las ejecuciones que ya están en marcha siguen en marcha en ambos casos.
 Tras la actualización que lo añadió, una computadora cuya tripulación tenía ejecuciones en espera o en marcha lo mantuvo activado; las demás empiezan con él desactivado.
 
 Cuando otra computadora puede tomar ese trabajo ahora, no espera durante horas.
-Cuando una ejecución lleva 30 minutos esperando, la app pasa su tarea a una computadora que acepta trabajo, está dentro de su horario, no tiene ninguna ejecución pesada y tiene espacio para ella, salvo que hayas elegido o mantenido la computadora de la tarea o que tus directrices digan otra cosa.
+Cuando una ejecución lleva 30 minutos esperando, la app pasa su tarea a una computadora que acepta trabajo, le quedan más de 30 minutos de su horario, no tiene ninguna ejecución pesada en espera y tiene espacio para ella, salvo que hayas elegido o mantenido la computadora de la tarea o que tus directrices digan otra cosa.
+Esa computadora ya puede tener algo en marcha, siempre que su propio **Programador de recursos del sistema** esté activado; si está desactivado, solo toma la tarea una computadora sin ninguna ejecución pesada.
 Se muda al final de su turno, su ejecución conserva su lugar en la cola, y la **Actividad** de la tarea dice cuánto esperó y adónde fue.
 
 ## Espacio en disco en un equipo que ejecuta tareas {#disk-space-on-a-computer-that-runs-work}

@@ -181,6 +181,8 @@ export {
   PEAK_WAIT_MS,
 };
 
+/** No task has this id, so a disk reading lists it nowhere, as one that has yet to arrive. */
+const UNPLACED_TASK = "";
 /** The level of a task the line knows nothing about. */
 const NORMAL_LEVEL = lineLevel(NORMAL_PRIORITY, false);
 
@@ -296,6 +298,8 @@ export class LoadLine {
   private readonly used = new Map<string, number>();
   /** What the line had to give when it last compared the run first in line and it did not fit. */
   private room: { id: string; free: LoadDemand } | undefined;
+  /** What one more run would get after the last pass (`LoadSnapshot.room`). */
+  private spare: LoadDemand | undefined;
   /**
    * Why the line refuses every claim, and since when on the wall clock. A
    * failed save clears at the first pass whose save lands; an unreadable
@@ -857,6 +861,8 @@ export class LoadLine {
       }),
       ...this.crewReading(),
       ...(this.scheduled() ? {} : { scheduler: "off" as const }),
+      // The last pass's figure outlives its reading, which `capacity` judges now.
+      ...(this.spare && unavailable && this.scheduled() ? { room: { ...this.spare } } : {}),
     };
   }
 
@@ -1247,6 +1253,15 @@ export class LoadLine {
     this.blocked = blocked;
     this.diskHeld = diskHeld;
     this.room = room;
+    // A move brings a task this disk reading lists nowhere yet, so its disk is the work area's.
+    const diskHolds = disk?.held(UNPLACED_TASK) !== undefined;
+    this.spare =
+      remaining && !diskHolds
+        ? {
+            cpu: Math.max(0, remaining.cpu),
+            memoryBytes: Math.max(0, Math.floor(remaining.memoryBytes)),
+          }
+        : undefined;
     for (const entry of entries) this.journal(entry);
   }
 

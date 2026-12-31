@@ -951,15 +951,26 @@ It reads the home's resource feed, looks the lines over at most every 15 seconds
   open page or open independent review,
   since its waiting run would otherwise leave the line for a move that cannot start.
 - **Where.**
-  To a computer the line's notice would offer (`lineDestinations`):
-  it takes work,
-  is inside its work hours ([Devices](devices.md),
-  "Work hours"),
-  has a fresh empty line,
+  To a computer that takes work,
+  whose work hours ([Devices](devices.md),
+  "Work hours") are open and last more than 30 minutes more (`WAIT_MOVE_HOURS_LEFT_MS`),
+  since the app moves unfinished work off it when they end,
+  with a fresh line where no run waits,
   no reported pressure that blocks admission,
-  and fresh room for the most any of the task's waiting runs declares;
+  and room for the most any of the task's waiting runs declares;
   and its move checks pass (`ComputerMoves.readMoveOptions`).
-  That computer's own switch may be off, since its empty line then starts the run at once.
+  That computer may already run something (INF-23736's plan,
+  part 2).
+  Its room is what its own line says it would give one more run beside its running ones (`LoadSnapshot.room`,
+  `load-room.md`),
+  by the arithmetic it admits with ("Capacity and pressure"):
+  a run that just started keeps all it declares,
+  and a crew memory ceiling counts.
+  A line says no room while its scheduler is off,
+  its work area's disk is low with a run going there,
+  or it runs a version from before `load-room`;
+  such a computer takes a move only while its line is empty,
+  by its fresh reading.
   Automatic then answers where the task may go with the question it asks at a start,
   that computer being busy and the others having room (`AutomaticPlacement.moveTarget`),
   so a standing direction or the task's own words keep it where it is as they would keep a new task from starting there.
@@ -971,7 +982,9 @@ It reads the home's resource feed, looks the lines over at most every 15 seconds
   With the `computer` decision use off nothing is asked, and the computer with the most room takes it.
 - **Whose turn.**
   The most urgent task goes first, then the longest wait.
-  Each move asked holds its declared room at its destination until its run joins the line there, or for `MOVED_PLACE_MS` after it lands, so several moves never pass that computer's room together.
+  Each move asked holds its declared room at its destination until its run joins the line there,
+  or for `MOVED_PLACE_MS` after it lands,
+  so several moves and the runs already going there never pass that computer's room together.
 - **How often.**
   At most once in 15 minutes for one task (`WAIT_MOVE_GAP_MS`), written on its record before the ask (`WorkShape.wait_move`), so a refused or lost ask counts too.
   A run that kept its place through a move carries the wait it brought,
@@ -986,8 +999,8 @@ It reads the home's resource feed, looks the lines over at most every 15 seconds
   the run leaves the line keeping its place,
   and the task moves only once its crewmate's turn ends.
   Before it lands the same rule is read again (`WaitingMoves.landing`):
-  a computer whose hours closed,
-  whose line another run took or whose room went,
+  a computer whose hours closed or end within 30 minutes,
+  where another run now waits or whose room went,
   or a task named or kept meanwhile,
   ends the move there and gives the run its place back;
   a computer with no current reading is asked for one first,
@@ -998,8 +1011,9 @@ It reads the home's resource feed, looks the lines over at most every 15 seconds
   Activity says it when the move is asked and when it is done, naming the wait and both computers, in every catalog language; the phone apps word the same saved facts.
   A move that does not finish wakes the first mate with `computer-move-unfinished`, which says the app may ask again, and a cancelled one leaves the task on that computer for every later wait.
 
-The line's notice leaves these tasks to the app (`WaitingMoves.movesItself`), and reads where they may go by the same reach (`LineReach`).
-Its card offers the rest, and a task the app tried and could not move:
+The line's notice leaves these tasks to the app (`WaitingMoves.movesItself`).
+Its own card still offers only a computer with an empty line, whatever is left of its hours (`lineDestinations`), so a move beside a running run asks no card.
+It offers the rest, and a task the app tried for such a computer and could not move:
 no move check passed,
 the answer was unsure or failed,
 or the ask was refused, which the log says.

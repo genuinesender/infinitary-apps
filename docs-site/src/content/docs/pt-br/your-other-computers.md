@@ -278,7 +278,8 @@ As execuções já em andamento continuam de qualquer forma.
 Depois da atualização que o trouxe, um computador cuja tripulação tinha execuções esperando ou rodando o manteve ativado; os outros começam com ele desativado.
 
 Quando outro computador pode pegar esse trabalho agora, ele não espera por horas.
-Quando uma execução já esperou 30 minutos, o app passa a tarefa dela para um computador que aceita trabalho, está dentro do seu horário, não tem nenhuma execução pesada e tem espaço para ela, a menos que você tenha escolhido ou mantido o computador da tarefa ou que suas diretrizes digam outra coisa.
+Quando uma execução já esperou 30 minutos, o app passa a tarefa dela para um computador que aceita trabalho, ainda tem mais de 30 minutos no seu horário, não tem nenhuma execução pesada esperando e tem espaço para ela, a menos que você tenha escolhido ou mantido o computador da tarefa ou que suas diretrizes digam outra coisa.
+Esse computador já pode estar executando algo, desde que o **Agendador de recursos do sistema** dele esteja ativado; com ele desativado, só um computador sem nenhuma execução pesada pega a tarefa.
 Ela se muda no fim do turno, sua execução mantém o lugar na fila, e a **Atividade** da tarefa diz quanto tempo ela esperou e para onde foi.
 
 ## Espaço em disco em um computador que executa tarefas {#disk-space-on-a-computer-that-runs-work}

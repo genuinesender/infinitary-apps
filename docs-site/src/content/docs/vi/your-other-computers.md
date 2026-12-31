@@ -278,7 +278,8 @@ Các lượt chạy đang diễn ra vẫn tiếp tục trong cả hai trường 
 Sau bản cập nhật bổ sung nó, máy tính nào có thủy thủ đoàn đang có lượt chạy chờ hoặc đang chạy thì vẫn giữ nó bật; các máy còn lại bắt đầu với nó tắt.
 
 Khi một máy tính khác có thể nhận công việc đó ngay, nó không phải chờ hàng giờ.
-Sau khi một lượt chạy đã chờ 30 phút, ứng dụng chuyển tác vụ của nó sang một máy tính nhận công việc, đang trong khung giờ của mình, không có lượt chạy nặng nào và còn chỗ cho nó, trừ khi bạn đã chọn hoặc giữ máy tính của tác vụ hay chỉ dẫn của bạn nói khác.
+Sau khi một lượt chạy đã chờ 30 phút, ứng dụng chuyển tác vụ của nó sang một máy tính nhận công việc, còn hơn 30 phút trong khung giờ của mình, không có lượt chạy nặng nào đang chờ và còn chỗ cho nó, trừ khi bạn đã chọn hoặc giữ máy tính của tác vụ hay chỉ dẫn của bạn nói khác.
+Máy tính đó có thể đang chạy việc khác, miễn là **Bộ điều phối tài nguyên hệ thống** của chính nó đang bật; nếu tắt, chỉ máy tính không có lượt chạy nặng nào mới nhận tác vụ.
 Tác vụ chuyển khi hết lượt, lượt chạy của nó giữ nguyên chỗ trong hàng chờ, và **Hoạt động** của tác vụ cho biết nó đã chờ bao lâu và chuyển đến đâu.
 
 ## Dung lượng đĩa trên một máy tính chạy công việc {#disk-space-on-a-computer-that-runs-work}

@@ -278,7 +278,8 @@ Runs already going keep going either way.
 After the update that added it, a computer whose crew had runs waiting or running kept it on; the others start with it off.
 
 When another computer can take that work now, it does not wait for hours.
-After a run has waited 30 minutes, the app moves its task to a computer that takes work, is inside its hours, runs no heavy run and has room for it, unless you chose or kept the task's computer or your directions say otherwise.
+After a run has waited 30 minutes, the app moves its task to a computer that takes work, has more than 30 minutes left in its hours, has no heavy run waiting and has room for it, unless you chose or kept the task's computer or your directions say otherwise.
+That computer can already be running something, as long as its own **System resource scheduler** is on; with it off, only a computer with no heavy run takes the task.
 It moves when its turn ends, its run keeps its place in line, and the task's **Activity** says how long it waited and where it went.
 
 ## Disk space on a computer that runs work
