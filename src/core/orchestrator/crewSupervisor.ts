@@ -126,7 +126,7 @@ export class CrewSupervisor {
   private readonly tasks = new Map<string, TaskRuntime>();
 
   /** The facts a settle card's task writes on the card: its fact strip and its follow-ups. */
-  private readonly settleFacts: SettleFacts;
+  readonly settleFacts: SettleFacts;
   /**
    * Every part a reworked merge card's hold reads is built (INF-6241): the
    * card stack restores before the watch's postures and the ladder exist,

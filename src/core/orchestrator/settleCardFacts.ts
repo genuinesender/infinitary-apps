@@ -532,6 +532,8 @@ export type SettleFactsHost = {
 export class SettleFacts {
   /** Tasks whose change lines are being read now (`readChangeLines`). */
   private readonly readingLines = new Set<string>();
+  /** The version each task's lines were last counted for before its card (`countAhead`). */
+  private readonly countedAhead = new Map<string, string>();
 
   constructor(
     private readonly options: CrewSupervisorOptions,
@@ -1209,6 +1211,21 @@ export class SettleFacts {
     return sentences.length
       ? `<div class="inf-foot-files" data-project-files>${sentences.map((words) => saidMark(words, "p")).join("")}</div>`
       : "";
+  }
+
+  /**
+   * Counts a pushed version's lines as its checks are first read, so the
+   * count is on the record when its merge card goes up: on a busy computer
+   * git takes longer than the person does to open the card. Once per
+   * version, counted or not, since its checks are read every minute; the
+   * card reads it again (`strip`).
+   */
+  countAhead(taskId: string): void {
+    const record = this.options.tasks.get(taskId);
+    const head = record?.delivery?.headSha;
+    if (!record || !head || this.countedAhead.get(taskId) === head) return;
+    this.countedAhead.set(taskId, head);
+    if (record.delivery?.changeLines?.head !== head) this.readChangeLines(record);
   }
 
   /**

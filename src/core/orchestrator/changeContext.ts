@@ -88,6 +88,11 @@ export type ChangeDeliveryOptions = {
    */
   holdUpdates?: () => () => void;
   prepareContribution?: (taskId: string) => Promise<string | undefined>;
+  /**
+   * Hears each reading of a pushed version's checks once it is on the record,
+   * so what a merge card shows of that version can be read before the card.
+   */
+  checksRecorded?: (taskId: string) => void;
   tasks: TaskService;
   repos: RepoRegistry;
   /**

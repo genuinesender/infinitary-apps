@@ -90,7 +90,10 @@ export function startHomeChangeDelivery({
   boardRows: () => readonly BatchHoldRow[] | null;
   /** Owners built after this one, read when a callback runs. */
   later: {
-    supervisor: () => Pick<CrewSupervisor, "settling" | "reportIntake" | "mergeDirections">;
+    supervisor: () => Pick<
+      CrewSupervisor,
+      "settling" | "reportIntake" | "mergeDirections" | "settleFacts"
+    >;
     firstmate: () => FirstmateAgent | undefined;
     projectContributions: () => Pick<ProjectContributions, "prepareTask">;
   };
@@ -161,6 +164,7 @@ export function startHomeChangeDelivery({
     workspace,
     presentations,
     prepareContribution,
+    checksRecorded: (taskId) => later.supervisor().settleFacts.countAhead(taskId),
     forgeAccounts,
     theirStories,
     // The forge seam (git integration PR 1.1): GitHub is the REST forge with

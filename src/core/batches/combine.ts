@@ -9,14 +9,9 @@ import {
   withCredit,
 } from "@shared/batches";
 import { OUTSIDE_PULL_REQUEST_TRAILER } from "../releaseNotes/catalog";
+import { heldIn, nearestAncestor } from "../workspace/ancestry";
 import { resolveCommitName } from "../workspace/commitName";
-import {
-  generatedPaths,
-  git,
-  gitFailure,
-  nearestAncestor,
-  REMOTE_TIMEOUT_MS,
-} from "../workspace/git";
+import { generatedPaths, git, gitFailure, REMOTE_TIMEOUT_MS } from "../workspace/git";
 import { matchRewritten } from "../workspace/landedRange";
 import type { BatchBranchVersion } from "./branchVersions";
 import { commitSubject } from "./commitWords";
@@ -954,10 +949,12 @@ export async function batchVersionIn(input: {
   if (!(await headHere(input))) return null;
   const defaultTip = await fetchDefault({ ...input, ref: BUILT_DEFAULT_REF }).catch(unread);
   if (!defaultTip) return null;
-  const unmerged: string[] = [];
-  for (const version of input.versions)
-    if (!(await contains(input.repoDir, defaultTip, version))) unmerged.push(version);
-  return nearestAncestor(input.repoDir, input.head, unmerged);
+  const merged = await heldIn(input.repoDir, input.versions, defaultTip);
+  return nearestAncestor(
+    input.repoDir,
+    input.head,
+    input.versions.filter((version) => !merged.has(version)),
+  );
 }
 
 /**
