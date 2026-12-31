@@ -1705,6 +1705,9 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
   a start that had begun nothing goes back in line instead.
   An interrupt, the Crewmate tab's Stop included, or a cancel does the same at once.
   A message sent meanwhile waits on the lane and goes once the pass has ended it.
+- **A long command still answers.**
+  A shell command that moves to the background saves a row only the next start of the app reads (`src/core/jobs/jobManager.ts`);
+  when the disk refuses it, the command answers its turn and is ended with it all the same.
 - **The first mate is told once.**
   The `record-refused` wake says what happened, once the write that ends the task is saved, and the idle ladder counts the task as stalled.
 
