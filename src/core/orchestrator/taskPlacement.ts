@@ -21,6 +21,7 @@ import * as m from "@shared/i18n/messages.generated";
 import { type Said, type SaidPart, said, saidLine, wordedLine, wordSaid } from "@shared/i18n/said";
 import { SaidError } from "@shared/i18n/saidError";
 import { findNamedOffering, namesOffering, offeringKey, type Slot } from "@shared/modelSlots";
+import { resetWhen } from "@shared/modelWhy";
 import {
   AUTOMATIC_COMPUTER,
   AUTOMATIC_WORD,
@@ -90,12 +91,24 @@ export function placedCutOffWaitLine(
 ): string {
   if (signIn.class !== "no_headroom")
     return `${subject} waits for ${who}'s own ${signIn.provider} sign-in.`;
+  if (signIn.spendingLimit) return placedSpendingLimitWait(subject, who, signIn, now);
   const reset = signIn.resetsAt !== undefined ? formatResetText(signIn.resetsAt, now) : undefined;
-  if (signIn.spendingLimit)
-    return m.feedWaitsForSpendingLimit({ subject, who, provider: signIn.provider });
   return reset
     ? `${subject} waits for ${who}'s ${signIn.provider} plan's allowance, which ${reset}.`
     : `${subject} waits for ${who}'s ${signIn.provider} plan's allowance to reset.`;
+}
+
+/** A wait for a limit set at the provider: until its reset, or only until it is raised when it has none. */
+function placedSpendingLimitWait(
+  subject: string,
+  who: string,
+  signIn: { provider: string; resetsAt?: number },
+  now: number,
+): string {
+  const words = { subject, who, provider: signIn.provider };
+  return signIn.resetsAt !== undefined
+    ? m.feedWaitsForSpendingLimitUntil({ ...words, time: resetWhen(signIn.resetsAt, now) })
+    : m.feedWaitsForSpendingLimit(words);
 }
 
 /** Start now's refusal for the same wait. */
@@ -106,9 +119,9 @@ export function placedCutOffStartRefusal(
   now: number,
 ): string {
   if (signIn.class === "no_headroom") {
-    const reset = signIn.resetsAt !== undefined ? formatResetText(signIn.resetsAt, now) : undefined;
     if (signIn.spendingLimit)
-      return m.feedWaitsForSpendingLimit({ subject: handle, who, provider: signIn.provider });
+      return `${placedSpendingLimitWait(handle, who, signIn, now)} ${m.feedWaitsForSpendingLimitNeverHere({ here: m.placeThisComputer() })}`;
+    const reset = signIn.resetsAt !== undefined ? formatResetText(signIn.resetsAt, now) : undefined;
     const when = reset ? `, which ${reset}` : "";
     return `${handle} waits for ${who}'s ${signIn.provider} plan's allowance${when}. It starts by itself once it resets, and never runs on ${HERE.this} instead.`;
   }

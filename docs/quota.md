@@ -749,7 +749,7 @@ Where each request is named:
   `src/core/pi/openRouterRefusal.ts`),
   which `src/core/pi/modelRuntime.ts` puts on every runtime.
 - A custom connection whose address is `openrouter.ai`, through its own guarded transport (`openRouterTransport`).
-- Decision models and live voice, through `AccountVault.openRouterRefused`; a voice connection shows only the refusal's status, so its meaning comes from the key read.
+- Decision models and live voice, through `ProviderSpendingLimits.refused`; a voice connection shows only the refusal's status, so its meaning comes from the key read.
 
 An error OpenRouter sends after a reply has begun carries none of these fields by the time it reaches the app, so it stays an ordinary failed turn, and the retry's own refusal is named.
 `src/core/pi/openRouterRefusal.bounded.test.ts` checks over every documented combination of status,

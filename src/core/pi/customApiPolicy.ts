@@ -56,6 +56,8 @@ export function isOpenRouterAddress(address: string): boolean {
  * can say what DNS answered; they are addresses, never part of the message.
  * A refused request keeps a short excerpt of the server's reason, cut, cleaned
  * and checked for echoed secrets by the transport; it too stays off the message.
+ * Only OpenRouter's refusal of a turn keeps its body, on `openRouterBody`,
+ * checked the same way and never part of the message.
  */
 export class CustomApiError extends Error {
   constructor(

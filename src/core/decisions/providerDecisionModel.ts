@@ -31,7 +31,7 @@ export class ProviderDecisionModel implements DecisionModel {
       selectAccount: (taskId: string) => string | undefined | Promise<string | undefined>;
       runtimeFor: (accountId: string) => Promise<ModelRuntime>;
       onUnauthorized?: (accountId: string) => Promise<unknown>;
-      /** Names a 402 or 403 by its body, where the provider documents one (`AccountVault.openRouterRefused`). */
+      /** Names a 402 or 403 by its body, where the provider documents one (`ProviderSpendingLimits.refused`). */
       onRefused?: (
         accountId: string,
         status: number,

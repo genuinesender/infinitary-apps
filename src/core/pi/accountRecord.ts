@@ -3,6 +3,7 @@ import {
   CREDITS_REFUSED_STATES,
   type CreditsRefusedState,
   CUT_OFF_CLASSES,
+  type CutOff,
   type CutOffClass,
 } from "@shared/authFailure";
 import type { AccountBudget } from "@shared/budget";
@@ -159,6 +160,25 @@ export const CUT_OFF_RANK: Record<CutOffClass, number> = {
   signed_out: 1,
   refused: 2,
 };
+
+/**
+ * A cut-off seen now, as its row first keeps it. The stamp is left for the
+ * next read to adopt: the last one may predate a renewal, and a stale stamp
+ * would clear the fact on the next read.
+ */
+export function cutOffRow(cutOff: CutOff, now: number, seen?: HoldSeen): AccountCutOff {
+  const spent = cutOff.class === "no_headroom";
+  return {
+    class: cutOff.class,
+    since: now,
+    ...(spent && cutOff.resetsAt !== undefined ? { resetsAt: cutOff.resetsAt } : {}),
+    ...(spent && seen?.leftPercent !== undefined ? { leftPercent: seen.leftPercent } : {}),
+    ...(cutOff.class === "refused" && cutOff.credits === true ? { credits: true as const } : {}),
+    ...(spent && cutOff.creditsState !== undefined ? { creditsState: cutOff.creditsState } : {}),
+    ...(spent && cutOff.spendingLimit ? { spendingLimit: true as const } : {}),
+    stamp: {},
+  };
+}
 
 /**
  * A row as read from disk, its cut-off kept only in a shape this build

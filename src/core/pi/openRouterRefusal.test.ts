@@ -489,6 +489,14 @@ describe("the hold on an account whose limit is spent", () => {
     else expect(held).toBeUndefined();
   });
 
+  // INF-24110: only a 401 asks for a sign-in, and it is never taken for the spent limit.
+  it("gives way to a key OpenRouter refuses while it stands", async () => {
+    const world = await openRouter();
+    world.vault.noteCutOff(world.id, spentNow);
+    world.vault.noteCutOff(world.id, { class: "signed_out" });
+    expect(world.vault.withheldReason(world.id)).toBe("signed_out");
+  });
+
   it("asks a key only while it is held, and on its own no more than once a minute", async () => {
     const world = await openRouter();
     await world.read("demand");
@@ -524,7 +532,7 @@ it.each([
       selectAccount: () => world.id,
       runtimeFor: (accountId) => world.vault.runtimeFor(accountId),
       onRefused: (accountId, status, body) =>
-        world.vault.openRouterRefused(accountId, status, body),
+        world.vault.spendingLimits.refused(accountId, status, body),
       baseUrl: world.api,
     });
     const run = await model.decide(
@@ -578,7 +586,7 @@ it.each([
         accounts: () => [{ id: world.id, enabled: true, kind: "api_key" }],
         key: async () => KEY,
         url,
-        refused: (accountId, status) => world.vault.openRouterRefused(accountId, status),
+        refused: (accountId, status) => world.vault.spendingLimits.refused(accountId, status),
       },
       geminiUrl: "http://127.0.0.1:9",
       recordUsage: () => {},

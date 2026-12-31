@@ -344,10 +344,10 @@ export function ownAllowance(
         const last = limitsAsked.get(id);
         if (!asked && last !== undefined && now() - last < SPENDING_LIMIT_ASK_MS) return;
         limitsAsked.set(id, now());
-        const answer = await vault.openRouterKey(id).catch(() => undefined);
+        const answer = await vault.spendingLimits.key(id).catch(() => undefined);
         // A refused key shows no limit at all: its next turn meets the 401, which asks for the sign-in.
         if (answer === undefined || answer === "unread") return;
-        if (answer === "rejected" || !answer.spent) vault.endSpendingLimit(id);
+        if (answer === "rejected" || !answer.spent) vault.spendingLimits.end(id);
         else
           vault.noteCutOff(id, {
             class: "no_headroom",

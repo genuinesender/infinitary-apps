@@ -232,7 +232,7 @@ it("holds the account exactly until the reset or a key read that shows money lef
       claude: { access: async () => undefined, keychain: absentKeychain, mayAsk: false },
       now: () => now,
     });
-    vi.spyOn(own.vault, "openRouterKey").mockImplementation(async () => key);
+    vi.spyOn(own.vault.spendingLimits, "key").mockImplementation(async () => key);
     // A hold starts a read of the stored key that nothing here waits for. It
     // builds the account's whole runtime, seconds of work over every order.
     vi.spyOn(own.vault, "health").mockResolvedValue({ state: "healthy", authType: "api_key" });
@@ -288,7 +288,7 @@ it("holds the account exactly until the reset or a key read that shows money lef
       checked += 1;
       // Back to an account nothing holds.
       now += 10 * HOUR;
-      own.vault.endSpendingLimit(ACCOUNT);
+      own.vault.spendingLimits.end(ACCOUNT);
       expect(own.vault.cutOff(ACCOUNT)).toBeUndefined();
     }
   }

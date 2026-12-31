@@ -33,7 +33,7 @@ const MAX_BYTES = 1024 * 1024;
  * size bound, not a token estimate: Pi decides whether the request fits.
  */
 export const CUSTOM_API_BYTES_PER_TOKEN = 3;
-/** Bytes of a server error read, only to tell an overflow from any other failure. */
+/** Bytes of a refused generation's body read (`classifyServerError`). */
 const ERROR_CLASSIFY_BYTES = 16 * 1024;
 
 /**
@@ -353,7 +353,9 @@ export function createCustomApiTransport(
             if (status < 200 || status >= 300) {
               const category = statusCategory(status);
               // Listing, redirects and auth failures are classified without
-              // reading. A generation failure is read only far enough to tell
+              // reading, except a turn's 402 or 403 from OpenRouter, whose body
+              // alone says whether a spending limit, the key or the request was
+              // refused. A generation failure is read only far enough to tell
               // an overflow, which Pi compacts on, from any other server error,
               // and to keep a short excerpt of a refusal's reason.
               const openRouterRefused =
@@ -574,6 +576,9 @@ const certificateCodes = new Set([
  * with Pi's overflow check, and discard it. Only the yes or no leaves the
  * transport, and for a refusal a short excerpt of its reason, kept only when
  * `safe` finds no echoed secret in the excerpt or the whole reason it was cut from.
+ * The one exception is OpenRouter's 402 or 403 (`openRouterRefused`): the bytes
+ * read leave whole on `CustomApiError.openRouterBody`, since their fields say why
+ * it refused, and empty when `safe` finds an echoed secret anywhere in them.
  */
 function classifyServerError(
   reply: IncomingMessage,

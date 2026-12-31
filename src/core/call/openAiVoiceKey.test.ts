@@ -63,7 +63,7 @@ beforeEach(async () => {
       openAiVoiceAccounts: () => connected,
       openAiVoiceSocket: (account, voice) => connections.openAiVoiceSocket(account, voice),
       openAiVoiceMiss: () => undefined,
-      openRouterRefused: async () => undefined,
+      spendingLimits: { refused: async () => undefined },
     },
     bindAccount: () => Promise.reject(new Error("no other account in this test")),
     firstMate: () => {

@@ -183,7 +183,7 @@ export type LiveVoiceModelsOptions = {
   openRouter: {
     accounts(): VoiceAccount[];
     key(accountId: string): Promise<string | undefined>;
-    /** Names a 402 or 403 it refused the account's call with (`AccountVault.openRouterRefused`). */
+    /** Names a 402 or 403 it refused the account's call with (`ProviderSpendingLimits.refused`). */
     refused?(accountId: string, status: number): Promise<OpenRouterRefusal | undefined>;
     /** OpenRouter's realtime address, or a stand-in's. */
     url?: string;

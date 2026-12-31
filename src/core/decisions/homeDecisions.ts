@@ -55,7 +55,7 @@ export function startHomeDecisions(options: {
   secrets: DecisionKeysDeps["secrets"];
   vault: Pick<
     AccountVault,
-    "runtimeFor" | "list" | "connectedSync" | "piModelRuntimes" | "renew" | "openRouterRefused"
+    "runtimeFor" | "list" | "connectedSync" | "piModelRuntimes" | "renew" | "spendingLimits"
   >;
   baseRuntime: ModelRuntime;
   adapted: Pick<
@@ -174,7 +174,7 @@ export function startHomeDecisions(options: {
           ...(provider === OPENROUTER_PROVIDER_ID
             ? {
                 onRefused: (accountId: string, status: number, body: string | undefined) =>
-                  vault.openRouterRefused(accountId, status, body),
+                  vault.spendingLimits.refused(accountId, status, body),
               }
             : {}),
           ...(baseUrl ? { baseUrl } : {}),
