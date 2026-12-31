@@ -18,6 +18,7 @@ import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { removeTreeSync } from "../removeWhole";
 import { writeOver } from "../workspace/linkFiles";
+import { inside } from "../workspace/projectReads";
 
 /**
  * One change the hand-over of a computer's work made (docs/devices.md,
@@ -181,6 +182,9 @@ export class HandOverJournal {
  * happened. One whose `from` was made again since goes back all the same:
  * what was made there moves into `aside` first, under the step's number, so
  * nothing is written over or left where the undo removes the placed record.
+ * A step that could not be taken back keeps every older one that meets it
+ * waiting (`meets`): taken back past it, a sign-in would land in the folder
+ * the newer step still has to put there, and go aside with it.
  * `first` is the number of the first of `steps` in its journal. Answers the
  * steps it could not take back, in journal order, for the next undo to try:
  * while any is left, what the record holds may be all that is left of it.
@@ -204,6 +208,10 @@ export function undoHandOver(
 ): HandOverStep[] {
   const left: HandOverStep[] = [];
   for (const [index, step] of [...steps.entries()].reverse()) {
+    if (left.some((newer) => meets(step, newer))) {
+      left.unshift(step);
+      continue;
+    }
     hooks.before?.(step);
     try {
       const made = join(aside, `${first + index}-${basename(stepPath(step))}`);
@@ -219,6 +227,18 @@ export function undoHandOver(
     hooks.undone?.(step);
   }
   return left;
+}
+
+/** Every path a step changes or reads back from. */
+function pathsOf(step: HandOverStep): string[] {
+  if (step.kind === "rename") return [step.from, step.to];
+  if (step.kind === "kept" && step.copy !== null) return [step.path, step.copy];
+  return [step.path];
+}
+
+/** Whether two steps name one path, or a path in the other's folder. */
+function meets(one: HandOverStep, other: HandOverStep): boolean {
+  return pathsOf(one).some((a) => pathsOf(other).some((b) => inside(a, b) || inside(b, a)));
 }
 
 function stepPath(step: HandOverStep): string {

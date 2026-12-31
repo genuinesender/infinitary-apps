@@ -61,8 +61,8 @@ import {
   ARRIVING_FILE,
   type Arriving,
   mayBeWrittenOn,
+  mayHaveOpened,
   OPENED_FILE,
-  openedHere,
 } from "./arrivingState";
 import { endCopyingGit } from "./copyingGit";
 import {
@@ -103,9 +103,9 @@ import {
   setPlacedAside,
   signInStays,
 } from "./record";
-import { keepSignInsToAsk } from "./signInAgain";
+import { keepSignInsToAsk, SIGN_IN_AGAIN_FILE } from "./signInAgain";
 import { type FreeBytes, freeAt, oneDisk } from "./space";
-import { setFileAside, setProjectAside } from "./undoPlaced";
+import { clearCutWrites, setFileAside, setProjectAside } from "./undoPlaced";
 
 export { ARRIVED_FILE, ARRIVING_FILE, arriveNeeds, arriveUnderWay } from "./arrivingState";
 export { HOME_ARRIVING_DIR } from "./record";
@@ -134,6 +134,12 @@ const RECEIVED_FILE = "received.db";
 /** What the destination's data folder holds of its own beside the record, set aside with it. */
 const ALSO_ASIDE = ["joined", "default-workspace"] as const;
 const ADDED_ADDRESS_PATH = `devices/${ADDED_ADDRESSES_FILE}`;
+/** What a move writes in the data folder file by file, beside the record it places whole. */
+const WRITTEN_ALONE = [
+  SIGN_IN_AGAIN_FILE,
+  `devices/${HOME_NUMBER_FILE}`,
+  ADDED_ADDRESS_PATH,
+] as const;
 /** Kept once this computer undid a move with nobody asking (`undoOwed`), for the old home's next ask of it. */
 const UNDONE_FILE = "undone.json";
 /**
@@ -746,10 +752,9 @@ export class IncomingHomeMove {
       }
       if (!state.undoing) {
         state.undoing = true;
-        // It never began to start a first mate, so none opened what it placed.
-        state.written = !state.guarded;
         writePrivate(arrivingFile, `${JSON.stringify(state)}\n`);
       }
+      state.written ??= mayHaveOpened(state, existsSync(join(dir, OPENED_FILE)));
       // The rest of the arrive waits for the old home's next ask, which undoes it, or for `watchUndos`.
       const back = this.takeBackHandOver(move, state);
       if (!back) {
@@ -1012,7 +1017,7 @@ export class IncomingHomeMove {
       keep();
     }
     if (state.written === undefined) {
-      state.written = await openedHere(this.dirOf(move), state);
+      state.written = mayHaveOpened(state, await pathExists(join(this.dirOf(move), OPENED_FILE)));
       keep();
     }
     let at: string | null;
@@ -1101,6 +1106,7 @@ export class IncomingHomeMove {
       const numberFile = join(homeData, "devices", HOME_NUMBER_FILE);
       if (state.homeNumber === null) rmSync(numberFile, { force: true });
       else writeHomeNumber(join(homeData, "devices"), state.homeNumber);
+      await clearCutWrites(homeData, move, WRITTEN_ALONE, written);
       // From here on what stands at the record's places is this computer's own.
       state.aside = false;
       keep();

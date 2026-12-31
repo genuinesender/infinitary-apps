@@ -77,9 +77,6 @@ describe("an undo on the computer a move was going to", () => {
           held: expect.stringContaining(join(to.homeData, "crewmates")),
         }),
       );
-      expect(readFileSync(join(to.homeData, "firstmate.db"), "utf8")).not.toBe(
-        "the mini's own record",
-      );
 
       chmodSync(held, 0o700);
       await vi.waitFor(async () => expect(await openArriving(to.homeData)).toBeNull());

@@ -70,6 +70,7 @@ The journey still owns its scenario values, enabled accounts, timestamps, author
 | Predecessor/future profile formats, retired stores and installer markers | `tests/e2e/savedDataFixtures.ts` |
 | A paired computer reached from elsewhere | `tests/e2e/deviceFixtures.ts` |
 | Staged card media directories | `tests/e2e/cardFixtures.ts` |
+| Folders finished moves set aside, and how far a move to the computer went | `tests/e2e/setAsideFixtures.ts` |
 | Closed tasks' working files kept apart | `tests/e2e/keptFilesFixtures.ts` |
 | Isolated service-manager behavior, retained sign-in sentinels, a taken-back join's note and a join held part way | `tests/e2e/workFixtures.ts` |
 

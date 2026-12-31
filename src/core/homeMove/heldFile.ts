@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { writtenFor } from "../devices/identity";
 import { readdir, rename } from "../plainFs";
 import { hostPlatformProfile } from "../platform";
 
@@ -13,10 +14,15 @@ const LOOK_MS = 4_000;
 /** How many entries of a folder are tried at once: each waits on the disk. */
 const TRIED_AT_ONCE = 16;
 
-/** The path a failure to move or remove something names, or null for any other failure. */
+/**
+ * The path a failure to move or remove something names, or null for any
+ * other failure. What a `writePrivate` could not put in a file's place is
+ * refused for that file, which another program has open, not for itself.
+ */
 export function heldIn(caught: unknown): string | null {
-  const { code, path } = (caught ?? {}) as NodeJS.ErrnoException;
-  return code && HELD_CODES.has(code) && path ? path : null;
+  const { code, path, dest } = (caught ?? {}) as NodeJS.ErrnoException & { dest?: string };
+  if (!code || !HELD_CODES.has(code) || !path) return null;
+  return dest && writtenFor(dest, path) ? dest : path;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
-import { cp, mkdir, pathExists, rename, rm } from "../plainFs";
+import { writtenFor } from "../devices/identity";
+import { cp, mkdir, pathExists, readdir, rename, rm } from "../plainFs";
 import { unused } from "./handOverJournal";
 import { MADE_SINCE_DIR, MOVED_AWAY_DIR } from "./record";
 
@@ -48,4 +49,27 @@ export function setFileAside(
   landing: string,
 ): Promise<void> {
   return setAside(homeData, move, landing, join(...path.split("/")));
+}
+
+/**
+ * Clears what a stop in the middle of a write left beside the files at
+ * `paths`, in the record's own form, which a move or its undo writes one by
+ * one (`writePrivate`): aside where a first mate may have been the writer.
+ */
+export async function clearCutWrites(
+  homeData: string,
+  move: string,
+  paths: readonly string[],
+  written: boolean,
+): Promise<void> {
+  for (const path of paths) {
+    const at = join(homeData, ...path.split("/"));
+    if (!(await pathExists(dirname(at)))) continue;
+    for (const name of await readdir(dirname(at))) {
+      const made = join(dirname(at), name);
+      if (!writtenFor(at, made)) continue;
+      if (written) await setAside(homeData, move, made, relative(homeData, made));
+      else await rm(made, { force: true });
+    }
+  }
 }

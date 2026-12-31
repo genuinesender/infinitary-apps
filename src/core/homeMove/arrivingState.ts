@@ -85,12 +85,15 @@ export async function arriveNeeds(workDir: string, move: string): Promise<boolea
   );
 }
 
-/** Whether a first mate opened the record the move in `dir` placed, or may have: an undo asks once, after it wrote `undoing`. */
-export async function openedHere(dir: string, state: Arriving): Promise<boolean> {
-  return !state.guarded || pathExists(join(dir, OPENED_FILE));
+/**
+ * Whether a first mate opened the record a move placed, or may have, from
+ * whether `OPENED_FILE` is there: an undo looks once, after it wrote `undoing`.
+ */
+export function mayHaveOpened(state: Arriving, noted: boolean): boolean {
+  return !state.guarded || noted;
 }
 
-/** What an undo found (`openedHere`); one cut short before it looked may have been written on. */
+/** What an undo found (`mayHaveOpened`); one cut short before it looked may have been written on. */
 export function mayBeWrittenOn(state: Arriving): boolean {
   return state.written !== false;
 }

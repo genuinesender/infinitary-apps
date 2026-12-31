@@ -4,13 +4,8 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { ARRIVING_FILE } from "../homeMove/arrivingState";
 import { HOME_ARRIVING_DIR } from "../homeMove/record";
-import {
-  readTakeOverAnswer,
-  TAKE_OVER_ANSWER,
-  TAKE_OVER_WORDS,
-  TakeOverHere,
-  writeTakeOverAsk,
-} from "./takeOver";
+import { readTakeOverAnswer, TAKE_OVER_ANSWER, TakeOverHere, writeTakeOverAsk } from "./takeOver";
+import { TAKE_OVER_WORDS } from "./words";
 
 /**
  * Outside issue #2774: how far an undo went is kept in the move's folder

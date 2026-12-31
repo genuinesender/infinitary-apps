@@ -32,12 +32,15 @@ const TWO_PATHS = new Set<string>(["copyFile", "cp", "rename"]);
  * Puts itself between the code a test imports and Node's own `fs`, so a test
  * sees every change that code makes to the disk, in order, and can copy the
  * disk between two of them, refuse one or hold one. Made in `vi.hoisted`, since
- * a module may take a call out of `fs` as it loads (`src/core/plainFs.ts`):
+ * a module may take a call out of `fs` as it loads. `src/core/plainFs.ts` does,
+ * and the shared setup files load it before any test file, so the test also
+ * has it loaded anew:
  *
  * ```ts
  * const files = await vi.hoisted(async () =>
  *   (await import("../../../tests/helpers/fileSteps")).fileSteps(),
  * );
+ * vi.mock("../plainFs", () => files.plainFs());
  * ```
  *
  * What a program the code starts, or SQLite, writes is not seen. The wrapped
@@ -76,6 +79,11 @@ export function fileSteps() {
   }
   syncBuiltinESMExports();
   return {
+    /** `src/core/plainFs.ts` loaded once more: its query makes it a module of its own, which takes the calls above. */
+    plainFs: () => {
+      const anew = "../../src/core/plainFs?watched";
+      return import(/* @vite-ignore */ anew) as Promise<typeof import("../../src/core/plainFs")>;
+    },
     /** Runs `body` with `each` looking at every call it makes. */
     async watching<T>(each: FileWatch, body: () => Promise<T>): Promise<T> {
       watch = each;

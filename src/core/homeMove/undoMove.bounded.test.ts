@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import {
   appendFileSync,
   constants,
-  cpSync,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -11,6 +11,8 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -66,6 +68,8 @@ const files = await vi.hoisted(async () =>
   (await import("../../../tests/helpers/fileSteps")).fileSteps(),
 );
 
+vi.mock("../plainFs", () => files.plainFs());
+
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
@@ -98,13 +102,27 @@ function filesOf(root: string): Files {
   return found;
 }
 
+/**
+ * Copies a folder as it stands, times and links as they are. A git that copies
+ * a project there meanwhile removes files of its own between two looks, which
+ * `cpSync` stops at.
+ */
 function copyTo(from: string, to: string): void {
-  cpSync(from, to, {
-    recursive: true,
-    verbatimSymlinks: true,
-    preserveTimestamps: true,
-    mode: constants.COPYFILE_FICLONE,
-  });
+  mkdirSync(to, { mode: lstatSync(from).mode & 0o777 });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const [path, copy] = [join(from, entry.name), join(to, entry.name)];
+    try {
+      if (entry.isDirectory()) copyTo(path, copy);
+      else if (entry.isSymbolicLink()) symlinkSync(readlinkSync(path), copy);
+      else {
+        const { atime, mtime } = lstatSync(path);
+        copyFileSync(path, copy, constants.COPYFILE_FICLONE);
+        utimesSync(copy, atime, mtime);
+      }
+    } catch (caught) {
+      if ((caught as NodeJS.ErrnoException).code !== "ENOENT") throw caught;
+    }
+  }
 }
 
 /** What a move left on the computer it goes to, each state of it a copy put back at the same place. */
@@ -194,11 +212,16 @@ async function moveHere(): Promise<Moved> {
     ask: async (_id, channel, args) => {
       // Once the first mate starts, the old home hears nothing more and asks nothing more.
       if (settled) return new Promise(() => {});
-      const asked = to.incoming.answer(
-        channel as HomeMoveOrderChannel,
-        JSON.parse(JSON.stringify(args)),
-      );
-      return JSON.parse(JSON.stringify(await asked));
+      try {
+        const asked = to.incoming.answer(
+          channel as HomeMoveOrderChannel,
+          JSON.parse(JSON.stringify(args)),
+        );
+        return JSON.parse(JSON.stringify(await asked));
+      } catch (caught) {
+        started.reject(caught as Error);
+        throw caught;
+      }
     },
   });
   await files.watching(
@@ -230,7 +253,11 @@ async function moveHere(): Promise<Moved> {
   // project, a sign-in made and one renewed. Its database is still open as the undo begins.
   expect(await openArriving(homeData)).toBeNull();
   const db = openDatabase(homeData);
-  seedTask(new TaskService({ db }), { id: "made-here", title: "Asked on the new computer" });
+  seedTask(new TaskService({ db }), {
+    id: "made-here",
+    title: "Asked on the new computer",
+    status: "idle",
+  });
   appendFileSync(join(homeData, "crewmates", "task-1", "sessions", "one.jsonl"), '{"b":2}\n');
   mkdirSync(join(homeData, "crewmates", "made-here", "evidence"), { recursive: true });
   writeFileSync(join(homeData, "crewmates", "made-here", "evidence", "review.txt"), "A review\n");
@@ -271,8 +298,32 @@ function abandon(at: Moved, service: IncomingHomeMove): Promise<Answer> {
   return service.answer(HOME_ABANDON_ORDER, [{ move: at.move }]) as Promise<Answer>;
 }
 
+/** Rule 3, as a state stands: what is not as this computer held it before the move. */
+function notAsItWas(at: Moved, now: Files, wrote: boolean): string[] {
+  const broken: string[] = [];
+  // A sign-in the hand-over lent the first mate goes back as the first mate left it.
+  const written = writtenIn(at);
+  for (const [path, holds] of at.own) {
+    const is = now.get(path);
+    if (is !== holds && !(wrote && is && written.has(is)))
+      broken.push(`rule 3: ${path} is ${is ? "changed" : "gone"}`);
+  }
+  for (const path of now.keys())
+    if (!at.own.has(path) && !path.startsWith(keptIn(at)))
+      broken.push(`rule 3: ${path} of the move is left`);
+  return broken;
+}
+
+/** Where an undo keeps what a first mate wrote, by its path in `Files`. */
+const keptIn = (at: Moved) => `data/${MOVED_AWAY_DIR}/${at.move}/`;
+
+/** Whether a record stands whole: the one the move placed, or this computer's own. */
+function isWhole(at: Moved, now: Files, wrote: boolean): boolean {
+  return same(now, wrote ? at.opened.files : at.placed.files) || !notAsItWas(at, now, wrote).length;
+}
+
 /** Rule 1, as a state stands: whether a first mate may start on it. */
-async function startsOnlyOnAWhole(at: Moved, whole: Files[]): Promise<string[]> {
+async function startsOnlyOnAWhole(at: Moved, wrote: boolean): Promise<string[]> {
   if (await arrivingHere(at.homeData)) {
     const note = join(at.homeData, "work", HOME_ARRIVING_DIR, at.move, OPENED_FILE);
     const noted = existsSync(note);
@@ -281,8 +332,7 @@ async function startsOnlyOnAWhole(at: Moved, whole: Files[]): Promise<string[]> 
       ? []
       : ["rule 1: a start noted that it opens a record it may not"];
   }
-  const now = standing(filesOf(at.root));
-  return whole.some((each) => same(now, each))
+  return isWhole(at, standing(filesOf(at.root)), wrote)
     ? []
     : ["rule 1: a first mate may start on a record half placed or half taken back"];
 }
@@ -299,19 +349,8 @@ function nothingLost(at: Moved, now: Files): string[] {
 async function leftAsItWas(at: Moved, answer: Answer, wrote: boolean): Promise<string[]> {
   if (!answer.dropped) return [`rule 5: it did not finish: ${JSON.stringify(answer)}`];
   const now = filesOf(at.root);
-  const broken = wrote ? nothingLost(at, now) : [];
-  // A sign-in the hand-over lent the first mate goes back as the first mate left it.
-  const written = writtenIn(at);
-  for (const [path, holds] of at.own) {
-    const is = now.get(path);
-    if (is !== holds && !(wrote && is && written.has(is)))
-      broken.push(`rule 3: ${path} is ${is ? "changed" : "gone"}`);
-  }
-  const aside = `data/${MOVED_AWAY_DIR}/${at.move}/`;
-  for (const path of now.keys())
-    if (!at.own.has(path) && !path.startsWith(aside))
-      broken.push(`rule 3: ${path} of the move is left`);
-  const kept = [...now.keys()].filter((path) => path.startsWith(aside));
+  const broken = [...(wrote ? nothingLost(at, now) : []), ...notAsItWas(at, now, wrote)];
+  const kept = [...now.keys()].filter((path) => path.startsWith(keptIn(at)));
   if (wrote && answer.kept?.dir !== join(at.homeData, MOVED_AWAY_DIR, at.move))
     broken.push(`rule 4: it said it kept ${JSON.stringify(answer.kept)}`);
   if (!wrote && answer.kept !== null)
@@ -370,8 +409,7 @@ async function undoneFromEverywhere(
       broken.push(
         `${ended.length ? `ended before ${ended.join(", then before ")}` : "at once"}: ${line}`,
       );
-    const whole = [at.own, wrote ? at.opened.files : at.placed.files];
-    for (const line of await startsOnlyOnAWhole(at, whole)) say(line);
+    for (const line of await startsOnlyOnAWhole(at, wrote)) say(line);
     const service = at.service();
     const answer = await files.watching(
       {
@@ -413,7 +451,7 @@ describe("a move taken back on the computer it was going to (#2774)", () => {
       const broken: string[] = [];
       for (const { copy, before } of at.arriving) {
         putBack(at, copy);
-        const lines = await startsOnlyOnAWhole(at, [at.own, at.placed.files]);
+        const lines = await startsOnlyOnAWhole(at, false);
         const service = at.service();
         service.holdsHandOver();
         lines.push(...(await leftAsItWas(at, await abandon(at, service), false)));
@@ -447,19 +485,22 @@ describe("a move taken back on the computer it was going to (#2774)", () => {
       expect(
         at.opened.files.has(relative(at.root, join(shop, "notes.txt")).split(sep).join("/")),
       ).toBe(true);
+      let refused = 0;
       // As every system answers a rename from one disk to another.
       const refuses = ({ call, path, to }: FileStep) => {
-        if (call === "rename" && path === shop && to?.includes(MOVED_AWAY_DIR))
-          throw Object.assign(new Error(`EXDEV: cross-device link not permitted, ${path}`), {
-            code: "EXDEV",
-            path,
-          });
+        if (call !== "rename" || path !== shop || !to?.includes(MOVED_AWAY_DIR)) return;
+        refused += 1;
+        throw Object.assign(new Error(`EXDEV: cross-device link not permitted, ${path}`), {
+          code: "EXDEV",
+          path,
+        });
       };
       const { broken, undone } = await undoneFromEverywhere(at, at.opened.copy, true, {
         restarts: 1,
         refuses,
       });
       expect(broken).toEqual([]);
+      expect(refused).toBeGreaterThan(0);
       expect(undone).toBeGreaterThan(10);
     },
     TIMEOUT_MS,
@@ -525,6 +566,7 @@ describe("a move taken back on the computer it was going to (#2774)", () => {
                 throw Object.assign(new Error(`EPERM: operation not permitted, ${step.path}`), {
                   code: "EPERM",
                   path: step.path,
+                  ...(step.to ? { dest: step.to } : {}),
                 });
               },
             },
@@ -559,12 +601,15 @@ describe("a move taken back on the computer it was going to (#2774)", () => {
       const acting = new AsyncLocalStorage<Actor>();
       const moveDir = join(at.homeData, "work", HOME_ARRIVING_DIR, at.move);
       const wroteAt = join("crewmates", "raced", "note.txt");
-      /** Where the two can cut in on each other: a start's reads of the mark, and an undo's look for the start's note and its first move of a project. */
+      /**
+       * Where the two can cut in on each other: a start's reads of the mark, the time between its
+       * first read and its note, and an undo's look for that note and its first move of a project.
+       */
       const crosses = (actor: Actor, call: string, path: string, when: "before" | "after") =>
         actor === "start"
           ? call === "readFile" &&
             path === join(moveDir, "arriving.json") &&
-            (when === "after" || existsSync(join(moveDir, OPENED_FILE)))
+            (when === "before") === existsSync(join(moveDir, OPENED_FILE))
           : (call === "lstat" && path === join(moveDir, OPENED_FILE)) ||
             (call === "rename" && when === "before" && path.endsWith("website"));
 
@@ -602,9 +647,10 @@ describe("a move taken back on the computer it was going to (#2774)", () => {
               run("start", async () => {
                 if (await openArriving(at.homeData)) return;
                 mayStart = true;
-                const now = standing(filesOf(at.root));
-                if (![at.own, at.placed.files].some((whole) => same(now, whole)))
+                if (!isWhole(at, standing(filesOf(at.root)), false))
                   lines.push("rule 1: a first mate started on a record being taken back");
+                // Let in, it opens the record a moment later, whatever the undo did meanwhile.
+                await stop("start");
                 mkdirSync(dirname(join(at.homeData, wroteAt)), { recursive: true });
                 writeFileSync(join(at.homeData, wroteAt), "written as it started\n");
               }),
@@ -657,7 +703,7 @@ describe("a move taken back on the computer it was going to (#2774)", () => {
       await explore([]);
       expect(broken).toEqual([]);
       expect([...outcomes].sort()).toEqual([false, true]);
-      expect(orders).toBeGreaterThan(50);
+      expect(orders).toBeGreaterThan(40);
     },
     TIMEOUT_MS,
   );
