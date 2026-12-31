@@ -14,8 +14,8 @@
  * A bounded check on the real classifier, failure words, account record and
  * key pass: every refusal the documented fields can make beside every answer
  * the key can give, then every order of up to four events on a held account.
- * The key's answer is a stand-in in the second; each expected answer is
- * worked out from the events, never from the code.
+ * The key's answer and the stored key's health are stand-ins in the second;
+ * each expected answer is worked out from the events, never from the code.
  */
 import { join } from "node:path";
 import {
@@ -233,6 +233,9 @@ it("holds the account exactly until the reset or a key read that shows money lef
       now: () => now,
     });
     vi.spyOn(own.vault, "openRouterKey").mockImplementation(async () => key);
+    // A hold starts a read of the stored key that nothing here waits for. It
+    // builds the account's whole runtime, seconds of work over every order.
+    vi.spyOn(own.vault, "health").mockResolvedValue({ state: "healthy", authType: "api_key" });
     return own;
   };
   let own = open();
@@ -246,9 +249,6 @@ it("holds the account exactly until the reset or a key read that shows money lef
       spendingLimit: true,
       ...(resetsAt !== undefined ? { resetsAt } : {}),
     });
-
-  // A cut-off starts a credential read that saves the account's record by itself.
-  const settled = () => own.vault.health(ACCOUNT, { refresh: true });
 
   let checked = 0;
   for (let length = 1; length <= 4; length++) {
@@ -277,10 +277,7 @@ it("holds the account exactly until the reset or a key read that shows money lef
           own.vault.noteReading(ACCOUNT, 100);
         } else if (event === "Infinitary's own budget spent") {
           own.vault.noteCutOff(ACCOUNT, { class: "no_headroom", resetsAt: now + HOUR });
-        } else {
-          await settled();
-          own = open();
-        }
+        } else own = open();
       }
       const held = own.vault.cutOff(ACCOUNT);
       expect(
@@ -295,6 +292,5 @@ it("holds the account exactly until the reset or a key read that shows money lef
       expect(own.vault.cutOff(ACCOUNT)).toBeUndefined();
     }
   }
-  await settled();
   expect(checked).toBe(9 + 9 ** 2 + 9 ** 3 + 9 ** 4);
 }, 60_000);
