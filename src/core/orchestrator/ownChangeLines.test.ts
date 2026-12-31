@@ -126,7 +126,13 @@ it("a pushed version's lines are counted when its checks are first read, once, b
   const counts = vi.spyOn(workspace, "changeLines");
   const forge = new FakeForge();
   const pushed = (headSha: string) => {
-    forge.change = { branch: "inf/totals", headSha, number: 23, title: "feat: add the totals" };
+    forge.change = {
+      branch: "inf/totals",
+      headSha,
+      number: 23,
+      title: "feat: add the totals",
+      url: "https://github.com/o/meter/pull/23",
+    };
   };
   const repo = { id: "meter", name: "meter", path: repoDir, delivery: "direct-pr" };
   const { checks } = createChangeDelivery({
