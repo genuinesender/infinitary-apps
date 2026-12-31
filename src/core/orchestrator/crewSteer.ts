@@ -1748,7 +1748,8 @@ export class CrewSteer {
     also: Pick<InterruptSource, "switching"> = {},
   ): Promise<CrewSendResult> {
     const task = this.core.tasks.get(taskId);
-    if (!task?.turn.busy) {
+    // The tab offers Stop by the record, which can say it runs with no crewmate behind it.
+    if (!(task ? task.turn.busy : this.core.unsaved.saysRunning(taskId))) {
       return { ok: false, text: "Its turn is not running." };
     }
     try {

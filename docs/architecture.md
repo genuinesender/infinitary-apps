@@ -1688,6 +1688,7 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
   Every other close, a fresh attempt that replaces a task and a move to another repository first save a finished turn that still waits,
   and are refused, with the crewmate kept, while the disk refuses it.
   They then stop the crewmate and write their own record; when the disk refuses that one, whoever asked is told, and the pass ends what is left.
+  The captain's own drop is tried again on each pass instead, until the task is closed.
 - **A refused write waits whole.**
   The turn is put back as it stood, report and rows included, and each pass of the watch tries the waiting writes again in their order, as does a message, a stop or a cancel for that task.
   Trying again never runs the prompt again, and a finished turn never closes its task as failed because its end could not be saved.
@@ -1701,7 +1702,7 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
   start or open conversation behind it on this computer,
   ends as interrupted with its rows back on the lane;
   a start that had begun nothing goes back in line instead.
-  An interrupt or a cancel does the same at once.
+  An interrupt, the Crewmate tab's Stop included, or a cancel does the same at once.
   A message sent meanwhile waits on the lane and goes once the pass has ended it.
 - **The first mate is told once.**
   The `record-refused` wake says what happened, and the idle ladder counts the task as stalled.

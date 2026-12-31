@@ -369,6 +369,32 @@ const WAYS: Record<string, { go: (w: World) => unknown; holds: (w: World) => voi
   },
 };
 
+/** What a press in the window does; one the app does not take answers why. */
+const pressed = async (press: () => unknown) => {
+  const refused = await press();
+  if (refused !== undefined) throw new Error(String(refused));
+};
+const drops = (w: World) => pressed(() => w.supervisor.hostOps.runTaskOp(w.id, "stop-task"));
+
+/** The ways above, and the window's own Stop and Drop. */
+const LEFT_WAYS: typeof WAYS = {
+  ...WAYS,
+  "the Crewmate tab's Stop": {
+    go: (w) =>
+      pressed(async () => {
+        const answer = await w.supervisor.steer.interruptFromCrewmateTab(w.id);
+        return answer.ok ? undefined : answer.text;
+      }),
+    holds: () => {},
+  },
+  "the record's Drop": {
+    go: drops,
+    holds: (w) => {
+      if (!w.tasks.isClosed(w.record())) throw new Error("the drop did not close it");
+    },
+  },
+};
+
 /** How a person or the first mate ends a task whose crewmate is there. */
 const CLOSES: Record<string, (w: World) => Promise<unknown>> = {
   "close as done": (w) =>
@@ -383,6 +409,7 @@ const CLOSES: Record<string, (w: World) => Promise<unknown>> = {
       reason: "discarded",
       actor: "captain",
     }),
+  "the record's Drop": drops,
   "a fresh attempt that replaces it": (w) =>
     w.supervisor.intake.commission({
       title: "Fix the test again",
@@ -456,19 +483,6 @@ describe("a write of a crewmate's record the disk refuses", () => {
         });
     });
 
-    it(`answers ${way} to a task left running with no crewmate`, async () => {
-      const w = world();
-      await started(w);
-      await w.supervisor.sessions.stopRuntime(w.id);
-      expect(stuck(w)).toBe("says running with no crewmate");
-      expect(await said(() => go(w))).toBeUndefined();
-      await w.settle();
-      // A message waits for the pass, which looks twice: a start can stand between two of its steps.
-      if (way === "a message") await w.minutes(2);
-      expect(stuck(w)).toBeUndefined();
-      holds(w);
-    });
-
     for (const [name, end] of Object.entries(END).filter(([, one]) => !one.dies))
       it(`answers ${way} after ${name}, during the refusal or once it is over`, async () => {
         for (const during of [true, false])
@@ -487,10 +501,37 @@ describe("a write of a crewmate's record the disk refuses", () => {
               // Whoever sent it was told, or it took.
               if (refused === undefined) holds(w);
               else if (way !== "a message" || !during) throw refused;
+              if (end.reports)
+                expect(
+                  w.tasks
+                    .timeline(w.id)
+                    .map((event) => event.text)
+                    .join("\n"),
+                ).toContain(REPORT);
             },
           );
       });
   }
+
+  for (const [way, { go, holds }] of Object.entries(LEFT_WAYS))
+    it(`answers ${way} to a task left running with no crewmate`, async () => {
+      for (const full of [false, true]) {
+        const w = world();
+        await started(w);
+        await w.supervisor.sessions.stopRuntime(w.id);
+        expect(stuck(w)).toBe("says running with no crewmate");
+        if (full) w.disk.arm(1, Number.POSITIVE_INFINITY);
+        const refused = await said(() => go(w));
+        // A message the disk will not take is refused to whoever sent it.
+        if (!full || way !== "a message") expect(refused).toBeUndefined();
+        await w.settle();
+        if (full) await recovers(w);
+        // A message waits for the pass, which looks twice: a start can stand between two of its steps.
+        else if (way === "a message") await w.minutes(2);
+        expect(stuck(w)).toBeUndefined();
+        if (refused === undefined) holds(w);
+      }
+    });
 
   for (const [name, end] of Object.entries(END))
     it(`holds and tries no more the longer the disk refuses ${name}`, async () => {

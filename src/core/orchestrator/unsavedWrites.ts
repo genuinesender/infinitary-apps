@@ -267,12 +267,20 @@ export class UnsavedWrites {
     this.waiting.clear();
   }
 
+  /** Whether the record of a task on this computer says its crewmate works. */
+  saysRunning(taskId: string): boolean {
+    const record = this.core.options.tasks.get(taskId);
+    return (
+      record?.status === "active" &&
+      !record.deviceId &&
+      (record.activity === "running" || record.activity === "starting")
+    );
+  }
+
   /** The record says a crewmate works here, and nothing is there or on its way. */
   leftRunning(record: TaskRecord): boolean {
     return (
-      record.status === "active" &&
-      !record.deviceId &&
-      (record.activity === "running" || record.activity === "starting") &&
+      this.saysRunning(record.id) &&
       !this.core.tasks.has(record.id) &&
       !this.waits(record.id) &&
       !this.core.starts.underWay(record.id) &&
