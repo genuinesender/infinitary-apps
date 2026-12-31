@@ -1507,7 +1507,8 @@ INF-924 made that box and the reply row one field, on the captain's Approve and 
   and `CrewSupervisor.pressNote` for a note's own button).
   This holds for every choice, Merge and Discard included, from a click, a key or a call's voice; a press on an earlier version of the same opening counts as always.
   Only the very choice the card closed on is not refused when it is pressed again with nothing more to carry, since that answer was used (`repeatsChoice`).
-  The home sends its newest list before it refuses, and the app that pressed reads there where to put back what the press carried.
+  The home sends its newest list before it refuses, and the app that pressed reads there where to put back what the press carried;
+  a window waits at its fence first, since the refusal can reach it ahead of that list (`docs/architecture.md`, section 17).
   While that opening still stands, an ended card included, the words, notes, files and pictures go back to the card's own field, and the card says the refusal.
   Otherwise they go to the message box,
   ahead of anything typed there and without taking the caret,

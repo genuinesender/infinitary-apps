@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { CardAnswer, CardQuestion } from "@shared/cardAnswers";
 import type { CardNote } from "@shared/cardNotes";
 import type { Card } from "@shared/cards";
+import { endedLineOf } from "@shared/endedCard";
 import type { FrameAnswers } from "@shared/plugins/bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asMessage } from "./refusedPress";
@@ -33,6 +34,7 @@ const PAINT: Card = {
   lifecycleId: "opening-2",
   offerId: "offer-2",
 };
+const ENDED: Card = { ...VENUE, ended: { by: "firstmate", at: 1, ...endedLineOf("firstmate") } };
 const NOTE: CardNote = {
   start: 0,
   key: "p:0",
@@ -71,13 +73,19 @@ const READING: FrameAnswers = {
   questions: [question("where", "Where shall we meet?"), question("when", null)],
 };
 
+/** The home's lists main sent that have not reached this window yet; its fence waits for them. */
+let onTheWay: Card[][];
+
 /** A window whose card holds words, a note, a paste, a file and a picture, with its presses unanswered. */
 function shown(first: Card = VENUE) {
   const answers: { resolve: (value: unknown) => void; reject: (error: Error) => void }[] = [];
   const held = () =>
     new Promise<never>((resolve, reject) => answers.push({ resolve: resolve as never, reject }));
+  const fence = async () => {
+    for (const list of onTheWay.splice(0)) state().applyCards(list);
+  };
   vi.stubGlobal("window", {
-    infinitary: throughDoor({ cards: { act: held, noteDone: held } }),
+    infinitary: throughDoor({ cards: { act: held, noteDone: held }, app: { fence } }),
   });
   state().applyCards([first]);
   useShellStore.setState({
@@ -130,7 +138,10 @@ const CARRIED = JSON.parse(
   ),
 ) as Carried[];
 
-beforeEach(resetShell);
+beforeEach(() => {
+  resetShell();
+  onTheWay = [];
+});
 afterEach(() => {
   state().forgetCards();
   vi.unstubAllGlobals();
@@ -185,12 +196,29 @@ describe("a choice refused in a window that was behind", () => {
     expect(messageBox().pictures).toEqual([PICTURE]);
   });
 
+  it("waits for the lists sent before the refusal when the refusal reaches the window first", async () => {
+    const answers = shown();
+    const pressed = press();
+    await settle();
+    // The first question ended, and the next one was asked under its id.
+    onTheWay = [[ENDED], [PAINT]];
+    answers[0]?.resolve({ refusal: REFUSAL });
+    await pressed;
+    expect(state().cards).toEqual([PAINT]);
+    expect(fieldOf("venue")).toEqual({});
+    expect(state().cardActionErrors.venue).toBeUndefined();
+    expect(state().pressNotice).toEqual({ card: null, words: REFUSAL });
+    expect(messageBox().words).toContain("Ask for the terrace\n\nCall the baker");
+    expect(messageBox().pictures).toEqual([PICTURE]);
+  });
+
   it.each<{ now: string; card: Card }>([
     { now: "still stands", card: VENUE },
     {
       now: "was revised",
       card: { ...VENUE, title: "Pick a venue for Friday", offerId: "offer-3" },
     },
+    { now: "ended", card: ENDED },
     { now: "was put aside", card: { ...VENUE, minimized: true } },
   ])("keeps it in the card's own field when the question $now", async ({ card: now }) => {
     const answers = shown();
@@ -230,19 +258,25 @@ describe("a choice refused in a window that was behind", () => {
   });
 });
 
-it("puts what a note's own button carried in the message box when the note is gone", async () => {
-  const answers = shown({ ...VENUE, actions: [] });
-  const pressed = state().pressNote("venue", VENUE);
-  await settle();
-  state().applyCards([]);
-  answers[0]?.reject(new Error(REFUSAL));
-  await pressed;
-  expect(messageBox()).toEqual({
-    words:
-      '"The harbour closes at ten"\n- Is that every night?\n\nAsk for the terrace\n\nCall the baker',
-    pastes: [PASTE],
-    files: [FILE],
-    pictures: [PICTURE],
-  });
-  expect(state().pressNotice).toEqual({ card: null, words: REFUSAL });
-});
+it.each([
+  { order: "after the list without it", gone: () => state().applyCards([]) },
+  { order: "ahead of that list", gone: () => onTheWay.push([]) },
+])(
+  "puts what a gone note's own button carried in the message box, refused $order",
+  async ({ gone }) => {
+    const answers = shown({ ...VENUE, actions: [] });
+    const pressed = state().pressNote("venue", VENUE);
+    await settle();
+    gone();
+    answers[0]?.reject(new Error(REFUSAL));
+    await pressed;
+    expect(messageBox()).toEqual({
+      words:
+        '"The harbour closes at ten"\n- Is that every night?\n\nAsk for the terrace\n\nCall the baker',
+      pastes: [PASTE],
+      files: [FILE],
+      pictures: [PICTURE],
+    });
+    expect(state().pressNotice).toEqual({ card: null, words: REFUSAL });
+  },
+);

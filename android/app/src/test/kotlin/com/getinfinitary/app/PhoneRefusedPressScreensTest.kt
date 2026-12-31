@@ -6,9 +6,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -74,7 +74,7 @@ class PhoneRefusedPressScreensTest : PhoneScreenFixture() {
         computer.frame("t" to "push", "seq" to 1, "channel" to "inf:cards", "payload" to JsonArray(cards))
         computer.frame("t" to "result", "id" to act["id"].whole, "ok" to true, "value" to mapOf("refusal" to why))
         until { showing("change-notice") }
-        compose.onNodeWithTag("change-notice").assertTextEquals(why)
+        compose.onNode(hasText(why) and hasAnyAncestor(hasTestTag("change-notice"))).assertExists()
         assertEquals(cards.map { it["id"].text }, session.cards.value.map { it.id })
         return session
     }

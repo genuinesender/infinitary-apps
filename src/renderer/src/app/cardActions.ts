@@ -365,6 +365,9 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       preview: `data:${image.mimeType};base64,${image.data}`,
     }));
     const held = press.held && { ...press.held, images: [...press.held.images, ...drawn] };
+    // The home sends its newest list before it refuses, but an answer can reach the window ahead of
+    // a push main sent before it (docs/architecture.md, section 17).
+    await window.infinitary.app.fence();
     if (homeCardsOf(get()).some((card) => card.id === cardId && card.lifecycleId === opening))
       return false;
     set((s) => ({
