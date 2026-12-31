@@ -4,6 +4,7 @@ import {
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  readPrompt,
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
@@ -26,6 +27,13 @@ const NEXT = "The background build passed too.";
 /** What the reported turn's last model response used, as a session says it. */
 const SPENT = { input: 90_000, output: 3_000, cost: 0.6 };
 const DIED = "Claude Code process exited with code 1";
+/** What Pi's session throws when a full disk refuses a line of its transcript. */
+const noSpace = () =>
+  Object.assign(new Error("ENOSPC: no space left on device, write"), {
+    code: "ENOSPC",
+    errno: -28,
+    syscall: "write",
+  });
 
 fakeCrewTimersEachTest();
 
@@ -214,7 +222,10 @@ const providerFails = (w: World) => {
   w.live().emit({ type: "turn_end", taskId: w.id });
 };
 
-/** How a turn ends; `reports` is the finished work it leaves, `fails` a provider's failure the lane retries. */
+/**
+ * How a turn ends; `reports` is the finished work it leaves, `fails` a provider's failure the lane
+ * retries, `cut` a turn the full disk ended before its answer, whose words go again.
+ */
 const END: Record<
   string,
   {
@@ -222,6 +233,7 @@ const END: Record<
     go: (w: World) => unknown;
     reports?: readonly string[];
     fails?: true;
+    cut?: true;
     dies?: true;
   }
 > = {
@@ -267,6 +279,18 @@ const END: Record<
       providerFails(w);
       w.live().emit({ type: "continuation_ended", error: FAILED });
     },
+  },
+  "a line of its transcript the disk refuses": {
+    cut: true,
+    before: async (w) => {
+      readPrompt(w.live());
+      expect(w.supervisor["tasks"].get(w.id)?.heardRows?.size).toBe(1);
+    },
+    go: (w) => w.live().failPrompt(noSpace()),
+  },
+  "a prompt its transcript has no space for": {
+    cut: true,
+    go: (w) => w.live().failPrompt(noSpace()),
   },
   "its client's death": { dies: true, go: (w) => w.live().failPrompt(DIED) },
 };
@@ -518,6 +542,11 @@ describe("a write of a crewmate's record the disk refuses", () => {
             expect(carried).toBeGreaterThan(0);
             expect(w.tasks.turns.lastFailure(w.id)?.error).toContain("529");
           }
+          if (end.cut) {
+            expect(record.closedReason ?? null).toBeNull();
+            expect(w.inbox.allFor(w.id).length + w.prompts().length - asked).toBe(1);
+            expect(toldInterrupted(w)).toBe(1);
+          }
           if (end.dies) {
             expect(record.closedReason).toBe("failed");
             expect(w.ops.some((op) => op.includes(DIED))).toBe(true);
@@ -550,10 +579,16 @@ describe("a write of a crewmate's record the disk refuses", () => {
             end.go,
             async (w) => {
               if (!during) w.disk.clear();
+              const asked = w.prompts().length;
+              const waited = w.supervisor["unsaved"].waits(w.id, "end");
               const refused = await said(() => go(w));
               await w.settle();
               await recovers(w);
               expect(stuck(w)).toBeUndefined();
+              // Stopped while it still read as running, a task does not start again by itself: only
+              // words its conversation never read go to it.
+              if (end.cut && way === "a stop" && waited)
+                expect(w.prompts()).toHaveLength(asked + (end.before ? 0 : 1));
               // Whoever sent it was told, or it took.
               if (refused === undefined) holds(w);
               else if (way !== "a message" || !during) throw refused;
@@ -704,6 +739,19 @@ describe("a write of a crewmate's record the disk refuses", () => {
           else if (!during) throw refused;
         });
     });
+
+  it("sets a message aside after three tries when only the transcript finds no space", async () => {
+    const w = world();
+    await started(w);
+    for (let n = 0; n < 60; n += 1) {
+      if (w.live().isStreaming()) w.live().failPrompt(noSpace());
+      await w.minutes(1);
+    }
+    expect(stuck(w)).toBeUndefined();
+    expect(w.record().closedReason ?? null).toBeNull();
+    expect(w.prompts()).toHaveLength(3);
+    expect(toldInterrupted(w)).toBe(3);
+  });
 
   it("closes a task cancelled while its start still opened, whatever the disk refuses then", async () => {
     await eachRefusal(

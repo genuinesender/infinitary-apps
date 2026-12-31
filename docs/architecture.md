@@ -1695,6 +1695,11 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
   Trying again never runs the prompt again, and a finished turn never closes its task as failed because its end could not be saved.
   What a client says when it goes on by itself meanwhile waits behind that end, in order, so each turn keeps its own report, failure and rows.
   A refused write never reaches the client as an error: it would end the client's stream, and the turn with it.
+- **A transcript with no space is a refusal too.**
+  A turn cut short because a line of its conversation's file found no space ends as interrupted, and its task stays open.
+  Its words go again and spend an attempt each time, since the record may take writes while that file does not,
+  so after the last attempt they are set aside as any undelivered message is.
+  A stop asked before that end is saved holds: words the conversation had read do not go again.
 - **A cancel during a start stands.**
   Whatever fails that start, the disk included, the task closes as cancelled.
 - **The pass ends what is left.**

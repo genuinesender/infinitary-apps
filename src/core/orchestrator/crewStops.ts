@@ -87,6 +87,7 @@ export class CrewStops {
     const behind = this.core.starts.startingBehind(id);
     if (behind && !this.core.tasks.get(taskId)) await behind.catch(() => undefined);
     const { unsaved } = this.core;
+    if (mode === "interrupt") unsaved.stopLost(id);
     unsaved.retry(id);
     // A stop of a start that has no crewmate yet reaches the one it makes; a cancel closes the
     // record, and the start ends by itself when it finds that.

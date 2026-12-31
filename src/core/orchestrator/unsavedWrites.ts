@@ -6,10 +6,18 @@ import type { TaskRuntime } from "./crewRuntime";
 /** SQLite's answers that pass with time: a full or failing disk, a locked or read-only file. */
 const REFUSED = /^SQLITE_(FULL|IOERR|BUSY|LOCKED|READONLY|CANTOPEN|NOMEM|PROTOCOL)/;
 
-/** Whether the disk refused a write of the record, rather than the write being wrong. */
-export function refusedWrite(caught: unknown): boolean {
+/** The system's answers to a plain file, such as a conversation's transcript, on a full disk or past a quota. */
+const NO_SPACE = /^(ENOSPC|EDQUOT)$/;
+
+function codeOf(caught: unknown): string {
   const code = caught instanceof Error ? (caught as { code?: unknown }).code : undefined;
-  return typeof code === "string" && REFUSED.test(code);
+  return typeof code === "string" ? code : "";
+}
+
+/** Whether the disk refused a write, of the record or of a file beside it, rather than the write being wrong. */
+export function refusedWrite(caught: unknown): boolean {
+  const code = codeOf(caught);
+  return REFUSED.test(code) || NO_SPACE.test(code);
 }
 
 function wordsOf(caught: unknown): string {
@@ -45,6 +53,10 @@ export class UnsavedWrites {
   private unbacked = new Set<string>();
   /** What came for a crewmate after a finished turn that still waits, in order (`afterEnd`). */
   private readonly later = new WeakMap<TaskRuntime, Array<() => void>>();
+  /** Crewmates whose lost turn was stopped before its end was saved (`stopLost`). */
+  private readonly stopped = new WeakSet<TaskRuntime>();
+  /** Crewmates whose turn was lost and whose end waits. */
+  private readonly lost = new WeakSet<TaskRuntime>();
 
   constructor(private readonly core: CrewCore) {}
 
@@ -318,15 +330,23 @@ export class UnsavedWrites {
       this.core.sessions.finish(task, "cancelled");
       return;
     }
-    const spend = !refusedWrite(caught);
+    // Only a refused record holds the next turn back until it takes writes again. After any other
+    // failure, a transcript with no space included, the same rows can meet it again at once: they
+    // spend an attempt each time.
+    const spend = !REFUSED.test(codeOf(caught));
     const record = this.core.options.tasks.get(task.id);
+    this.lost.add(task);
     const end = () => {
+      const { inbox } = this.core.options;
       const rows = task.turn.takeRows();
-      // A failure that is no refusal can meet the same rows again: they spend an attempt each time.
-      if (spend) this.core.options.inbox.release(rows);
+      const heard = task.heardRows;
+      if (this.stopped.has(task)) inbox.ack(rows.filter((id) => heard?.has(id)));
+      else if (spend) inbox.release(rows);
       this.interrupt(task.id);
       task.turn.rest();
       return () => {
+        this.lost.delete(task);
+        this.stopped.delete(task);
         this.core.sessions.releaseLost(task);
         this.core.settling.locks.turnEnded(task.id);
         if (record) this.tell(record, caught, false);
@@ -334,6 +354,15 @@ export class UnsavedWrites {
       };
     };
     this.saveEnd(task, end, true);
+  }
+
+  /**
+   * A stop of a turn that was lost and whose end still waits: as after any stopped turn, the words
+   * it had read do not go again, or the task would start once more by itself.
+   */
+  stopLost(taskId: string): void {
+    const task = this.core.tasks.get(taskId);
+    if (task && this.lost.has(task) && this.waits(taskId, "end")) this.stopped.add(task);
   }
 
   /** The record of a turn that never ended by itself, in one commit: at rest, stalled, its rows back on the lane. */
