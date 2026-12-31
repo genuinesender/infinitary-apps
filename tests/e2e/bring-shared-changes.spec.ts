@@ -186,10 +186,11 @@ test("another window brings what changed on GitHub into a runbook, and publishes
   });
 
   await test.step("the runbook holds both sides, nothing was published, and Mine says so by itself", async () => {
+    // The click writes one file after another, so the first is there before the last.
+    const holds = (path: string) => existsSync(path) && readFileSync(path, "utf8");
     await expect
-      .poll(() => readFileSync(mine, "utf8"), { timeout: 30_000 })
-      .toBe(loans.replace("short", "short, five books at most"));
-    expect(readFileSync(join(own, "sources.md"), "utf8")).toBe("The library first.\n");
+      .poll(() => [holds(mine), holds(join(own, "sources.md"))], { timeout: 30_000 })
+      .toEqual([loans.replace("short", "short, five books at most"), "The library first.\n"]);
     await runFromSearch(app, page, "settings.community");
     await openMine(page);
     // What is still only the person's own is their loan.
