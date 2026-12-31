@@ -227,7 +227,7 @@ index af9485d5f5c231c3e685695e58bfbef852b8bb66..f48c86cf65dbf3d597d1601ea9c35ac2
 +                    for (const e of this.fileEntries) {
 +                        const line = `${JSON.stringify(e)}\n`;
 +                        writeFileSync(fd, line);
-+                        savedEntryListener?.({ entry: e, file, line, offset });
++                        saved.push({ entry: e, file, line, offset });
 +                        offset += Buffer.byteLength(line);
 +                    }
                  }
@@ -270,7 +270,7 @@ index af9485d5f5c231c3e685695e58bfbef852b8bb66..f48c86cf65dbf3d597d1601ea9c35ac2
 +                this._undoRefused();
 +            }
 +            catch {
-+                // The next write tries it again first; the caller hears why this one was refused.
++                this.undoRefused = undefined;
 +            }
 +            throw error;
 +        }
