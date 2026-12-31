@@ -1,0 +1,96 @@
+name: tmp-linux-ways-around
+
+# A one-off measurement on a short-lived branch, deleted once it ends: what
+# Linux's memory guard stops when one task's leftover program keeps growing.
+# Each job is a disposable hosted machine with released packages, a stand-in
+# model and made-up accounts.
+on:
+  push:
+    branches: [tmp/linux-ways-around]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tmp-linux-ways-around
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.read.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: read
+        run: echo "jobs=$(jq -c . plan.json)" >> "$GITHUB_OUTPUT"
+
+  lab:
+    needs: plan
+    name: ${{ matrix.job.name }}
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    runs-on: ${{ matrix.job.on || 'ubuntu-24.04' }}
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ matrix.job.version }}
+      SOURCE: ${{ matrix.job.source }}
+      ARTIFACT_RUN: ${{ matrix.job.artifact_run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.job.source }}
+          path: app
+          persist-credentials: false
+      - uses: ./app/.github/actions/pnpm
+        with:
+          working-directory: app
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: This version's stand-in model
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts > /tmp/install.log 2>&1 || { tail -20 /tmp/install.log; exit 1; }
+          node scripts/generate-messages.ts --compiled > /dev/null
+          node ../lab/bundle.mjs "$PWD" "$GITHUB_WORKSPACE/lab/stand-in/stand-in.mjs" "$GITHUB_WORKSPACE/lab"
+          cp -r src/core/prompts/contract-revisions ../lab/stand-in/
+      - name: The app's package and the coding client
+        run: |
+          mkdir -p deb client
+          if [ -n "$ARTIFACT_RUN" ]; then gh run download "$ARTIFACT_RUN" -R "$GITHUB_REPOSITORY" -n linux-packages -D deb
+          else gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -p '*-linux-amd64.deb' -D deb; fi
+          sha256sum deb/*amd64.deb
+          npm pack --silent --pack-destination client @anthropic-ai/claude-agent-sdk-linux-x64@0.3.234
+          tar -xzf client/*.tgz -C client
+          sudo bash lab/host.sh deb/*amd64.deb client
+      - name: Runs
+        env:
+          RUNS: ${{ toJSON(matrix.job.runs) }}
+        run: |
+          jq -r '.[]' <<< "$RUNS" | while IFS= read -r run; do
+            echo "::group::$run"
+            sudo timeout 900 python3 /opt/lab/case.py "$VERSION" $run < /dev/null || echo "the run ended with $?"
+            echo "::endgroup::"
+          done
+          sudo cat /var/lab/*/summary.json | jq -c '{v: .version, m: .mode, c: .case, order: [.order[].who], failed, app: (.app_pids | length), leak_end}'
+      - if: ${{ !cancelled() }}
+        run: |
+          sudo tar -czf lab.tgz -C /var lab
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.job.name }}
+          path: lab.tgz
+          retention-days: 3
