@@ -35,6 +35,11 @@ import {
   SAVED_DATA_REFUSAL_TITLE,
   UnsupportedSavedDataError,
 } from "@core/storage/savedDataCompatibility";
+import {
+  keepTemporaryFolderUsable,
+  pathFaultRefusal,
+  SavedDataCopyError,
+} from "@core/storage/temporaryFolder";
 import { viewTailscale } from "@core/tailscale/privateNetwork";
 import { computerTrustSettled, trustComputerRootsInBackground } from "@core/trustedRoots";
 import { channelPolicyOf } from "@core/update/channelLock";
@@ -138,6 +143,7 @@ import {
   holdCommandPipe,
   keepsStarterBesideGrant,
   lastUnaskedStop,
+  lockHeldByAnother,
   lockHolder,
   ownedRunOf,
   processAlive,
@@ -484,7 +490,7 @@ export async function startApp(
   // anything writes it, or is refused as an unsafe place; a system temporary
   // folder another account can read gives way to one inside it
   // (src/core/storage/ownerOnly.ts, docs/windows-private-files.md).
-  const privacy = move
+  const kept = move
     ? null
     : await keepDataFolderPrivate({
         platform: hostPlatform(),
@@ -492,10 +498,20 @@ export async function startApp(
         env: process.env,
         tempDir: tmpdir(),
       });
-  if (privacy?.refused) {
-    const { why, detail } = privacy.refused;
+  if (kept?.refused) {
+    const { why, detail } = kept.refused;
     console.warn(`[data folder] not kept private (${why})${detail ? `: ${detail}` : ""}`);
   }
+  // Before the lock, whose socket Chromium keeps in the temporary folder: one that does not work
+  // gives way to another (docs/saved-data-compatibility.md, "A temporary folder that does not work").
+  const temporary = keepTemporaryFolderUsable({
+    platform: hostPlatform(),
+    dataDir,
+    env: process.env,
+    tempDir: tmpdir(),
+    privacy: kept,
+  });
+  const privacy = kept && temporary.own ? { ...kept, temp: temporary.own } : kept;
   // It joins too when it opens between two commands, where a start entry
   // will start the next: it waits for that one, under its notice, and
   // starts no first mate of its own unless the person chose Start it here
@@ -623,7 +639,19 @@ export async function startApp(
   // or, where closing kept Firstmate working with no window, opens it again.
   // A second run says so and exits.
   if (!app.requestSingleInstanceLock(lockAsk)) {
-    if (windowless) endRun(1, RUN_WORDS.alreadyOpen);
+    // No other Infinitary holds it: the lock itself could not be made, for lack of a temporary
+    // folder. A run ends to be started again, and a window says why instead of waiting unseen.
+    const { failure } = temporary;
+    if (failure && !lockHeldByAnother(app.getPath("userData"))) {
+      if (windowless) endRun(1, RUN_WORDS.refusal(pathFaultRefusal(failure)));
+      // Never awaited here: readiness waits for the main module, which awaits this start.
+      else
+        void app.whenReady().then(async () => {
+          const override = languageOverride(process.env, app.isPackaged);
+          await startLanguage(app.getPreferredSystemLanguages(), override);
+          await showDataRefusal(hideWindow, pathFaultRefusal(failure));
+        });
+    } else if (windowless) endRun(1, RUN_WORDS.alreadyOpen);
     // A run took the folder after this window read it, as the agent's job starting its run again
     // after Start it here's force stop: a run ignores a second launch, so this window starts again
     // and opens beside it, never quitting with no window and never starting or stopping that run.
@@ -1455,9 +1483,17 @@ export async function startApp(
         resets.started();
       } catch (error) {
         if (windowless && life.stopping) return;
-        if (error instanceof JoinHeldError) {
-          if (windowless) endRun(1, RUN_WORDS.refusal(error.refusal));
-          else await showDataRefusal(hideWindow, error.refusal);
+        // A copy that could not be made is no verdict on the saved work: no reset, and a run ends
+        // with the code its starter starts again on.
+        const held =
+          error instanceof JoinHeldError
+            ? error.refusal
+            : error instanceof SavedDataCopyError
+              ? pathFaultRefusal(error.fault)
+              : null;
+        if (held) {
+          if (windowless) endRun(1, RUN_WORDS.refusal(held));
+          else await showDataRefusal(hideWindow, held);
           return;
         }
         if (!(error instanceof UnsupportedSavedDataError)) throw error;

@@ -55,6 +55,8 @@ export const commandNoticeSchema = z.strictObject({
    * it stays stopped (docs/run.md, "A stop nobody asked for").
    */
   held: z.literal(true).optional(),
+  /** Set on `start-failed` once Start it here is offered: why, in the words the run ended with. */
+  reason: z.string().optional(),
   /**
    * Set when this window started the program itself (docs/run.md, "The
    * window starts it"): the person never ran a command, so the line speaks
@@ -109,6 +111,7 @@ function byWindowLine(notice: CommandNotice): string {
   if (mac?.kind === "never-ran") return m.commandNoticeMacNeverRan();
   if (mac?.kind === "reason") return m.commandNoticeMacReason({ reason: mac.text });
   if (mac?.kind === "unreadable") return m.commandNoticeMacLogUnreadable();
+  if (notice.reason) return m.commandNoticeStartFailedReason({ reason: notice.reason });
   if (notice.background) return m.commandNoticeWindowBackground();
   if (notice.held) return m.commandNoticeWindowHeld();
   switch (notice.ending) {
@@ -160,6 +163,7 @@ export const COMMAND_NOTICE_WORDS = {
       case "not-answering":
         return "Infinitary started by a command is running but not answering. Wait for it, or start it here to stop it and carry on in this window.";
       case "start-failed":
+        if (notice.reason) return m.commandNoticeStartFailedReason({ reason: notice.reason });
         return "Infinitary started by a command could not start. Start it here to carry on in this window.";
       default:
         return "Infinitary started by a command was stopped, so your first mate is not running. Start it here to carry on in this window.";

@@ -625,7 +625,9 @@ export const PRIVATE_TEMP_DIR = "private-temp";
  * Clears what earlier launches left in the data folder's own temporary
  * folder, which Windows' cleanup never reaches. Only the launch that holds the
  * data folder runs it, before anything it starts writes there; a file still
- * open somewhere is left for the next launch.
+ * open somewhere is left for the next launch, and so is a folder holding a
+ * single-instance socket: this launch's own, or that of a window opened beside
+ * a run.
  */
 export async function clearPrivateTemp(temp: string): Promise<void> {
   let names: string[];
@@ -634,8 +636,10 @@ export async function clearPrivateTemp(temp: string): Promise<void> {
   } catch {
     return;
   }
-  for (const name of names)
+  for (const name of names) {
+    if (await exists(join(temp, name, "SingletonSocket"))) continue;
     await rm(join(temp, name), { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 /** The data folder kept private, or why it cannot be; and where temporary files now go, if moved. */

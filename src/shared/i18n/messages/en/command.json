@@ -177,6 +177,7 @@
   "commandNoticeRepeat": "Restarting stopped at the same step. Try Start it here to run your first mate in this window.",
   "commandNoticeReport": "Report this problem",
   "commandNoticeRestart": "Restart it",
+  "commandNoticeStartFailedReason": "Your first mate could not start. Start it here to try again. The reason it gave: {reason}",
   "commandNoticeStartHere": "Start it here",
   "commandNoticeStarting": "Your first mate is still starting",
   "commandNoticeStep": "Step {index} of {count}\u2003{step}",

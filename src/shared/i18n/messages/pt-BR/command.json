@@ -177,6 +177,7 @@
   "commandNoticeRepeat": "A reinicialização parou na mesma etapa. Tente iniciar o imediato aqui, nesta janela.",
   "commandNoticeReport": "Relatar este problema",
   "commandNoticeRestart": "Reiniciar",
+  "commandNoticeStartFailedReason": "Seu imediato não conseguiu iniciar. Inicie-o aqui para tentar de novo. O motivo informado: {reason}",
   "commandNoticeStartHere": "Iniciar aqui",
   "commandNoticeStarting": "Seu imediato ainda está iniciando",
   "commandNoticeStep": "Etapa {index} de {count}\u2003{step}",

@@ -177,6 +177,7 @@
   "commandNoticeRepeat": "Po ponownym uruchomieniu proces zatrzymał się na tym samym etapie. Spróbuj uruchomić pierwszego oficera w tym oknie.",
   "commandNoticeReport": "Zgłoś ten problem",
   "commandNoticeRestart": "Uruchom ponownie",
+  "commandNoticeStartFailedReason": "Nie udało się uruchomić twojego pierwszego oficera. Uruchom go tutaj, aby spróbować ponownie. Podany powód: {reason}",
   "commandNoticeStartHere": "Uruchom tutaj",
   "commandNoticeStarting": "Twój pierwszy oficer nadal się uruchamia",
   "commandNoticeStep": "Krok {index} z {count}\u2003{step}",

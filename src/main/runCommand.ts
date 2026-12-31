@@ -925,6 +925,17 @@ export function lockHolder(
   return Number.isInteger(pid) && pid > 0 ? pid : null;
 }
 
+/**
+ * Whether another program holds the folder's lock, asked once this one was refused it. Chromium
+ * writes the lock's link before it makes the lock's socket, so a lock that failed for lack of a
+ * temporary folder is left naming this process.
+ */
+export function lockHeldByAnother(dataDir: string): boolean {
+  const holder = lockHolder(dataDir);
+  if (holder === undefined) return true;
+  return holder !== null && holder !== process.pid && processAlive(holder);
+}
+
 export function processAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
