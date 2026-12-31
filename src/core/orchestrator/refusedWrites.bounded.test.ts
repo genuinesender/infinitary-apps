@@ -288,8 +288,10 @@ const keepsReports = (w: World, reports: readonly string[] = [], goesOn = false)
   for (const report of reports) {
     expect(line).toContain(report);
     const told = w.ops.filter((op) => op.includes(report)).length;
-    const sorted = w.sorts.filter((_, n) => w.ledger[n]?.includes(report)).map(({ rule }) => rule);
-    if (goesOn && told === 0) expect(sorted).toEqual(["still-moving"]);
+    const sorted = w.db
+      .prepare("SELECT rule FROM decisions WHERE kind = 'sort' AND instr(wake, ?) > 0")
+      .all(report);
+    if (goesOn && told === 0) expect(sorted).toEqual([{ rule: "still-moving" }]);
     else expect(told).toBe(1);
   }
 };
@@ -610,16 +612,24 @@ describe("a write of a crewmate's record the disk refuses", () => {
         );
       });
 
-  it("drops a task on a disk that stays full for some passes, and never tells it as interrupted", async () => {
-    for (const passes of [0, 1, 2, 3, 4])
-      await eachRefusal(started, drops, async (w) => {
-        await w.minutes(passes);
-        await recovers(w);
-        expect(stuck(w)).toBeUndefined();
-        expect(w.tasks.isClosed(w.record())).toBe(true);
-        expect(toldInterrupted(w)).toBe(0);
-      });
-  });
+  for (const found of ["at work", "left running with no crewmate"])
+    it(`drops a task ${found} on a disk that stays full for some passes, and never tells it as interrupted`, async () => {
+      for (const passes of [0, 1, 2, 3, 4])
+        await eachRefusal(
+          async (w) => {
+            await started(w);
+            await FOUND[found]?.(w);
+          },
+          drops,
+          async (w) => {
+            await w.minutes(passes);
+            await recovers(w);
+            expect(stuck(w)).toBeUndefined();
+            expect(w.tasks.isClosed(w.record())).toBe(true);
+            expect(toldInterrupted(w)).toBe(0);
+          },
+        );
+    });
 
   it("tells the first mate once of a task it ended after a disk that stayed full for some passes", async () => {
     for (const passes of [0, 1, 2, 3, 4]) {
