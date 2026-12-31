@@ -80,7 +80,7 @@ export async function askBrowser(
     if (!answer.ok) {
       const there = await browserThere(taskId);
       // A browser that stopped refuses every press but Open again, and the view says why it stopped.
-      if (what === "opening" || there?.state !== "stopped") {
+      if (there !== null) {
         refusal = answer.text;
         refusedAt = there && shownBy(there);
       }
