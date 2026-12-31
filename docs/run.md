@@ -495,7 +495,7 @@ While the first mate is out of reach the window reads the command's own records 
 - **The notice.**
   It covers the whole window; Escape does not close it, Tab moves between its buttons, and Quit is always there (`CommandStopped`, `src/renderer/src/devices/CommandStopped.tsx`; the design skill's `components/devices/CommandStopped.prompt.md`).
   Its words say "started by a command" and how it ended (`COMMAND_NOTICE_WORDS`, `src/shared/commandNotice.ts`), and the window hears it as `command` on what this app is (`inf:devices:this-mac`).
-  Where the run recorded why it could not start, the notice carries that reason and shows it once nothing starts the run again (`CommandEnd.reason`, `src/main/besideRun.ts`).
+  Where the run recorded why it could not start, the notice shows that reason, while the start entry tries again and once nothing does (`CommandEnd.reason`, `src/main/besideRun.ts`).
   After one unasked stop too many, the notice (`held`) says something on this computer stopped Infinitary too often within an hour, and to find what does before starting it here.
   Beside the program the window started itself, where the person never ran a command, the notice carries `byWindow` and its line speaks of their first mate instead, from the message catalog; a command the person set up keeps the words above.
   On a Mac, if that start never produces a run, the window reads launchd's log for this account's job since that start and shows launchd's own line when macOS supplies one it knows: a start failure, or a start held in on-demand-only mode (`macStartReason`, `src/main/macStartReason.ts`).

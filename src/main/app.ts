@@ -440,9 +440,46 @@ export async function startApp(
     choice: userDataChoice,
   });
 
+  // The data folder: the record and everything a first mate keeps. Beside a
+  // run the window joins it as a view of its first mate (docs/run.md, "The
+  // window opened beside it") and keeps a browser profile of its own, since
+  // the run's holds the folder's; it asks before it asks for the lock.
+  const dataDir = app.getPath("userData");
+  // On Windows the data folder takes an owner-only access list before
+  // anything writes it, or is refused as an unsafe place; a system temporary
+  // folder another account can read gives way to one inside it
+  // (src/core/storage/ownerOnly.ts, docs/windows-private-files.md).
+  const kept = move
+    ? null
+    : await keepDataFolderPrivate({
+        platform: hostPlatform(),
+        dataDir,
+        env: process.env,
+        tempDir: tmpdir(),
+      });
+  if (kept?.refused) {
+    const { why, detail } = kept.refused;
+    console.warn(`[data folder] not kept private (${why})${detail ? `: ${detail}` : ""}`);
+  }
+  // Before the lock, whose socket Chromium keeps in the temporary folder: one that does not work
+  // gives way to another (docs/saved-data/temporary-folder.md).
+  const temporary = await keepTemporaryFolderUsable({
+    platform: hostPlatform(),
+    dataDir,
+    env: process.env,
+    tempDir: tmpdir(),
+    privacy: kept,
+  });
+  const privacy = kept && temporary.own ? { ...kept, temp: temporary.own } : kept;
+
   const desktopScreen = sessionScreen(process.env); // Before a run's own display, which no one sees.
   let ownDisplay = false;
   if (windowless) {
+    // Where no folder takes files, a display of its own would fail first, with no word of which.
+    if (temporary.failure && !lockHeldByAnother(dataDir)) {
+      endRun(1, RUN_WORDS.refusal(pathFaultRefusal(temporary.failure)));
+      return;
+    }
     // On Linux a run draws its hidden pages - a task's browser, a card's
     // demo checked before it goes up - on a display of its own, which
     // outlives any desktop session, as the work mode does (./ownDisplay.ts).
@@ -481,37 +518,6 @@ export async function startApp(
   // Opens the window again where closing it left Firstmate working with none.
   let reopen: () => void = () => {};
 
-  // The data folder: the record and everything a first mate keeps. Beside a
-  // run the window joins it as a view of its first mate (docs/run.md, "The
-  // window opened beside it") and keeps a browser profile of its own, since
-  // the run's holds the folder's; it asks before it asks for the lock.
-  const dataDir = app.getPath("userData");
-  // On Windows the data folder takes an owner-only access list before
-  // anything writes it, or is refused as an unsafe place; a system temporary
-  // folder another account can read gives way to one inside it
-  // (src/core/storage/ownerOnly.ts, docs/windows-private-files.md).
-  const kept = move
-    ? null
-    : await keepDataFolderPrivate({
-        platform: hostPlatform(),
-        dataDir,
-        env: process.env,
-        tempDir: tmpdir(),
-      });
-  if (kept?.refused) {
-    const { why, detail } = kept.refused;
-    console.warn(`[data folder] not kept private (${why})${detail ? `: ${detail}` : ""}`);
-  }
-  // Before the lock, whose socket Chromium keeps in the temporary folder: one that does not work
-  // gives way to another (docs/saved-data/temporary-folder.md).
-  const temporary = await keepTemporaryFolderUsable({
-    platform: hostPlatform(),
-    dataDir,
-    env: process.env,
-    tempDir: tmpdir(),
-    privacy: kept,
-  });
-  const privacy = kept && temporary.own ? { ...kept, temp: temporary.own } : kept;
   // It joins too when it opens between two commands, where a start entry
   // will start the next: it waits for that one, under its notice, and
   // starts no first mate of its own unless the person chose Start it here
@@ -640,17 +646,15 @@ export async function startApp(
   // A second run says so and exits.
   if (!app.requestSingleInstanceLock(lockAsk)) {
     // No other Infinitary holds it: the lock itself could not be made, for lack of a temporary
-    // folder. A run ends to be started again, and a window says why instead of waiting unseen.
+    // folder. A window says why instead of waiting unseen; a run ended with it above.
     const { failure } = temporary;
-    if (failure && !lockHeldByAnother(app.getPath("userData"))) {
-      if (windowless) endRun(1, RUN_WORDS.refusal(pathFaultRefusal(failure)));
+    if (failure && !windowless && !lockHeldByAnother(app.getPath("userData"))) {
       // Never awaited here: readiness waits for the main module, which awaits this start.
-      else
-        void app.whenReady().then(async () => {
-          const override = languageOverride(process.env, app.isPackaged);
-          await startLanguage(app.getPreferredSystemLanguages(), override);
-          await showDataRefusal(hideWindow, pathFaultRefusal(failure));
-        });
+      void app.whenReady().then(async () => {
+        const override = languageOverride(process.env, app.isPackaged);
+        await startLanguage(app.getPreferredSystemLanguages(), override);
+        await showDataRefusal(hideWindow, pathFaultRefusal(failure));
+      });
     } else if (windowless) endRun(1, RUN_WORDS.alreadyOpen);
     // A run took the folder after this window read it, as the agent's job starting its run again
     // after Start it here's force stop: a run ignores a second launch, so this window starts again

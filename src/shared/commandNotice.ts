@@ -55,7 +55,7 @@ export const commandNoticeSchema = z.strictObject({
    * it stays stopped (docs/run.md, "A stop nobody asked for").
    */
   held: z.literal(true).optional(),
-  /** Set on `start-failed` once Start it here is offered: why, in the words the run ended with. */
+  /** Set on `start-failed`: why, in the words the run ended with. */
   reason: z.string().optional(),
   /**
    * Set when this window started the program itself (docs/run.md, "The
@@ -103,6 +103,8 @@ export type CommandNotice = z.infer<typeof commandNoticeSchema>;
  * catalog (docs/i18n.md).
  */
 function byWindowLine(notice: CommandNotice): string {
+  if (notice.state === "waiting" && notice.reason)
+    return m.commandNoticeStartFailedRetry({ reason: notice.reason });
   if (notice.state === "waiting")
     return notice.ending === "updated"
       ? m.commandNoticeWindowUpdating()
@@ -150,6 +152,8 @@ export const COMMAND_NOTICE_WORDS = {
     if (notice.ending === "not-answering" && notice.retries)
       return m.commandNoticeNotAnsweringRetry();
     if (notice.byWindow) return byWindowLine(notice);
+    if (notice.state === "waiting" && notice.reason)
+      return m.commandNoticeStartFailedRetry({ reason: notice.reason });
     if (notice.state === "waiting")
       return notice.ending === "updated"
         ? "Infinitary started by a command is starting again on its new version. This window waits for it."

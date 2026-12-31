@@ -154,7 +154,7 @@ export function commandNotice(input: {
     state: waits ? "waiting" : "stopped",
     ending: end.ending,
     ...(end.held ? { held: true } : {}),
-    ...(!waits && end.reason ? { reason: end.reason } : {}),
+    ...(end.reason ? { reason: end.reason } : {}),
   };
 }
 
