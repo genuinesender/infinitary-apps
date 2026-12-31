@@ -1700,6 +1700,8 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
   Its words go again and spend an attempt each time, since the record may take writes while that file does not,
   so after the last attempt they are set aside as any undelivered message is.
   A stop asked before that end is saved holds: words the conversation had read do not go again.
+  The refused line leaves the file as it was, and a new file goes away again
+  (`_persist` in `patches/@earendil-works__pi-coding-agent@1.10.0.patch`): half a line would swallow the next one and cut off the history before it.
 - **A cancel during a start stands.**
   Whatever fails that start, the disk included, the task closes as cancelled.
 - **The pass ends what is left.**

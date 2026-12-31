@@ -267,3 +267,16 @@ export function isFailedTurnEnd(event: unknown): boolean {
   }
   return typed.message.stopReason === "error" || typed.message.stopReason === "aborted";
 }
+
+/**
+ * The refusal behind a turn that ended because its conversation's file found no space. Pi ends
+ * such a turn with a failed reply of its own, which can fit where the line it stands for did not,
+ * and keeps only the words of the error, so the system's code is read back from their start.
+ */
+export function noSpaceFailure(message: unknown): NodeJS.ErrnoException | undefined {
+  const { stopReason, errorMessage } = (message ?? {}) as Partial<AssistantMessage>;
+  const code = /^(ENOSPC|EDQUOT): /.exec(errorMessage ?? "")?.[1];
+  return stopReason === "error" && code
+    ? Object.assign(new Error(errorMessage), { code })
+    : undefined;
+}
