@@ -6,7 +6,9 @@
  * 1. A spent limit is never called a sign-in failure, and a 401 is never
  *    called a spent limit. An account is held only when a limit above $0 is
  *    named as spent or the key's own answer shows one spent.
- * 2. The hold stands exactly until its reset, or until the key's own answer
+ * 2. The hold takes its reset from the spent limit itself: the one the refusal
+ *    names, or the spent budget on the key where the refusal names none.
+ * 3. The hold stands exactly until its reset, or until the key's own answer
  *    shows money left; one with no reset waits for that answer alone.
  *
  * A bounded check on the real classifier, failure words, account record and
@@ -98,6 +100,10 @@ const KEY_SAYS: KeySays[] = [
 /** The keys above that show a spent limit above $0, by the figures given. */
 const SHOWS_SPENT = /^\$(0|-0\.5) left|past its limit/;
 
+/** When the spent limit a key above shows resets, by the dates given. */
+const shownReset = (name: string) =>
+  name.includes("past its limit") ? LATER : name.endsWith(SOONER) ? SOONER : undefined;
+
 const answerOf = ({ answer }: KeySays): OpenRouterKeyAnswer => {
   if (answer === "no answer") return "unread";
   if (answer.status === 401) return "rejected";
@@ -161,7 +167,10 @@ it("never calls a spent limit a sign-in failure or a 401 a spent limit, over eve
         expect(cutOff !== undefined, what).toBe(SHOWS_SPENT.test(key.name));
       if ((status === 402 || status === 403) && settledByName && key.name !== "refused")
         expect(cutOff, what).toBeDefined();
-      if (cutOff && resets_at) expect(cutOff.resetsAt, what).toBe(Date.parse(resets_at));
+      // The reset is the spent limit's own: the refusal's where it names the
+      // limit and says when, the spent budget's on the key otherwise.
+      const reset = (named && resets_at) || (shown ? shownReset(key.name) : undefined);
+      expect(cutOff?.resetsAt, what).toBe(cutOff && reset ? Date.parse(reset) : undefined);
     }
   }
   expect(cases).toBe(8 * (7 * 3 * 3 + 2) * 16);
@@ -238,6 +247,9 @@ it("holds the account exactly until the reset or a key read that shows money lef
       ...(resetsAt !== undefined ? { resetsAt } : {}),
     });
 
+  // A cut-off starts a credential read that saves the account's record by itself.
+  const settled = () => own.vault.health(ACCOUNT, { refresh: true });
+
   let checked = 0;
   for (let length = 1; length <= 4; length++) {
     for (const order of orders(length)) {
@@ -265,7 +277,10 @@ it("holds the account exactly until the reset or a key read that shows money lef
           own.vault.noteReading(ACCOUNT, 100);
         } else if (event === "Infinitary's own budget spent") {
           own.vault.noteCutOff(ACCOUNT, { class: "no_headroom", resetsAt: now + HOUR });
-        } else own = open();
+        } else {
+          await settled();
+          own = open();
+        }
       }
       const held = own.vault.cutOff(ACCOUNT);
       expect(
@@ -280,5 +295,6 @@ it("holds the account exactly until the reset or a key read that shows money lef
       expect(own.vault.cutOff(ACCOUNT)).toBeUndefined();
     }
   }
+  await settled();
   expect(checked).toBe(9 + 9 ** 2 + 9 ** 3 + 9 ** 4);
 }, 60_000);
