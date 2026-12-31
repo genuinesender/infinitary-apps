@@ -31,6 +31,7 @@ import { isHalfKey, isLockKey } from "../standby/sealedSecrets";
 import type { KeptJobs } from "../tasks/keptJobs";
 import { git } from "../workspace/git";
 import { ARRIVE_STEPS_ASK_MS, askArriveSteps } from "./arriveSteps";
+import { STILL_UNDOING } from "./arriving";
 import { type DialFound, devicesDialAt, devicesLines } from "./devicesReach";
 import { keepEnded, takeEnded } from "./endedMove";
 import { MoveSizes } from "./moveSizes";
@@ -1095,7 +1096,7 @@ export class OutgoingHomeMove {
         this.host.ask(running.to, HOME_ABANDON_ORDER, [{ move: running.move }]),
       ) as Promise<Abandoned>;
     let arrived: Arrived | null = null;
-    let refusal: unknown = null;
+    let refusal: string | null = null;
     let kept: Abandoned["kept"];
     const stopAsking = this.askArriveSteps(running);
     // Each refusal is followed by the abandon; one that did not drop the move
@@ -1109,8 +1110,9 @@ export class OutgoingHomeMove {
           break;
         } catch (caught) {
           if (caught instanceof StartedHere) return;
-          // The first one is why the move failed; a later one only says the undo is not done.
-          refusal ??= caught;
+          // The first one is why the move failed; a later one only says the undo is not done,
+          // as may the first one an app that started again hears.
+          if (reason(caught) !== STILL_UNDOING) refusal ??= reason(caught);
         }
         try {
           const abandoned = await abandon();
@@ -1138,7 +1140,7 @@ export class OutgoingHomeMove {
       stopAsking();
     }
     if (!arrived) {
-      this.endCommit(running, pending, words.failedAfterStop(running.name, reason(refusal), kept));
+      this.endCommit(running, pending, words.failedAfterStop(running.name, refusal, kept));
       return;
     }
     // The first mate runs on the destination now: nothing here starts it

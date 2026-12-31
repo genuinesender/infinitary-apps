@@ -1608,6 +1608,7 @@ A step the undo cannot take back yet, such as a rename refused while a file is o
 Every older step of the same file or folder waits with it, since a file taken back past it would go aside with what the newer step still has to put there.
 While a step is left, the placed record and its folders stay where they are, and a service starting again holds its work.
 The destination then answers the old home's abandon that it has not dropped the move, and its arrive that it is still putting that work back.
+That answer never counts as why the move failed: an old home that started again meanwhile and heard nothing else gives no reason.
 A takeover hands the work over the same way, since it arrives as a move does (below, "Taking over"); the service's run then ends only once the takeover's answer, which the window reads, is written.
 Once the first mate started and the old home heard it, the service's grant and background start go aside too (`finishHandOver`), so its run ends once the old home lets go, or after ten minutes, and nothing starts it again.
 The old home may sleep, or lose its link, before the arrive's answer reaches it, and only this service answers its next ask, so the last step waits for that hearing: `unheard.json` in the move's folder keeps the move's number from the arrival on, and a restart keeps the service holding its work with its grant and background start in place (`IncomingHomeMove.holdsHandOver`).
@@ -3306,7 +3307,8 @@ A link that expires with nothing paired stops the listener.
   and a held file is named.
   `src/core/homeMove/undoAgain.test.ts`: the undo a computer finishes by itself with its old home gone,
   a takeover's included,
-  and the old home saying where what was written is kept.
+  the old home saying where what was written is kept,
+  and one that started again meanwhile giving no false reason.
   `src/core/homeMove/heldFile.test.ts`: which file under a folder is named.
   `src/core/homeMove/undoHeld.windows.integration.test.ts`: a file another program holds open on Windows named,
   and the undo finished once it lets go;

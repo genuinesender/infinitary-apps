@@ -279,13 +279,18 @@ export const HOME_MOVE_WORDS = {
   /**
    * `kept` is the folder there with what a first mate wrote before the undo,
    * null when it wrote nothing, and absent from a computer that cannot say.
+   * `why` is null when an app that started again never heard it.
    */
-  failedAfterStop: (name: string, why: string, kept: { dir: string } | null | undefined) =>
-    kept === null
-      ? `Your first mate could not move to ${name}. It starts again on ${HERE.this} with nothing lost. ${why}`
-      : homeMoveText(
-          kept
-            ? m.devicesMoveUndoneKept({ computer: name, folder: endOf(kept.dir), why })
-            : m.devicesMoveUndone({ computer: name, why }),
-        ),
+  failedAfterStop: (name: string, why: string | null, kept: { dir: string } | null | undefined) => {
+    const ended = { computer: name, why: why ?? "" };
+    const text =
+      kept === null
+        ? `Your first mate could not move to ${name}. It starts again on ${HERE.this} with nothing lost. ${ended.why}`
+        : homeMoveText(
+            kept
+              ? m.devicesMoveUndoneKept({ ...ended, folder: endOf(kept.dir) })
+              : m.devicesMoveUndone(ended),
+          );
+    return text.trimEnd();
+  },
 };

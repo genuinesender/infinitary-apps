@@ -150,6 +150,14 @@ const UNDONE_FILE = "undone.json";
 const UNDO_AGAIN_MS = 15_000;
 // i18n-exempt: a refusal's cause, crossing to a home that words the refusal itself
 const CUT_SHORT = "The move was cut short here and is undone. Move your first mate again.";
+/**
+ * How an arrive is refused while the undo goes on. The old home tells it by
+ * these words from why the move failed, so changing them makes two versions
+ * misread each other.
+ */
+// i18n-exempt: a refusal another version of the app reads
+export const STILL_UNDOING =
+  "This computer is still putting back the work it took over, and tries again when asked.";
 
 /** How an undo ended: done, or with something left, and what the system would not let go of. */
 type Undone = { done: true } | { done: false; held?: string };
@@ -1309,10 +1317,7 @@ export class IncomingHomeMove {
       const settled = await this.settleStarting(order.move, !this.fromCopy.has(order.move), signal);
       if (settled) return settled;
       signal?.throwIfAborted();
-      if (!(await this.undo(order.move)).done)
-        throw new Error(
-          "This computer is still putting back the work it took over, and tries again when asked.",
-        );
+      if (!(await this.undo(order.move)).done) throw new Error(STILL_UNDOING);
       throw new Error(CUT_SHORT);
     }
     if (await pathExists(join(dir, UNDONE_FILE))) throw new Error(CUT_SHORT);

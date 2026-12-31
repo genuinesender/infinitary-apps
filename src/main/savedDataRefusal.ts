@@ -27,6 +27,9 @@ const SAVED_DATA_REFUSAL: DataRefusal = {
   offersReset: true,
 };
 
+/** In pixels: past it the words scroll, so the window stays on a small screen. */
+const TALLEST_REFUSAL = 600;
+
 /** A standalone, offline refusal: no preload, service bridge, or normal shell. */
 export async function showSavedDataRefusal(
   hidden: boolean,
@@ -67,7 +70,18 @@ export async function showDataRefusal(
     <p>${escapeHtml(refusal.next)}</p></main>`,
   });
   await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  await fitWords(win);
   if (!hidden) win.show();
+}
+
+/** Grows the window until its words need no scroll bar, as a refusal naming a long path would. */
+async function fitWords(win: BrowserWindow): Promise<void> {
+  const needs: number = await win.webContents.executeJavaScript(
+    // i18n-exempt: a script the page runs
+    "document.fonts.ready.then(() => document.documentElement.scrollHeight)",
+  );
+  const [width = 0, height = 0] = win.getContentSize();
+  if (needs > height) win.setContentSize(width, Math.min(needs, TALLEST_REFUSAL));
 }
 
 /**

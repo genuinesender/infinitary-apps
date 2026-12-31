@@ -25,7 +25,20 @@ test("the app opened while a move is placed or taken back starts no first mate a
   const home = scratchDir("inf-move-undo-");
   openDatabase(home).close();
   const placed = readFileSync(join(home, "firstmate.db"));
-  const held = join(home, "projects", "notes & plans", "index");
+  // A program's own file deep in a project: the longest kind of path a window names.
+  const held = join(
+    home,
+    "fleet",
+    "notes & plans",
+    "node_modules",
+    ".pnpm",
+    "better-sqlite3@13.0.3_patch_hash=986504d702bad449e1319c1d1badd7afaa3d7b0c7e2f4b519d0c6e8a7b5f3d21",
+    "node_modules",
+    "better-sqlite3",
+    "build",
+    "Release",
+    "better_sqlite3.node",
+  );
   const arriving: Arriving = { aside: true, homeNumber: 1, clones: [], guarded: true };
   const holds: [StartHold, Arriving][] = [
     [{ doing: "placing" }, arriving],
@@ -44,6 +57,11 @@ test("the app opened while a move is placed or taken back starts no first mate a
       await expect(app.page.getByRole("main")).toContainText(refusal.message);
       await expect(app.page.getByRole("main")).toContainText(refusal.next);
       expect(await app.page.evaluate(() => typeof window.infinitary)).toBe("undefined");
+      await expect
+        .poll(() =>
+          app.page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+        )
+        .toBe(0);
       await windowShot(app.page, test.info().outputPath(`${hold.doing}.png`));
     } finally {
       await app.close();

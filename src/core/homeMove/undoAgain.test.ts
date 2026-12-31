@@ -130,6 +130,52 @@ describe("an undo on the computer a move was going to", () => {
     TIMEOUT_MS,
   );
 
+  it(
+    "gives no reason on the old home when its app started again during the undo and heard only that it goes on",
+    async () => {
+      const to = destination();
+      ownRecord(to);
+      const held = join(to.homeData, "crewmates", "task-1");
+      to.incoming = to.incomingAt(async () => {
+        chmodSync(held, 0o500);
+        onTestFinished(() => {
+          if (existsSync(held)) chmodSync(held, 0o700);
+        });
+        return false;
+      });
+      onTestFinished(() => to.incoming.drain());
+      const old = oldHome();
+      const answer = (channel: string, args: unknown) =>
+        to.incoming.answer(channel as HomeMoveOrderChannel, JSON.parse(JSON.stringify(args)));
+      let refused = false;
+      const first = move(old, to, {
+        ask: async (_id, channel, args) => {
+          if (channel !== HOME_ABANDON_ORDER) return answer(channel, args);
+          // It heard why the move failed, and its app ends before it hears how the undo goes.
+          await answer(channel, args);
+          refused = true;
+          return new Promise(() => {});
+        },
+      });
+      await first.outgoing.start("mini");
+      await vi.waitFor(() => expect(refused).toBe(true), { timeout: 10_000 });
+
+      const { outgoing, progress } = move(old, to, {
+        ask: async (_id, channel, args) => {
+          // The program lets go once the arrive was refused, so this abandon finishes the undo.
+          if (channel === HOME_ABANDON_ORDER) chmodSync(held, 0o700);
+          return answer(channel, args);
+        },
+      });
+      expect(await outgoing.resume()).toBe(true);
+      expect(await finished(progress)).toMatchObject({
+        stage: "failed",
+        text: "Your first mate could not move to Mac mini. It starts again on this computer with nothing lost.",
+      });
+    },
+    TIMEOUT_MS,
+  );
+
   it("removes a takeover's folder itself, which no old home asks after, and leaves a move that may have started its first mate to its old home", async () => {
     const to = destination();
     const arrivals = join(to.homeData, "work", HOME_ARRIVING_DIR);
