@@ -23,8 +23,10 @@ export const CREW_FALLBACK_COMMIT_NAME: CommitName = {
  */
 const GIT_ANSWERS_WITHIN_MS = 10 * 1000;
 
-/** The settings that say where a task's branch lives, with the mark that says which branch is the task's. */
-const BRANCH_AND_REMOTES = `${TASK_MARKS}|^branch\\..*\\.remote$|^remote\\..*\\.url$`;
+const PRIVATE_GITHUB_IDENTITY = "infinitary.privategithubidentity";
+
+/** The setting names needed to select the identity for the task's saved branch. */
+const BRANCH_AND_REMOTES = `${TASK_MARKS}|^branch\\..*\\.remote$|^remote\\..*\\.url$|^infinitary\\.privategithubidentity$`;
 
 /**
  * The variables git reads a commit's author from ahead of saved settings,
@@ -82,11 +84,13 @@ export const NO_HOST_NAMES: HostCommitNames = { commitsAs: null, account: null }
 export async function sessionCommitName(
   cwd: string,
   task: { branch: string | null | undefined } | { taskId: string },
-  names: (host: string) => HostCommitNames,
+  names: (host: string, accountOnly?: boolean) => HostCommitNames,
 ): Promise<CommitName> {
   // A task's own clone has settings its container can write, so its project's say who commits.
   const from = taskCloneAt(cwd)?.repoDir ?? cwd;
-  const reading = configMatching(from, BRANCH_AND_REMOTES, GIT_ANSWERS_WITHIN_MS);
+  const reading = configMatching(from, BRANCH_AND_REMOTES, GIT_ANSWERS_WITHIN_MS, [
+    PRIVATE_GITHUB_IDENTITY,
+  ]);
   // A review can detach HEAD. Attribution belongs to the assigned branch,
   // not its checkout or a URL rewritten to a transport mirror.
   const [settings, branch] = await Promise.all([
@@ -99,6 +103,15 @@ export async function sessionCommitName(
   const url = effectiveConfigValues(settings.get(`remote.${remote || "origin"}.url`) ?? [])[0];
   if (remote && remote !== "." && !url) throw new Error("The task's saved remote has no address.");
   const host = forgeOf(url).host;
+  const privateIdentity = settings.get(PRIVATE_GITHUB_IDENTITY)?.at(-1);
+  if (privateIdentity === "true") {
+    const account = host === "github.com" ? names(host, true).account : null;
+    if (account && /^[1-9]\d*\+[a-z\d-]+@users\.noreply\.github\.com$/i.test(account.email))
+      return account;
+    throw new Error("This repository requires the GitHub account's noreply commit identity.");
+  }
+  if (privateIdentity !== undefined && privateIdentity !== "false")
+    throw new Error("Set the repository's infinitary.privateGitHubIdentity to true or false.");
   const named = host && isForgeHostName(host) ? names(host) : NO_HOST_NAMES;
   if (named.commitsAs) return named.commitsAs;
   return (await savedCommitName(from)) ?? named.account ?? CREW_FALLBACK_COMMIT_NAME;

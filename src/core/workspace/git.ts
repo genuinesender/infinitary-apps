@@ -499,19 +499,25 @@ export async function savedRemoteAddress(
 /**
  * Every setting whose name `pattern` matches, read by one git: its values in
  * git's order, by its name as git writes it, the section and the last part in
- * lower case.
+ * lower case. The keys in `localOnly` come only from the repository config.
  */
 export async function configMatching(
   repo: string,
   pattern: string,
   limitMs?: number,
+  localOnly: readonly string[] = [],
 ): Promise<ReadonlyMap<string, readonly string[]>> {
   const found = new Map<string, string[]>();
-  const data = await readConfig(repo, ["--null", "--get-regexp", pattern], limitMs);
-  for (const entry of data.split("\0").slice(0, -1)) {
+  const data = await readConfig(repo, ["--null", "--show-scope", "--get-regexp", pattern], limitMs);
+  const fields = data.split("\0");
+  for (let i = 0; i + 1 < fields.length - 1; i += 2) {
+    const scope = fields[i];
+    const entry = fields[i + 1];
+    if (entry === undefined) break;
     // A setting written with no value has no line of its own for one.
     const end = entry.indexOf("\n");
     const name = end < 0 ? entry : entry.slice(0, end);
+    if (localOnly.includes(name) && scope !== "local") continue;
     const values = found.get(name) ?? [];
     values.push(end < 0 ? "" : entry.slice(end + 1));
     found.set(name, values);

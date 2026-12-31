@@ -187,6 +187,45 @@ describe("a crewmate session's commit name", () => {
     }
   });
 
+  // Repository-level private identity repair: opt in locally, ignore shared
+  // defaults for this repository, and refuse a shell if its account has no address.
+  it("uses only the provider's noreply identity in an opted-in repository", async () => {
+    const store = new ForgeSignInStore(join(home, "forges"));
+    const host = "github.com";
+    const run = (...args: string[]) => execFileSync("git", ["-C", repo, ...args]);
+    const open = () =>
+      sessionCommitName(repo, { branch: "main" }, (key, accountOnly) =>
+        store.commitNames(key, accountOnly),
+      );
+    run("remote", "add", "origin", "https://github.com/octocat/Hello-World.git");
+    run("config", "--global", "infinitary.privateGitHubIdentity", "true");
+    const record = {
+      token: "fixture",
+      scopes: [],
+      createdAt: 1,
+      login: "octocat",
+      user: "583231",
+    };
+    store.write(host, record);
+    store.setCommitIdentity(
+      host,
+      { name: "Commits As", email: "commits-as@example.invalid" },
+      commitIdentityRevision(record),
+    );
+    expect(await open()).toEqual({ name: "Commits As", email: "commits-as@example.invalid" });
+    run("config", "--local", "infinitary.privateGitHubIdentity", "true");
+    await expect(open()).rejects.toThrow("requires the GitHub account's noreply commit identity");
+    store.write(host, {
+      ...record,
+      address: { name: "The Octocat", email: "583231+octocat@users.noreply.github.com" },
+    });
+    // A shared override isn't even read on this path.
+    writeFileSync(join(store.dirFor(host), "commit-identity.json"), "{}");
+    expect(await commitWithStandIn(open())).toBe(
+      "The Octocat <583231+octocat@users.noreply.github.com> | The Octocat <583231+octocat@users.noreply.github.com>",
+    );
+  });
+
   it("commits under the person's saved name whatever name the command passes", async () => {
     writeFileSync(
       join(home, ".gitconfig"),

@@ -382,8 +382,8 @@ export class ForgeSignIns {
     options.cli?.onFound?.(() => this.pushView());
   }
 
-  commitNames(key: string): HostCommitNames {
-    return this.options.store.commitNames(key);
+  commitNames(key: string, accountOnly?: boolean): HostCommitNames {
+    return this.options.store.commitNames(key, accountOnly);
   }
 
   setCommitIdentity(key: string, identity: CommitIdentity | null, expected: string): void {

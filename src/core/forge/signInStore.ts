@@ -279,8 +279,11 @@ export class ForgeSignInStore {
   }
 
   /** Both names an account gives a crew commit (`sessionCommitName`). */
-  commitNames(key: string): HostCommitNames {
-    return { commitsAs: this.commitIdentity(key), account: this.accountAddress(key) };
+  commitNames(key: string, accountOnly?: boolean): HostCommitNames {
+    return {
+      commitsAs: accountOnly ? null : this.commitIdentity(key),
+      account: this.accountAddress(key),
+    };
   }
 
   setCommitIdentity(host: string, identity: CommitIdentity | null, expected: string): void {

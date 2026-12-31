@@ -3,7 +3,7 @@ import { type HostCommitNames, NO_HOST_NAMES } from "../workspace/commitName";
 import type { ForgeSignInStore, ForgeSignIns } from "./signIns";
 
 /** The names a commit on one host can carry, from that host's account for the task. */
-export type CommitNamesOn = (host: string) => HostCommitNames;
+export type CommitNamesOn = (host: string, accountOnly?: boolean) => HostCommitNames;
 
 /**
  * "Commits as" and the private commit address are each account's own
@@ -15,12 +15,14 @@ export function projectCommitNames(
   signIns: Pick<ForgeSignIns, "keyServing" | "keyOn" | "commitNames">,
   project: { host?: { name: string | null } | null; forgeAccount?: string | null } | undefined,
 ): CommitNamesOn {
-  return (host) => {
+  return (host, accountOnly) => {
     const key =
       project?.host?.name === host
         ? signIns.keyServing({ host, account: project.forgeAccount })
-        : signIns.keyOn(host);
-    return key ? signIns.commitNames(key) : NO_HOST_NAMES;
+        : accountOnly
+          ? undefined
+          : signIns.keyOn(host);
+    return key ? signIns.commitNames(key, accountOnly) : NO_HOST_NAMES;
   };
 }
 
@@ -33,8 +35,8 @@ export function accountCommitNames(
   store: Pick<ForgeSignInStore, "accounts" | "commitNames">,
   account: string | undefined,
 ): CommitNamesOn {
-  return (host) => {
+  return (host, accountOnly) => {
     const key = signInServingProject({ host, account }, store.accounts(host));
-    return key ? store.commitNames(key) : NO_HOST_NAMES;
+    return key ? store.commitNames(key, accountOnly) : NO_HOST_NAMES;
   };
 }

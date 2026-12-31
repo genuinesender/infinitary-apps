@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "repository-private-github-identity",
+      "kind": "fix",
+      "title": "Require a private GitHub commit address for one repository",
+      "body": "An opted-in repository uses its connected GitHub account’s noreply address for new task commits without changing the identity used by other projects.",
+      "area": "projects",
+      "noPicture": "The opt-in is a local Git setting and changes no screen.",
+      "noDocsSite": "The repository’s Git setting is documented alongside commit identity and Git precedence in the forge reference.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}
