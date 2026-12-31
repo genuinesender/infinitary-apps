@@ -21,6 +21,6 @@ It never lets the check pass, never changes the saved work, never offers a reset
 - A folder that takes the small file and not the whole database is met by `readDatabaseSnapshot`, which copies once more into a folder of its own beside the database and removes it after.
 - Where no folder works,
   or a saved file itself cannot be read,
-  the window names that folder or file and the system's reason with Quit alone (`pathFaultRefusal`),
+  the window names that folder or file and the system's reason with no button (`pathFaultRefusal`),
   and a run says the same words and exits 1.
   A lock that failed for lack of a temporary folder is told from one another program holds by the holder the lock names (`lockHeldByAnother`, `src/main/runCommand.ts`).

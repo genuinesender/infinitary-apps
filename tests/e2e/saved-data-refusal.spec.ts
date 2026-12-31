@@ -144,8 +144,8 @@ test("a saved file that cannot be read is named, with no reset offered", async (
       await expect(main).toContainText(
         m.pathFaultFileMessage({ file: record, cause: m.pathFaultDenied() }),
       );
-      await expect(launched.page.getByRole("button", { name: "Quit" })).toBeVisible();
-      await expect(launched.page.getByRole("button", { name: /reset/i })).toHaveCount(0);
+      // Reset is the one button this page ever draws, so none at all is the claim.
+      await expect(launched.page.getByRole("button")).toHaveCount(0);
       await launched.page.screenshot({ path: test.info().outputPath("unreadable-file.png") });
     } finally {
       await launched.close();

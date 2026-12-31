@@ -129,6 +129,8 @@ describe("the copy a run from source keeps before it opens the person's record",
   it.runIf(process.getuid?.() !== 0)("stops when it cannot tell whether a change is due", () => {
     const dir = scratchDir("infinitary-source-copy-unread-");
     openDatabase(dir, DATABASE_VERSION - 1).close();
+    // With no copy kept yet, the run copies before it asks whether a change is due.
+    keepRecordBeforeSourceRun(dir, copyFileSync);
     chmodSync(join(dir, "firstmate.db"), 0o000);
     expect(() => keepRecordBeforeSourceRun(dir, copyFileSync)).toThrow(SavedDataCopyError);
     chmodSync(join(dir, "firstmate.db"), 0o600);

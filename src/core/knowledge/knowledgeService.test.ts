@@ -603,12 +603,13 @@ describe("KnowledgeService", () => {
         expect(JSON.stringify(unavailable)).toContain(temp);
         expect(JSON.stringify(unavailable)).not.toContain("newer version");
         mkdirSync(temp);
+        chmodSync(dir, 0o755);
+        expect(reader.service.availability()).toEqual({ state: "ready" });
+        expect(reader.service.count([ALPHA.id])).toBe(saved);
       } finally {
         chmodSync(dir, 0o755);
+        vi.unstubAllEnvs();
       }
-      expect(reader.service.availability()).toEqual({ state: "ready" });
-      expect(reader.service.count([ALPHA.id])).toBe(saved);
-      vi.unstubAllEnvs();
     },
   );
 
