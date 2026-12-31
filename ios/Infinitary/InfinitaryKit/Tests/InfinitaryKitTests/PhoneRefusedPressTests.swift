@@ -14,7 +14,13 @@ import Testing
         private let home = PhoneSampleHome(), socket: PhoneSampleSocket
         /// The cards it holds as the choice arrives.
         var newest: [PhoneJSON] = []
+        private var pushes = 0
         init() { socket = home.connect() }
+
+        func push(_ cards: [PhoneJSON]) throws {
+            pushes += 1
+            say(["t": "push", "seq": pushes, "channel": "inf:cards", "payload": try PhoneJSON.array(cards).foundation])
+        }
 
         private func say(_ frame: [String: Any]) {
             socket.deliver(String(decoding: (try? JSONSerialization.data(withJSONObject: frame)) ?? Data(), as: UTF8.self))
@@ -23,7 +29,7 @@ import Testing
             guard case .string(let text) = message,
                   let frame = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return }
             if frame["channel"] as? String == PhoneCardRequest.act.rawValue {
-                say(["t": "push", "seq": 1, "channel": "inf:cards", "payload": try PhoneJSON.array(newest).foundation])
+                try push(newest)
                 say(["t": "result", "id": frame["id"] ?? 0, "ok": true, "value": ["refusal": PhoneRefusedPressTests.refusal]])
             } else { try await socket.send(message) }
         }
@@ -44,15 +50,23 @@ import Testing
         session.start()
         defer { session.stop() }
         let deadline = ContinuousClock.now + .seconds(20)
-        while !(session.readsCurrent && !session.cards.isEmpty) {
-            try #require(ContinuousClock.now < deadline, "The phone never read the cards")
-            try await Task.sleep(for: .milliseconds(1))
+        func wait(until ready: () -> Bool) async throws {
+            while !ready() {
+                try #require(ContinuousClock.now < deadline, "The phone never read the cards")
+                try await Task.sleep(for: .milliseconds(1))
+            }
         }
+        try await wait { session.readsCurrent && !session.cards.isEmpty }
+        guard case .object(var fields)? = session.cards.first?.value else { Issue.record("The sample card is no object"); return }
+        let rest = session.cards.dropFirst().map(\.value)
+        // The sample's cards name no opening, which a first mate's computer always does.
+        fields["lifecycleId"] = .string("life-early")
+        fields["offerId"] = .string("offer-early")
+        try computer.push([.object(fields)] + rest)
+        try await wait { session.cards.first?.lifecycleID == "life-early" }
         let card = try #require(session.cards.first)
-        guard case .object(var fields) = card.value else { Issue.record("The sample card is no object"); return }
         fields["offerId"] = .string("offer-late")
         if since == .askedAnew { fields["lifecycleId"] = .string("life-late") }
-        let rest = session.cards.dropFirst().map(\.value)
         computer.newest = since == .gone ? Array(rest) : [.object(fields)] + rest
 
         let press = PhoneIntent.Kind.choose(card: card.id, lifecycle: card.lifecycleID, offer: card.offerID)
