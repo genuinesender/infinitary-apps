@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "Nur übernehmen",
   "listingBringRemoved": "Dateien, die dies aus deiner Kopie entfernt",
   "listingBringShareButton": "Übernehmen und teilen",
+  "listingBringShareHeading": "„{button}“ veröffentlicht dies auf GitHub, für alle lesbar",
   "listingBringTitle": "Änderungen in {name} übernehmen",
   "listingPublishButton": "Öffentlich teilen",
   "listingShareAlready": "Eine Aufgabe bereitet das schon vor.",

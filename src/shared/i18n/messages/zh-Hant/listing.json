@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "只併入變更",
   "listingBringRemoved": "會從你的副本中去掉的檔案",
   "listingBringShareButton": "併入並分享",
+  "listingBringShareHeading": "按下「{button}」會發布到 GitHub，任何人都能閱讀",
   "listingBringTitle": "將變更併入 {name}",
   "listingPublishButton": "公開分享",
   "listingShareAlready": "已有任務在準備分享。",

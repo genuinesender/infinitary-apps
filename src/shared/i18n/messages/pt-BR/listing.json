@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "Só trazer mudanças",
   "listingBringRemoved": "Arquivos que isto tira da sua cópia",
   "listingBringShareButton": "Trazer e compartilhar",
+  "listingBringShareHeading": "“{button}” publica isto no GitHub, para qualquer pessoa ler",
   "listingBringTitle": "Trazer mudanças para {name}",
   "listingPublishButton": "Compartilhar publicamente",
   "listingShareAlready": "Uma tarefa já está preparando isto.",

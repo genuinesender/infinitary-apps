@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "إدخال التغييرات فقط",
   "listingBringRemoved": "ملفات يزيلها هذا من نسختك",
   "listingBringShareButton": "إدخال التغييرات والمشاركة",
+  "listingBringShareHeading": "زر «{button}» ينشر هذا على GitHub ليقرأه أي شخص",
   "listingBringTitle": "إدخال التغييرات في {name}",
   "listingPublishButton": "مشاركة علنية",
   "listingShareAlready": "ثمة مهمة تجهّز هذا بالفعل.",

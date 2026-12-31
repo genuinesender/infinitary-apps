@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "Только перенести",
   "listingBringRemoved": "Файлы, которые это уберёт из вашей копии",
   "listingBringShareButton": "Перенести и поделиться",
+  "listingBringShareHeading": "«{button}» опубликует это на GitHub, где прочитать сможет любой",
   "listingBringTitle": "Перенести изменения: {name}",
   "listingPublishButton": "Поделиться публично",
   "listingShareAlready": "Одна из задач уже это готовит.",

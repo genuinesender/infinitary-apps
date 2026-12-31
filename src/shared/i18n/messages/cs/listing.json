@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "Jen převzít změny",
   "listingBringRemoved": "Soubory, které to z vaší kopie odebere",
   "listingBringShareButton": "Převzít změny a sdílet",
+  "listingBringShareHeading": "„{button}“ to zveřejní na GitHubu, kde si to může přečíst kdokoli",
   "listingBringTitle": "Převzít změny: {name}",
   "listingPublishButton": "Zveřejnit pro ostatní",
   "listingShareAlready": "Na přípravě už pracuje jiný úkol.",

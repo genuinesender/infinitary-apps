@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "Intégrer seulement",
   "listingBringRemoved": "Fichiers que ceci retire de votre copie",
   "listingBringShareButton": "Intégrer et partager",
+  "listingBringShareHeading": "« {button} » publie ceci sur GitHub, lisible par tous",
   "listingBringTitle": "Intégrer des changements dans {name}",
   "listingPublishButton": "Partager publiquement",
   "listingShareAlready": "Une tâche prépare déjà ce partage.",

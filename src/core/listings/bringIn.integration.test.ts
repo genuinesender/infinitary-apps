@@ -295,6 +295,7 @@ describe("one card with both choices", () => {
     expect(html.split("Note the missing daylight time, by ana-r")).toHaveLength(2);
     // Their own file is drawn whole above, and only what follows goes out.
     const [, goesOut] = html.split("data-inf-call-share");
+    expect(goesOut).toContain("Bring it in and share publishes this on GitHub");
     expect(goesOut).toContain("1.0.1, after 1.0.0");
     expect(goesOut).not.toContain(KEPT.slice(3));
 

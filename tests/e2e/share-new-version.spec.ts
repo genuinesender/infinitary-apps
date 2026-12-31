@@ -243,16 +243,12 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
         await toLeftOut();
         await regionShot(shownCard(page, title), evidence("after-bring-and-share-card-end.png"));
         await heroShot(app, page, {
-          region: brought.getByText(BRING_WORDS.panel),
-          anchors: [
-            brought.getByText(m.listingBringHeading(), { exact: true }),
-            brought.getByText(VERSION_WORDS.clash),
-            brought.getByText(m.listingStripGithubBy({ words: README, by: "ana-r" })),
-          ],
+          region: brought,
+          anchors: [shownCard(page, title).getByText(title, { exact: true }).first()],
           name: "bring-shared-changes",
           dir: evidence(""),
           ready: () =>
-            brought.evaluate((one) => one.scrollIntoView({ block: "start", behavior: "instant" })),
+            brought.evaluate((one) => one.scrollIntoView({ block: "center", behavior: "instant" })),
         });
         await resizeWindow(app, page, { width: 1280, height: 900 });
       },

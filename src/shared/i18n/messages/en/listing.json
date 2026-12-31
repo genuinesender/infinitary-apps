@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "Bring it in only",
   "listingBringRemoved": "Files this takes out of yours",
   "listingBringShareButton": "Bring it in and share",
+  "listingBringShareHeading": "{button} publishes this on GitHub, for anyone to read",
   "listingBringTitle": "Bring changes into {name}",
   "listingPublishButton": "Share it publicly",
   "listingShareAlready": "A task is already getting this ready.",

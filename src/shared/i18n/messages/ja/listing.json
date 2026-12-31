@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "取り込むだけ",
   "listingBringRemoved": "あなたのコピーから外れるファイル",
   "listingBringShareButton": "取り込んで共有",
+  "listingBringShareHeading": "「{button}」を押すと GitHub に公開され、誰でも読めます",
   "listingBringTitle": "{name} に変更を取り込む",
   "listingPublishButton": "公開して共有",
   "listingShareAlready": "すでにタスクが準備しています。",

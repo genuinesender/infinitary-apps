@@ -14,6 +14,7 @@ import {
   type VersionFacts,
 } from "@shared/listingShare";
 import { PANEL_PREVIEW_THEMES, panelPreviewFile } from "@shared/panelPreviewFiles";
+import { shareWords } from "@shared/vocabulary";
 import { escapeCardText } from "../orchestrator/cardText";
 import { askedLines } from "../plugins/consentWords";
 import { stagedIn } from "./bringBasis";
@@ -95,9 +96,15 @@ async function publishStrip(share: ShareAskFacts): Promise<string> {
     ),
   );
   const listed = listingStrip(share);
+  // Beside a bringing the card has a second button, which publishes nothing.
+  const publishes = back
+    ? m.listingStripBackHeading()
+    : share.bring
+      ? m.listingBringShareHeading({ button: shareWords(share) })
+      : m.listingStripHeading();
   return [
     '<div class="inf-call" data-inf-call="write" data-inf-call-share>',
-    `<div class="inf-call-k">${escapeCardText(back ? m.listingStripBackHeading() : m.listingStripHeading())}</div>`,
+    `<div class="inf-call-k">${escapeCardText(publishes)}</div>`,
     '<dl class="inf-grants">',
     ...rows.map(
       ([label, value]) => `<dt>${escapeCardText(label)}</dt><dd>${escapeCardText(value)}</dd>`,

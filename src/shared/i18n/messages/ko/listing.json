@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "가져오기만",
   "listingBringRemoved": "내 사본에서 빠지는 파일",
   "listingBringShareButton": "가져와서 공유",
+  "listingBringShareHeading": "“{button}”를 누르면 GitHub에 게시되어 누구나 읽을 수 있어요",
   "listingBringTitle": "{name}에 변경 가져오기",
   "listingPublishButton": "공개로 공유",
   "listingShareAlready": "이미 다른 작업이 준비하고 있어요.",

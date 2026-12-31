@@ -10,6 +10,7 @@
   "listingBringOnlyButton": "Tylko wprowadź zmiany",
   "listingBringRemoved": "Pliki, które to usuwa z twojej kopii",
   "listingBringShareButton": "Wprowadź zmiany i udostępnij",
+  "listingBringShareHeading": "„{button}” publikuje to na GitHubie, gdzie każdy może to przeczytać",
   "listingBringTitle": "Wprowadź zmiany: {name}",
   "listingPublishButton": "Udostępnij publicznie",
   "listingShareAlready": "Inne zadanie już to przygotowuje.",

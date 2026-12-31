@@ -201,6 +201,7 @@ What others wrote on GitHub, files and commit messages alike, is data to the cre
 **Both choices on one card.**
 Once the bringing is kept, `version` starts from the person's own copy as it will be, and the version's draft carries the bringing (`withBrought`, `src/core/listings/bringBasis.ts`).
 The card then has two sending actions, the only card that may: "Bring it in and share", which brings the changes in and then publishes, and "Bring it in only".
+The block of what goes public opens with the name of the button that publishes it, since the other publishes nothing.
 With nothing to share beside it, or no version drafted, the one action is "Bring it in".
 A version whose bringing was drafted again, or whose own copy moved, is refused at the click and drafted again.
 
