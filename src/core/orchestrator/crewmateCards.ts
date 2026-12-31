@@ -17,6 +17,7 @@ import { CONTRIBUTION_MERGE_REFUSAL } from "@shared/contributions";
 import { forgePlace } from "@shared/forge";
 import { fixedHoldWords, softHoldWords } from "@shared/holds";
 import { saidMark } from "@shared/i18n/said";
+import { SHARE_COMMAND } from "@shared/listingShare";
 import { checksLeftOut, runWithCarried, type ValidationScenario } from "@shared/liveValidation";
 import { mergeActionsOf } from "@shared/mergeHeld";
 import type { MergeReview } from "@shared/mergeReview";
@@ -887,7 +888,12 @@ export class CrewmateCards {
     const writes = (input.actions ?? []).flatMap((action) => requestWriteEffectOf(action) ?? []);
     if (writes.length > 0) {
       const asks = writes.map(({ ask }) => this.writeAskOf(task.id, ask));
-      if ((writes.length > 1 && !oneBringing(asks)) || settles(input.actions)) {
+      const lone = writes.length === 1 || oneBringing(asks);
+      if (!lone && !settles(input.actions) && asks.every((ask) => shareIn(ask) !== undefined))
+        throw new Error(
+          `Card refused: two sends on one card are the two choices of one bringing, so both come from the same bring-draft: its own ask, and the ask of a version started after it. Start the version again with ${SHARE_COMMAND} version, which builds on the newest bring-draft, draft it, and name those two asks.`,
+        );
+      if (!lone || settles(input.actions)) {
         throw new Error(
           "Card refused: a card that asks to send a write asks for exactly one, and carries no merge or discard.",
         );

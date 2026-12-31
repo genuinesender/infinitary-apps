@@ -155,6 +155,30 @@ describe("bringing changes into a panel", () => {
     expect(shared).not.toContain(KEPT);
   });
 
+  it("tells no bringing as the person's own change, after a second one either", async () => {
+    await shareTheClock(world);
+    edit(own("panel.tsx"), FASTER);
+    await turn(REPORT);
+    onGitHub({ "panel.tsx": theirPanel(ZONE_NOTE) }, "Note the missing daylight time");
+    expect((await click(world, await draft((await start()).folder))).ok).toBe(true);
+    onGitHub({ "README.md": "# Tokyo clock\n" }, "Say what it is");
+    const again = await start("again");
+    expect(again.notSharedYet?.changes).toEqual([REPORT]);
+    const second = await draft(again.folder);
+    expect(second.refused, second.text).toBeUndefined();
+    // Built on the second bringing before its click, and once more after it.
+    const told = async (name: string) => {
+      const said = await world.share.version({ folder: join(world.root, name), item: CLOCK.id });
+      expect(said.refused, said.text).toBeUndefined();
+      const { changes } = (said.data as { changedInTheirs: { changes: { words: string }[] } })
+        .changedInTheirs;
+      return changes.map(({ words }) => words);
+    };
+    expect(await told("next")).toEqual([REPORT]);
+    expect((await click(world, second)).ok).toBe(true);
+    expect(await told("later")).toEqual([REPORT]);
+  });
+
   it("is in step after a change only GitHub had, whichever window looks", async () => {
     await shareTheClock(world);
     onGitHub({ "panel.tsx": theirPanel(ZONE_NOTE) }, "Note the missing daylight time");

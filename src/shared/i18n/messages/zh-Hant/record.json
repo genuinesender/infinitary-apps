@@ -525,6 +525,8 @@
   "recordNoteAwayCopyBackSaved": "{computer} 已恢復：它已停止執行這項任務，留在那裡的工作副本仍保留在那裡；其中從未合併的內容已{here}儲存到 {ref}",
   "recordNoteAwayCopyRemovedNothing": "這項任務留在 {computer} 上的工作副本已在那裡刪除；其中沒有從未合併的內容",
   "recordNoteAwayCopyRemovedSaved": "這項任務留在 {computer} 上的工作副本已在那裡刪除；其中從未合併的內容仍{here}儲存在 {ref}",
+  "recordNoteBringRefused": "未能將 GitHub 上的變更併入船長自己的 {item}：{why}",
+  "recordNoteBringStopped": "將 GitHub 上的變更併入船長自己的 {item} 時中途停止（{why}）。完成它不需要再次點選。",
   "recordNoteBroughtIn": "已將 GitHub 上的變更併入船長自己的 {item}",
   "recordNoteCopyKeptMounts": "工作副本已保留：{why}",
   "recordNoteCrewAnotherComputer": "另一台電腦",

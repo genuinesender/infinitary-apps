@@ -544,6 +544,8 @@
   "recordNoteAwayCopyBackSaved": "{computer} is back: it stopped running this task, and the working copy it left there stays there; what it held that never merged is saved {here} at {ref}",
   "recordNoteAwayCopyRemovedNothing": "The working copy this task left on {computer} is removed there; it held nothing that never merged",
   "recordNoteAwayCopyRemovedSaved": "The working copy this task left on {computer} is removed there; what it held that never merged stays saved {here} at {ref}",
+  "recordNoteBringRefused": "Bringing GitHub's changes into the captain's own {item} did not go through: {why}",
+  "recordNoteBringStopped": "Bringing GitHub's changes into the captain's own {item} stopped partway ({why}). Finishing it needs no new click.",
   "recordNoteBroughtIn": "Brought what changed on GitHub into the captain's own {item}",
   "recordNoteCopyKeptMounts": "working copy kept: {why}",
   "recordNoteCrewAnotherComputer": "another computer",

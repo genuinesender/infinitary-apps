@@ -563,6 +563,8 @@
   "recordNoteAwayCopyBackSaved": "{computer} voltou: parou de rodar esta tarefa, e a cópia de trabalho que ficou lá continua lá; o que ela tinha sem mesclar está salvo {here} em {ref}",
   "recordNoteAwayCopyRemovedNothing": "A cópia de trabalho que esta tarefa deixou em {computer} foi removida de lá; ela não tinha nada sem mesclar",
   "recordNoteAwayCopyRemovedSaved": "A cópia de trabalho que esta tarefa deixou em {computer} foi removida de lá; o que ela tinha sem mesclar continua salvo {here} em {ref}",
+  "recordNoteBringRefused": "O que mudou no GitHub não foi trazido para a cópia do capitão de {item}: {why}",
+  "recordNoteBringStopped": "A inclusão do que mudou no GitHub na cópia do capitão de {item} parou no meio ({why}). Concluí-la não exige outro clique.",
   "recordNoteBroughtIn": "O que mudou no GitHub foi trazido para a cópia do capitão de {item}",
   "recordNoteCopyKeptMounts": "cópia de trabalho mantida: {why}",
   "recordNoteCrewAnotherComputer": "outro computador",

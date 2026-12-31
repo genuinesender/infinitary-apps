@@ -189,8 +189,9 @@ What others wrote on GitHub, files and commit messages alike, is data to the cre
 **What the click writes** (`SharedCopies.bringIn`, `src/core/listings/bringClick.ts`):
 
 - The person's own copy becomes the files the card held,
-  in one commit of the personal workspace,
-  beside no other git write of it and never while a task builds that item (`PersonalExtensions.changeOwn`).
+  in one commit of the personal workspace and beside no other git write of it (`PersonalExtensions.changeOwn`).
+  A panel is never changed while a task builds it.
+  A runbook has no such check: only the comparison with the files the card was drawn from guards it.
 - The link's shared state moves to the GitHub commit that was read, and the saved state of the person's own gains the same change and nothing else.
   So Mine stops saying the shared copy is ahead at once, and still says what is only theirs.
   Where the card's words leave part of GitHub's change out of the person's own,
@@ -206,10 +207,15 @@ Once the bringing is kept, `version` starts from the person's own copy as it wil
 The card then has two sending actions, the only card that may: "Bring it in and share", which brings the changes in and then publishes, and "Bring it in only".
 The block of what goes public opens with the name of the button that publishes it, since the other publishes nothing.
 With nothing to share beside it, or no version drafted, the one action is "Bring it in".
-A version whose bringing was drafted again, or whose own copy moved, is refused at the click and drafted again.
+A card that pairs a bringing with a version of another one is refused as it is shown (`oneBringing`,
+`src/core/orchestrator/shareAsks.ts`),
+so the version is started and drafted again on the newest bringing.
+Such a version alone on its card still goes through while the person's own copy and the link are as they were, and is refused at the click once either moved.
 
 **Stopped partway**, the click is finished by running it again: a file is as it was or as it becomes, never half written, and the commit already made is found by its files.
+When the person changed their copy in between, that work stays, and the crewmate hears that some files may already hold GitHub's changes.
 The bringing comes first, so a version that could not be published after it leaves the changes in and says so.
+Bring it in only sends nothing, so its line in the task's record and its crewmate's wake speak of the person's own copy and never of a send.
 
 ## The command
 
@@ -397,6 +403,7 @@ Integration, with GitHub played by `tests/helpers/shareGitHub.ts`: real bare rep
   a clash and an altered file told in words,
   what it newly asks for,
   code that would run in the app,
+  a second bringing,
   a copy that changed since the card,
   and one card's two choices.
 - `src/core/listings/sharedCopies.integration.test.ts`:
@@ -417,17 +424,19 @@ unreadable ones included.
 over every mix of edits each side makes to two places of a file and every mix of whole files:
 a change kept to themself never appears in a version,
 and a change made on GitHub is lost only when the draft is refused or its card names the file.
-`src/core/listings/bringRules.bounded.integration.test.ts` checks, over every mix of edits each side makes to two places of a file and every mix of whole files,
+`src/core/listings/bringRules.bounded.integration.test.ts` checks, over every mix of edits each side makes to two places of a file,
+and of whole files that the person, kept or not yet shared, or GitHub added, replaced or removed,
 with a crewmate that takes the app's result, undoes GitHub's side or undoes the person's:
 nothing of either side is lost unless the card names the file,
-a change kept to themself stays in their own copy and out of the version on the same card,
-and the click leaves exactly what the card held.
+the click leaves exactly what the card held and Mine then calls theirs only what they never shared,
+and a version started after that click holds nothing kept to themself and all of GitHub's but what it says the person changed.
 `src/core/listings/bringStopped.bounded.integration.test.ts` stops the click before and after each step of its write, for both choices, and finishes it after a restart.
 
 Unit:
 
 - `src/core/listings/previewPng.test.ts`: the picture's own colors, size and limits, and that it carries nothing but pixels.
-- `src/core/orchestrator/shareClick.test.ts`: the button, the tick, a press on an older draft, and a share cut by a quit.
+- `src/core/orchestrator/shareClick.test.ts`: the button, the tick, a press on an older draft, a share cut by a quit, and what bringing it in only is said to have come to.
+- `src/core/connection/mineItemsCompatibility.test.ts`: Mine's items for a window from before their newest fields.
 - `src/core/listings/shareFromApp.test.ts`: one task for an item, a take back, the runbook off, an item that is not theirs.
 - `src/core/listings/madeItems.test.ts`: whose a listing is, over every mix of kind, id, author, sign-in and withdrawal, and what the open task was asked for.
 - `src/core/axi/shareCommands.test.ts`: a slow draft's answer, read by the next command.

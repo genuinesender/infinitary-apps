@@ -525,6 +525,8 @@
   "recordNoteAwayCopyBackSaved": "{computer} đã trở lại: máy không còn chạy tác vụ này, và bản sao làm việc để lại ở đó vẫn ở đó; phần chưa từng được gộp đã được lưu {here} tại {ref}",
   "recordNoteAwayCopyRemovedNothing": "Bản sao làm việc mà tác vụ này để lại trên {computer} đã bị xóa ở đó; nó không chứa gì chưa được gộp",
   "recordNoteAwayCopyRemovedSaved": "Bản sao làm việc mà tác vụ này để lại trên {computer} đã bị xóa ở đó; phần chưa từng được gộp vẫn được lưu {here} tại {ref}",
+  "recordNoteBringRefused": "Chưa đưa được những gì thay đổi trên GitHub vào bản riêng {item} của thuyền trưởng: {why}",
+  "recordNoteBringStopped": "Việc đưa những gì thay đổi trên GitHub vào bản riêng {item} của thuyền trưởng đã dừng giữa chừng ({why}). Hoàn tất việc này không cần nhấn lại.",
   "recordNoteBroughtIn": "Đã đưa những gì thay đổi trên GitHub vào bản riêng {item} của thuyền trưởng",
   "recordNoteCopyKeptMounts": "đã giữ lại bản sao làm việc: {why}",
   "recordNoteCrewAnotherComputer": "một máy tính khác",

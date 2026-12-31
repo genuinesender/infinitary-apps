@@ -13,7 +13,7 @@ import {
   swap,
   ZONE_NOTE,
 } from "../../../tests/helpers/sharedClock";
-import { type ShareWorld, shareWorld } from "../../../tests/helpers/shareTask";
+import { type ShareWorld, shareWorld, TASK } from "../../../tests/helpers/shareTask";
 import { commitWorkspace } from "../personal/liveWorkspace";
 import { git } from "../workspace/git";
 
@@ -134,7 +134,12 @@ async function quitAt(
   void click(world, answers[choice]);
   await reached;
   quit.counts = false;
-  return shareWorld(world);
+  const again = shareWorld(world);
+  // As the app does at its start (`tellCutShares`).
+  const outcome = { kind: "unknown" as const, why: "the app closed" };
+  const ask = String((answers[choice].data as { ask: string }).ask);
+  again.tasks.delivery.recordWriteAskOutcome(TASK, ask, outcome);
+  return again;
 }
 
 async function endsAsTheCardHeld({ bring }: Carded, world: ShareWorld, choice: Choice) {
@@ -195,6 +200,9 @@ describe("a yes to bring changes in, cut off by a quit", () => {
     const finished = await again.share.finish();
     expect(finished.refused).toBe("refused");
     expect(finished.text).toContain("changed since the card was shown");
+    // GitHub's removal is in their copy already, so nothing may say that none of it came in.
+    expect(existsSync(own(again, "notes.md"))).toBe(false);
+    expect(finished.text).toContain("may already hold GitHub's changes");
     expect(readFileSync(own(again, "panel.tsx"), "utf8")).toBe(mine);
     expect(again.hub.git(HOME, "log", "-1", "--format=%s", "main")).toBe("Say more of the clock");
   });

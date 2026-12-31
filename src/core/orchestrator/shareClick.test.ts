@@ -1,5 +1,5 @@
 import type { BringFacts, DraftListing } from "@shared/listingShare";
-import type { ForgeWriteAsk } from "@shared/writeAsk";
+import type { ForgeWriteAsk, WriteAskOutcome } from "@shared/writeAsk";
 import { describe, expect, it, vi } from "vitest";
 import {
   fakeCrewmate,
@@ -10,7 +10,9 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import { CardChoiceUnavailableError } from "./cardActions";
+import { DELIVERY_WORDS } from "./deliveryWakes";
 import type { WriteAskSent } from "./githubGateway";
+import { writeAnsweredFacts, writeSentLine } from "./integrationAsks";
 
 /**
  * The click on a share's card (the approved registry plan, part
@@ -244,8 +246,36 @@ describe("a card that brings changes in", () => {
       [ASK, ONLY],
       [ONLY, { ...ONLY, id: "ask-bring-again" }],
     ])
-      await expect(shown(pair)).rejects.toThrow("asks for exactly one");
+      await expect(shown(pair)).rejects.toThrow("both come from the same bring-draft");
   });
+
+  // Its review: nothing is sent, so neither the timeline nor its crewmate hears of a send.
+  it.each([
+    [
+      { kind: "answered", status: 200, requestId: null },
+      "Brought what changed on GitHub into the captain's own tokyo-clock",
+      "went through, once. The captain's own copy holds GitHub's changes now. Nothing was published.",
+    ],
+    [
+      { kind: "unknown", why: "the disk is full" },
+      "Bringing GitHub's changes into the captain's own tokyo-clock stopped partway (the disk is full). Finishing it needs no new click.",
+      "stopped partway: the disk is full. Run infinitary-share-axi finish: it goes on from where it stopped, brings nothing in twice and needs no new click.",
+    ],
+    [
+      { kind: "refused", why: "the captain's own copy changed since the card was shown" },
+      "Bringing GitHub's changes into the captain's own tokyo-clock did not go through: the captain's own copy changed since the card was shown",
+      "did not bring GitHub's changes in: the captain's own copy changed since the card was shown. To ask again, run infinitary-share-axi bring and show its new card.",
+    ],
+  ] satisfies [WriteAskOutcome, string, string][])(
+    "says what bringing it in only came to: %j",
+    (outcome, line, heard) => {
+      const sent = { ok: false, ask: ONLY, call: "bring-in tokyo-clock", place: "GitHub", outcome };
+      expect(writeSentLine(sent)).toBe(line);
+      expect(DELIVERY_WORDS["write-answered"](writeAnsweredFacts(ONLY.id, sent), {})).toBe(
+        `[fm-op] the captain's click on ask ask-bring (bring-in tokyo-clock) ${heard}`,
+      );
+    },
+  );
 });
 
 describe("a share the app quit in the middle of", () => {

@@ -544,6 +544,8 @@
   "recordNoteAwayCopyBackSaved": "{computer} ist zurück: Der Computer führt diese Aufgabe nicht mehr aus, und die dort hinterlassene Arbeitskopie bleibt dort; was sie an nie Zusammengeführtem enthielt, ist {here} unter {ref} gespeichert",
   "recordNoteAwayCopyRemovedNothing": "Die Arbeitskopie, die diese Aufgabe auf {computer} hinterließ, ist dort entfernt; sie enthielt nichts, was nie zusammengeführt wurde",
   "recordNoteAwayCopyRemovedSaved": "Die Arbeitskopie, die diese Aufgabe auf {computer} hinterließ, ist dort entfernt; was sie an nie Zusammengeführtem enthielt, bleibt {here} unter {ref} gespeichert",
+  "recordNoteBringRefused": "Die Änderungen von GitHub wurden nicht in die eigene Kopie des Kapitäns von {item} übernommen: {why}",
+  "recordNoteBringStopped": "Das Übernehmen der Änderungen von GitHub in die eigene Kopie des Kapitäns von {item} wurde unterwegs unterbrochen ({why}). Zum Abschließen ist kein neuer Klick nötig.",
   "recordNoteBroughtIn": "Änderungen von GitHub in die eigene Kopie des Kapitäns von {item} übernommen",
   "recordNoteCopyKeptMounts": "Arbeitskopie behalten: {why}",
   "recordNoteCrewAnotherComputer": "einem anderen Computer",

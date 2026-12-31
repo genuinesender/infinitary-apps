@@ -41,7 +41,11 @@ export function withBrought<B extends Basis>(
     from: { ...from, state: { commit: from.state.commit, ...bring.to } },
     linked: {
       ...linked,
-      own: { commit: linked.own.commit, ...bring.saved },
+      own: {
+        commit: linked.own.commit,
+        ...bring.saved,
+        ...(linked.own.brought ? { brought: linked.own.brought } : {}),
+      },
       kept: [...linked.kept, ...(bring.kept ?? [])],
     },
     bring,

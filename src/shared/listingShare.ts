@@ -12,6 +12,11 @@ import type { CopyChange } from "./sharedCopies";
 /** The command a crewmate drafts, follows and finishes a share with. */
 export const SHARE_COMMAND = "infinitary-share-axi";
 
+/** What a click that only brings GitHub's changes in did, as its crewmate hears it. */
+// i18n-exempt: served to the crewmate as a command's answer and a wake
+export const BROUGHT_IN =
+  "The captain's own copy holds GitHub's changes now. Nothing was published.";
+
 /** The built-in runbook whose skill guides that crewmate. */
 export const SHARE_RUNBOOK_ID = "share";
 

@@ -1,7 +1,7 @@
 import type { Card } from "@shared/cards";
 import { englishOf, type Said, said } from "@shared/i18n/said";
 import type { IntegrationApprovalChoice, IntegrationRule } from "@shared/integrations";
-import { SHARE_COMMAND } from "@shared/listingShare";
+import { SHARE_COMMAND, type ShareAskFacts } from "@shared/listingShare";
 import { spansLeftOut } from "@shared/outsideData";
 import {
   APPROVAL_ROW_LIMIT,
@@ -722,9 +722,7 @@ export function writeSentSaid(sent: WriteAskSent): Said {
     return said("feedBuildRowNotFiled", { title });
   const { place } = sent;
   const share = shareIn(sent.ask);
-  // A bringing went nowhere outside, so its line never says it was sent.
-  if (share?.change === "bring" && sent.outcome.kind === "answered")
-    return said("recordNoteBroughtIn", { item: share.bring?.item.id ?? share.listing.id });
+  if (share?.change === "bring") return bringSaid(share, sent.outcome);
   const call = title;
   switch (sent.outcome.kind) {
     case "answered":
@@ -749,6 +747,18 @@ export function writeSentSaid(sent: WriteAskSent): Said {
     default:
       return said("recordNoteMergeWriteRefused", { call, why: spansLeftOut(sent.outcome.why) });
   }
+}
+
+/** The line of a click that only brings changes in: nothing leaves this computer, so none says it was sent. */
+function bringSaid(share: ShareAskFacts, outcome: WriteAskSent["outcome"]): Said {
+  const item = share.bring?.item.id ?? share.listing.id;
+  if (outcome.kind === "unknown" || outcome.kind === "refused") {
+    const why = spansLeftOut(outcome.why);
+    return outcome.kind === "unknown"
+      ? said("recordNoteBringStopped", { item, why })
+      : said("recordNoteBringRefused", { item, why });
+  }
+  return said("recordNoteBroughtIn", { item });
 }
 
 /** A crewmate's integration asks of a task the captain has not answered, oldest first. */
@@ -974,7 +984,10 @@ export function writeAnsweredFacts(askId: string, sent: WriteAskSent): WriteAnsw
     ...(sent.answer !== undefined ? { answer: sent.answer } : {}),
     ...(sent.ask && "share" in sent.ask && sent.ask.share
       ? // i18n-exempt: a command line for the crewmate
-        { finish: `${SHARE_COMMAND} finish` }
+        {
+          finish: `${SHARE_COMMAND} finish`,
+          ...(sent.ask.share.change === "bring" ? { again: `${SHARE_COMMAND} bring` } : {}),
+        }
       : {}),
     ...(sent.allowance ? { allowed: sent.allowance.words } : {}),
     ...(sent.ask?.kind === "web" ? { web: true as const } : {}),

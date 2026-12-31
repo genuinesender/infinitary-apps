@@ -582,6 +582,8 @@
   "recordNoteAwayCopyBackSaved": "{computer} je zpět: tento úkol už nespouští a pracovní kopie, kterou tam nechal, tam zůstává; co v ní nikdy nebylo sloučeno, je uloženo {here} v {ref}",
   "recordNoteAwayCopyRemovedNothing": "Pracovní kopie, kterou tento úkol nechal na {computer}, je tam odstraněna; nebylo v ní nic nesloučeného",
   "recordNoteAwayCopyRemovedSaved": "Pracovní kopie, kterou tento úkol nechal na {computer}, je tam odstraněna; co v ní nikdy nebylo sloučeno, zůstává uloženo {here} v {ref}",
+  "recordNoteBringRefused": "Změny z GitHubu nebyly převzaty do kapitánovy vlastní kopie {item}: {why}",
+  "recordNoteBringStopped": "Přebírání změn z GitHubu do kapitánovy vlastní kopie {item} se zastavilo v půli ({why}). K dokončení není potřeba nové kliknutí.",
   "recordNoteBroughtIn": "Změny z GitHubu převzaty do kapitánovy vlastní kopie {item}",
   "recordNoteCopyKeptMounts": "pracovní kopie zachována: {why}",
   "recordNoteCrewAnotherComputer": "jiný počítač",

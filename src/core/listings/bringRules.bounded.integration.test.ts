@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -16,8 +16,9 @@ import { commitWorkspace } from "../personal/liveWorkspace";
 /**
  * What bringing GitHub's changes in holds to, over every mix of what the
  * person kept to themself, changed since and never shared, and what GitHub
- * changed, at two places of a file, side by side and apart, and over what a
- * crewmate may make of each. From the approved plan: "a change kept to
+ * changed, at two places of a file, side by side and apart, and of whole files
+ * either side added, replaced or removed, and over what a crewmate may make of
+ * each. From the approved plan: "a change kept to
  * yourself never appears in a version", "a change made on GitHub is never lost
  * without the card naming it", "Nothing is picked silently", and "Afterwards
  * the line in Mine is right without another press". What must hold is worked
@@ -191,6 +192,129 @@ it.each([true, false].flatMap((apart) => MAKES.map((makes) => ({ apart, makes })
     for (const [path, one] of CASES) {
       const holds = one.some(({ kept }, place) => kept && made[path]?.includes(line.kept(place)));
       judge(path, holds && !stopped.has(path) && "holds a kept line, and no version is stopped");
+    }
+    expect(wrong).toEqual([]);
+  },
+);
+
+/** A whole file as one side has it, or no file. */
+type Whole = "one" | "two" | "three" | "four" | undefined;
+type Stood = { first: Whole; kept: Whole; own: Whole; github: Whole };
+
+const WHOLES = new Map<string, Stood>(
+  ([undefined, "one"] as const).flatMap((first) =>
+    ([undefined, "one", "two"] as const).flatMap((kept) =>
+      ([undefined, "one", "two", "three"] as const).flatMap((own) =>
+        ([undefined, "one", "two", "four"] as const).map((github): [string, Stood] => [
+          `whole-${[first, kept, own, github].map((one) => one ?? "none").join("-")}.txt`,
+          { first, kept, own, github },
+        ]),
+      ),
+    ),
+  ),
+);
+
+/** Both sides put together: the one that moved, or a clash where each made something else of it. */
+const together = ({ first, own, github }: Stood): Whole | "clash" => {
+  if (github === first || github === own) return own;
+  return own === first ? github : "clash";
+};
+
+it.each(MAKES)(
+  "loses no whole file in silence, and none kept private goes out: files %s",
+  async (makes) => {
+    const world = shareWorld();
+    const own = (path: string) => join(world.workspace, CLOCK.id, path);
+    const write = (side: keyof Stood, to = own) => {
+      for (const [path, one] of WHOLES)
+        if (one[side] === undefined) rmSync(to(path), { force: true });
+        else writeFileSync(to(path), `${one[side]}\n`);
+    };
+    const held = (path: string) => (existsSync(path) ? read(path).trim() : undefined);
+    const wrong: string[] = [];
+    const judge = (path: string, why: string | false) => {
+      if (why) wrong.push(`${path}: ${why}`);
+    };
+    const named = (words = "") => new Set(words.match(/whole-[a-z-]+\.txt/g));
+    const side = (which: keyof Stood) =>
+      [...WHOLES].map(([path, one]) => [path, one[which] === undefined ? null : `${one[which]}\n`]);
+
+    await shareTheClock(world, Object.fromEntries(side("first").filter(([, text]) => text)));
+    write("kept");
+    await commitWorkspace(world.workspace, "Files of my own.");
+    const seen = (await world.copies.view(false)).items[0]?.copy?.yours?.seen ?? "";
+    expect(await world.copies.change({ act: "keep", item: CLOCK, seen })).toEqual({ done: true });
+    write("own");
+    await commitWorkspace(world.workspace, "Files nobody has yet.");
+    world.hub.commit(HOME, "main", Object.fromEntries(side("github")), "Files of someone else's");
+
+    const started = await world.share.bring({ folder: join(world.root, "bring"), item: CLOCK.id });
+    expect(started.refused, started.text).toBeUndefined();
+    const { folder } = started.data as { folder: string };
+    if (makes !== "as written")
+      write(makes === "GitHub's alone" ? "github" : "own", (path) => join(folder, path));
+    const made = (path: string) => held(join(folder, path));
+    const draft = { folder, item: CLOCK.id, says: ["Files changed."], reach: "Nothing more." };
+    const silent = await world.share.bringDraft({ ...draft, settles: [] });
+    const told = named(silent.text);
+    for (const [path, one] of WHOLES) {
+      const goes = together(one);
+      if (goes === "clash") {
+        judge(path, !told.has(path) && "clashes, and nothing said so");
+        judge(
+          path,
+          makes === "as written" && made(path) !== one.own && "clashes, and is not theirs",
+        );
+      } else {
+        judge(path, makes === "as written" && made(path) !== goes && "is not both sides together");
+        judge(path, made(path) !== goes && !told.has(path) && "loses a side, and nothing said so");
+        judge(path, made(path) === goes && told.has(path) && "loses nothing, and was refused");
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(told.size).toBeGreaterThan(20);
+    const answer = await world.share.bringDraft({
+      ...draft,
+      settles: [...told].map((path) => ({ path, words: `This is how ${path} was settled.` })),
+    });
+    const html = await strip(world, answer);
+    for (const path of told)
+      judge(path, !html.includes(`This is how ${path} was settled.`) && "is not on the card");
+
+    expect((await click(world, answer)).ok).toBe(true);
+    const now = await world.copies.drafting(TASK, undefined, CLOCK.id);
+    const link = world.copies.linkedShare(CLOCK);
+    if (!now?.state || !link?.own) throw new Error("the clock is linked no more");
+    const since = new Set((await world.copies.ownSince(now.place, link.own, now.state))?.files);
+    const next = await world.share.version({ folder: join(world.root, "next"), item: CLOCK.id });
+    expect(next.refused, next.text).toBeUndefined();
+    const version = (next.data as { folder: string }).folder;
+    for (const [path, one] of WHOLES) {
+      const theirs = held(own(path));
+      const starts = held(join(version, path));
+      const unshared = one.own !== one.kept;
+      judge(path, theirs !== made(path) && "is not what the card held");
+      judge(path, !unshared && since.has(path) && "holds nothing unshared, and Mine says it does");
+      judge(
+        path,
+        unshared &&
+          theirs === one.own &&
+          theirs !== one.github &&
+          !since.has(path) &&
+          "holds a file never shared, and Mine calls it level",
+      );
+      // A version may differ from GitHub only by a change of the person's that it is told of.
+      judge(
+        path,
+        starts !== one.github && !since.has(path) && "starts a version unlike GitHub's, unsaid",
+      );
+      judge(
+        path,
+        one.kept !== one.first &&
+          one.kept !== one.github &&
+          starts === one.kept &&
+          "starts a version with a kept file",
+      );
     }
     expect(wrong).toEqual([]);
   },

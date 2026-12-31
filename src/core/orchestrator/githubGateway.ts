@@ -6,8 +6,7 @@ import { CHANGE_REQUEST_HOSTS, changeHostOf, changeRequestKind } from "@shared/f
 import { softHoldWords } from "@shared/holds";
 import { servedNumber } from "@shared/i18n/format";
 import { INTEGRATION_KIND_NAMES, type IntegrationApprovalChoice } from "@shared/integrations";
-import type { BringFacts, ShareAskFacts } from "@shared/listingShare";
-import { shareCall } from "@shared/listingShare";
+import { BROUGHT_IN, type BringFacts, type ShareAskFacts, shareCall } from "@shared/listingShare";
 import type { ValidationForgeWrite } from "@shared/liveValidation";
 import { fencedAnswer } from "@shared/outsideData";
 import { onlyAnswers } from "@shared/routingPolicy";
@@ -1311,9 +1310,7 @@ export class GithubGatewayService {
     try {
       if (share.change === "bring") {
         await bring();
-        // i18n-exempt: served to the crewmate as a write-answered outcome
-        const answer = "The captain's own copy holds GitHub's changes now. Nothing was published.";
-        return done({ kind: "answered", status: 200, requestId: null }, answer);
+        return done({ kind: "answered", status: 200, requestId: null }, BROUGHT_IN);
       }
       const target = this.accountTarget(ask.signIn ?? ask.host);
       if (!sameAskTarget(ask, target, this.accountOf(target)))
@@ -1331,8 +1328,16 @@ export class GithubGatewayService {
     } catch (caught) {
       const why = messageOf(caught);
       const changed = caught instanceof ShareChanged;
-      // Their own copy moved, so nothing was brought in and nothing went out.
-      if (share.bring && changed && !brought) return done({ kind: "refused", why });
+      // Their own copy moved, so nothing went out; what an earlier try of this click wrote stays in it.
+      if (share.bring && changed && !brought)
+        return done({
+          kind: "refused",
+          why:
+            ask.outcome?.kind === "unknown"
+              ? // i18n-exempt: served to the crewmate as the share command's answer
+                `${why}. The first try stopped partway, so some of the captain's own files may already hold GitHub's changes.`
+              : why,
+        });
       // A step that only failed goes on under the same yes.
       if (share.bring && !changed) return done({ kind: "unknown", why });
       if (brought && ask.outcome?.kind !== "unknown" && !github?.wrote)

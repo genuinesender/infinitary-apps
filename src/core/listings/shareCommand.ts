@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
+  BROUGHT_IN,
   type BringFacts,
   type DraftListing,
   SHARE_COMMAND,
@@ -101,6 +102,9 @@ export type ShareHost = Omit<DraftHost, "github"> & {
 
 const FENCE_BYTES = 8;
 
+/** A reason as the end of a sentence, since some are written with their full stop and some without. */
+const ended = (why: string) => why.replace(/\.?$/, ".");
+
 // i18n-exempt: the share command's answers are read by a crewmate, in English
 const SAY = {
   folder: "Name the folder by its full path with --folder.",
@@ -115,15 +119,17 @@ const SAY = {
     `Kept for the captain's click; nothing in their own copy has changed. To offer sharing it as a new version too, run ${SHARE_COMMAND} version --folder <a new folder of yours> --item ${item}, which starts from this, and draft that one. Then emit one card with two actions, whose effects are {"kind":"request_write","ask":"<the version's ask>"} and {"kind":"request_write","ask":"${ask}"}, neither with a label, beside your own Not now. The app draws what the changes do, what it asks for beyond before, the changed files, who made the changes and your --settles words under your own, so repeat none of it.`,
   both: (ask: string, bring: string) =>
     `Kept for the captain's click; nothing has left this computer and nothing in their own copy has changed. Emit one card with two actions, whose effects are {"kind":"request_write","ask":"${ask}"} (brings it in and shares this version) and {"kind":"request_write","ask":"${bring}"} (brings it in only), neither with a label, beside your own Not now. The app draws both under your words, so repeat none of it.`,
-  broughtIn: "The captain's own copy holds GitHub's changes now. Nothing was published.",
+  broughtIn: BROUGHT_IN,
   notBrought: (why: string) =>
-    `Nothing was brought in: ${why} Run ${SHARE_COMMAND} bring again and show its new card to go on.`,
+    `Not brought in: ${ended(why)} Run ${SHARE_COMMAND} bring again and show its new card to go on.`,
   none: "This task has no share, and no --id was given.",
   unsent: "Waiting for the captain's click on your card. Nothing has been sent.",
   running: "The app is publishing it now.",
+  bringing: "The app is bringing GitHub's changes in now.",
   stopped: (why: string) =>
-    `It stopped partway after the captain's click: ${why} Run ${SHARE_COMMAND} finish; it makes nothing twice and needs no new click.`,
-  notSent: (why: string) => `Not published: ${why} Draft it again and show its new card to go on.`,
+    `It stopped partway after the captain's click: ${ended(why)} Run ${SHARE_COMMAND} finish; it makes nothing twice and needs no new click.`,
+  notSent: (why: string) =>
+    `Not published: ${ended(why)} Draft it again and show its new card to go on.`,
   noPull: "GitHub shows no pull request for this listing.",
   listed: "It is live: anyone can add it from the app.",
   takenBack: "It is taken back: nobody can add it from the app any more.",
@@ -359,7 +365,10 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
       const share = held?.ask.share;
       if (held && share && (id === undefined || id === share.listing.id)) {
         const { ask, running, stopped } = held;
-        if (running) return { data: { state: "publishing", note: SAY.running } };
+        if (running)
+          return share.change === "bring"
+            ? { data: { state: "bringing in", note: SAY.bringing } }
+            : { data: { state: "publishing", note: SAY.running } };
         if (stopped) {
           // i18n-exempt: served to the crewmate as the share command's answer
           const why = ask.outcome?.kind === "unknown" ? ask.outcome.why : "the app was closed.";

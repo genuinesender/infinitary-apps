@@ -525,6 +525,8 @@
   "recordNoteAwayCopyBackSaved": "{computer}이(가) 돌아왔습니다: 이 작업 실행을 멈췄고, 그곳에 남긴 작업 사본은 그대로 남아 있습니다. 병합되지 않았던 내용은 {here} {ref}에 저장돼 있습니다",
   "recordNoteAwayCopyRemovedNothing": "이 작업이 {computer}에 남긴 작업 사본을 그곳에서 지웠습니다. 병합되지 않은 내용은 없었습니다",
   "recordNoteAwayCopyRemovedSaved": "이 작업이 {computer}에 남긴 작업 사본을 그곳에서 지웠습니다. 병합되지 않았던 내용은 {here} {ref}에 계속 저장돼 있습니다",
+  "recordNoteBringRefused": "GitHub에서 바뀐 내용을 선장님의 {item} 사본에 가져오지 못했어요: {why}",
+  "recordNoteBringStopped": "GitHub에서 바뀐 내용을 선장님의 {item} 사본에 가져오다가 중간에 멈췄어요 ({why}). 다시 클릭하지 않아도 마칠 수 있어요.",
   "recordNoteBroughtIn": "GitHub에서 바뀐 내용을 선장님의 {item} 사본에 가져왔어요",
   "recordNoteCopyKeptMounts": "작업 사본을 남겨 뒀어요: {why}",
   "recordNoteCrewAnotherComputer": "다른 컴퓨터",

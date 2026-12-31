@@ -582,6 +582,8 @@
   "recordNoteAwayCopyBackSaved": "{computer} wrócił: nie wykonuje już tego zadania, a pozostawiona tam kopia robocza zostaje na miejscu; to, czego w niej nigdy nie scalono, zapisano {here} w {ref}",
   "recordNoteAwayCopyRemovedNothing": "Kopia robocza, którą to zadanie zostawiło na {computer}, została tam usunięta; nie było w niej nic niescalonego",
   "recordNoteAwayCopyRemovedSaved": "Kopia robocza, którą to zadanie zostawiło na {computer}, została tam usunięta; to, czego w niej nigdy nie scalono, pozostaje zapisane {here} w {ref}",
+  "recordNoteBringRefused": "Nie wprowadzono zmian z GitHuba do własnej kopii kapitana: {item}. Powód: {why}",
+  "recordNoteBringStopped": "Wprowadzanie zmian z GitHuba do własnej kopii kapitana ({item}) zatrzymało się w połowie ({why}). Dokończenie nie wymaga nowego kliknięcia.",
   "recordNoteBroughtIn": "Wprowadzono zmiany z GitHuba do własnej kopii kapitana: {item}",
   "recordNoteCopyKeptMounts": "zachowano kopię roboczą: {why}",
   "recordNoteCrewAnotherComputer": "inny komputer",
