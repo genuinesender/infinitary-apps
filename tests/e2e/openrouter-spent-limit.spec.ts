@@ -117,7 +117,7 @@ test("a crewmate whose OpenRouter limit is spent waits for the reset, and then g
   await expect
     .poll(() => cutOff(page), { timeout: 15_000 })
     .toMatchObject({ class: "no_headroom", spendingLimit: true, resetsAt });
-  const line = activityFrame(page).getByText(/your spending limit at OpenRouter is used up/);
+  const line = activityFrame(page).getByText(/has used up its spending limit at OpenRouter/);
   await expect(line.first()).toBeVisible({ timeout: 10_000 });
   await windowShot(page, picture("crewmate-waits"));
   await expect(page.getByRole("button", { name: /^Sign in/ })).toHaveCount(0);
