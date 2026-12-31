@@ -17,9 +17,10 @@ import type { LinkedShare, SharedCopies } from "./sharedCopies";
 
 /**
  * Share on a panel's or runbook's row in Settings, and Bring it in and Take
- * back in Settings, Community (docs/listing-share.md, "Where it starts"): the press starts the
- * same task the first mate starts when asked, once for an item however often
- * either is pressed. It changes nothing public; that task's card asks first.
+ * back in Settings, Community (docs/listing-share.md, "Where it starts"): the
+ * press starts the same task the first mate starts when asked, once for an
+ * item however often any is pressed. It changes nothing public; that task's
+ * card asks first.
  */
 
 /** What finds an item's open share task; a long id gives way to its hash, past what a marker holds. */

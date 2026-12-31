@@ -14,8 +14,9 @@ type HostParts = Omit<Parameters<typeof homeShareHost>[0], "isTaskKey" | "now">;
 /**
  * What sharing reads of the home, with which listing each of the captain's
  * items is linked to and which copy is ahead (docs/listing-share.md, "Linked
- * copies"), told of each share sent and known to each share drafted. The public list is held by the plugins, which
- * start later, so a read before `start` has none yet.
+ * copies"), told of each share sent and known to each share drafted. The
+ * public list is held by the plugins, which start later, so a read before
+ * `start` has none yet.
  */
 export function homeSharedCopies({
   db,

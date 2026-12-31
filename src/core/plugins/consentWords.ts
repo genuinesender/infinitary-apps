@@ -352,11 +352,11 @@ function row(label: Parameters<typeof saidMark>[0], value: string): string {
   return `${saidMark(label, "dt")}${value}`;
 }
 
-/** One line per permission under a panel's name on a runbook's card: what it reads, uses, moves and changes. */
 /** What a changed copy asks for beyond before, a line each (docs/listing-share.md, "Bringing changes in"). */
 export const askedLines = (more: ItemReach): string[] =>
   permissionLines(more).slice(more.reads.length + more.views.length > 0 ? 0 : 1);
 
+/** One line per permission under a panel's name on a runbook's card: what it reads, uses, moves and changes. */
 function permissionLines(summary: ItemReach): string[] {
   const reads = readList(summary);
   return [
