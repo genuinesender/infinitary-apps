@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { panelConsentTitle } from "../../src/core/plugins/consentWords";
@@ -14,7 +14,7 @@ import { standInIndex } from "./listedItems";
 import { commitTurn, line, openMine, press, row, tab } from "./mineRows";
 import { seedPersonalWorkspace } from "./personalFixtures";
 import { heroShot, regionShot } from "./pictures";
-import { cardTitles, shareItemAgain, VERSION_WORDS } from "./scenarios/shareItem";
+import { BRING_WORDS, cardTitles, shareItemAgain, VERSION_WORDS } from "./scenarios/shareItem";
 import { startShareForge } from "./shareForge";
 import { clickInBody, showCard, shownCard } from "./stack";
 import { pressKey, runFromSearch } from "./windowKeys";
@@ -24,7 +24,10 @@ import { pressKey, runFromSearch } from "./windowKeys";
  * (docs/listing-share.md, "A new version"; the approved plan: a version
  * "starts from GitHub's copy as it is now", what was kept "stays out", a clash
  * is told in words, and its note is shown "on the item's page and on the
- * Update row of people who added it").
+ * Update row of people who added it"). With both copies changed, one press
+ * brings them together (the same plan: it "adds what changed on GitHub since
+ * the last share to your own copy, and keeps your private changes", and one
+ * card "can also share it as a version").
  */
 
 const HOME = `${STUB_LOGIN}/tokyo-clock`;
@@ -86,11 +89,12 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
     version: string,
     title: string,
     seen?: (card: ReturnType<typeof cardBody>) => Promise<void>,
+    { starts = m.communityMineSharing(), publish = m.listingPublishButton() } = {},
   ) => {
     const sent = hub.pulls.length;
     const agreed = hub.comments.length;
     await pressKey(press(page, button), "Enter");
-    await expect(line(page)).toHaveText(m.communityMineSharing());
+    await expect(line(page)).toHaveText(starts);
     await page.keyboard.press("Escape");
     // The crewmate starts and runs its commands before its card is on the stage.
     await expect
@@ -113,10 +117,7 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
         .locator("[data-inf-call-share]")
         .locator(`input[name="${SHARE_AGREEMENT_FIELD}"]`),
     );
-    await pressKey(
-      page.getByRole("button", { name: m.listingPublishButton(), exact: true }),
-      "Enter",
-    );
+    await pressKey(page.getByRole("button", { name: publish, exact: true }), "Enter");
     await expect.poll(() => hub.pulls.length, { timeout: 60_000 }).toBe(sent + 1);
     // The registry takes a listing only once its author agreed.
     await expect.poll(() => hub.comments.length, { timeout: 60_000 }).toBe(agreed + 1);
@@ -193,19 +194,39 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
     if (evidence) await regionShot(row(page), join(evidence, "after-mine-both.png"));
   });
 
-  await test.step("the new version's card says in words what it makes of each side", async () => {
+  await test.step("one card brings both together, says in words what it makes of each side, and shares it", async () => {
+    const title = cardTitles.bring("Tokyo");
+    const own = readFileSync(source, "utf8");
+    const readme = join(workspace, "tokyo-clock", "README.md");
     const next = await shareNow(
-      m.communityShareNewVersionNamed({ name: "Tokyo" }),
+      m.communityBringBothNamed({ name: "Tokyo" }),
       "1.1.0",
-      cardTitles.next("Tokyo", "1.1.0"),
+      title,
       async (card) => {
+        const brought = card.locator("[data-inf-call-bring]");
+        for (const words of [
+          BRING_WORDS.panel,
+          BRING_WORDS.reach,
+          VERSION_WORDS.clash,
+          m.listingStripGithubBy({ words: README, by: "ana-r" }),
+          m.listingStripGithubBy({ words: BATTERY, by: "ana-r" }),
+          m.listingBringNote(),
+        ])
+          await expect(brought).toContainText(words);
+        await expect(brought).not.toContainText("60_000");
+        await expect(
+          shownCard(page, title).getByRole("button", {
+            name: m.listingBringOnlyButton(),
+            exact: true,
+          }),
+        ).toBeVisible();
+        expect(readFileSync(source, "utf8")).toBe(own);
+        expect(existsSync(readme)).toBe(false);
         const strip = card.locator("[data-inf-call-share]");
         for (const words of [
           m.listingStripVersionAfter({ version: "1.1.0", was: "1.0.0" }),
           VERSION_WORDS.note,
           VERSION_WORDS.changed,
-          VERSION_WORDS.clash,
-          m.listingStripGithubBy({ words: README, by: "ana-r" }),
           "The clock greets the captain by name.",
         ])
           await expect(strip).toContainText(words);
@@ -217,30 +238,34 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
           // Tall enough to show each part of the card at once.
           await resizeWindow(app, page, { width: 1280, height: 1400 });
           await regionShot(
-            shownCard(page, cardTitles.next("Tokyo", "1.1.0")),
-            join(evidence, "after-share-card-1.1.0.png"),
+            shownCard(page, title),
+            join(evidence, "after-bring-and-share-card.png"),
           );
           const leftOut = strip.getByText("The clock greets the captain by name.");
           const toLeftOut = () =>
             leftOut.evaluate((one) => one.scrollIntoView({ block: "center", behavior: "instant" }));
           await toLeftOut();
           await regionShot(
-            shownCard(page, cardTitles.next("Tokyo", "1.1.0")),
-            join(evidence, "after-share-card-1.1.0-end.png"),
+            shownCard(page, title),
+            join(evidence, "after-bring-and-share-card-end.png"),
           );
           await heroShot(app, page, {
-            region: strip.getByText(VERSION_WORDS.clash),
+            region: brought.getByText(BRING_WORDS.panel),
             anchors: [
-              strip.getByText(m.listingStripChanged(), { exact: true }),
-              strip.locator("details").filter({ hasText: "README.md" }).first(),
-              leftOut,
+              brought.getByText(m.listingBringHeading(), { exact: true }),
+              brought.getByText(VERSION_WORDS.clash),
+              brought.getByText(m.listingStripGithubBy({ words: README, by: "ana-r" })),
             ],
-            name: "new-version-keeps-github",
-            ready: toLeftOut,
+            name: "bring-shared-changes",
+            ready: () =>
+              brought.evaluate((one) =>
+                one.scrollIntoView({ block: "start", behavior: "instant" }),
+              ),
           });
           await resizeWindow(app, page, { width: 1280, height: 900 });
         }
       },
+      { starts: m.communityMineBringing(), publish: m.listingBringShareButton() },
     );
     expect(next.id).toBe("tokyo-clock");
     expect(next.versions.map(({ version }) => version)).toEqual(["1.0.0", "1.1.0"]);
@@ -249,7 +274,10 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
     expect(files["panel.tsx"]).not.toContain(KEPT);
     expect(files["README.md"]).toContain("Add it from Community.");
     expect(files["CHANGES.md"]).toContain(VERSION_WORDS.note);
-    expect(readFileSync(source, "utf8")).toContain(KEPT);
+    // Their own keeps its line and what it was never to share, beside what GitHub gained.
+    expect(readFileSync(source, "utf8")).toBe(own);
+    expect(own).toContain(KEPT);
+    expect(readFileSync(readme, "utf8")).toContain("Add it from Community.");
   });
 
   await test.step("whoever added it reads what the version brings, on its row and its page", async () => {

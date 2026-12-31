@@ -1,4 +1,4 @@
-import type { DraftListing } from "@shared/listingShare";
+import type { BringFacts, DraftListing } from "@shared/listingShare";
 import type { ForgeWriteAsk } from "@shared/writeAsk";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -66,7 +66,8 @@ const TICKED = {
   answers: [{ name: "inf-share-agreement", values: ["accept"], changed: true }],
 };
 
-async function shown() {
+/** The task's kept asks on one card, each as a button, beside its own Not now. */
+async function shown(asks: readonly ForgeWriteAsk[] = [ASK]) {
   const send = vi.fn(async () => SENT);
   const crewmate = fakeCrewmate();
   const h = setup(crewmate, { sendWriteAsk: send });
@@ -75,14 +76,19 @@ async function shown() {
     intent: intentOf("take the listing back"),
   });
   await tick();
-  h.tasks.delivery.keepWriteAsk(taskId, ASK);
+  for (const ask of asks) h.tasks.delivery.keepWriteAsk(taskId, ask);
   const cardId = syncCardId(
     await h.specs[0]?.onCard?.({
       id: "share-review",
       title: "Take Tokyo clock back?",
       body: "<p>Nobody new can add it after this.</p>",
       actions: [
-        { id: "", label: "", effect: { kind: "request_write", ask: ASK.id }, default: true },
+        ...asks.map((ask, at) => ({
+          id: "",
+          label: "",
+          effect: { kind: "request_write" as const, ask: ask.id },
+          default: at === 0,
+        })),
         { id: "not-now", label: "Not now" },
       ],
     }),
@@ -151,6 +157,94 @@ describe("the click on a share's card", () => {
     h.supervisor.cardActions.act(card.id, "not-now");
     await tick();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+/** GitHub took a page out, which comes into the person's own copy. */
+const BRING: BringFacts = {
+  item: { kind: "panel", id: "tokyo-clock" },
+  at: 1,
+  dir: "/staged/bring",
+  level: { own: "1".repeat(40), shared: "2".repeat(40) },
+  from: { commit: "3".repeat(40), tree: "1".repeat(40), files: {} },
+  to: { tree: "4".repeat(40), files: {} },
+  saved: { tree: "4".repeat(40), files: {} },
+  shared: { commit: "5".repeat(40), files: {} },
+  files: [],
+  removed: ["notes.md"],
+  says: ["The page of notes is gone."],
+  reach: "It reads and changes nothing more than before.",
+  github: [],
+};
+const ONLY: ForgeWriteAsk = {
+  ...ASK,
+  id: "ask-bring",
+  share: {
+    change: "bring",
+    login: "octocat",
+    dir: BRING.dir,
+    registry: "",
+    listing: LISTING,
+    before: null,
+    bring: BRING,
+  },
+};
+const VERSION: ForgeWriteAsk = {
+  ...ASK,
+  id: "ask-version",
+  share: {
+    ...(ASK.share as NonNullable<ForgeWriteAsk["share"]>),
+    change: "list",
+    files: [],
+    bring: BRING,
+  },
+};
+
+// The approved plan's card for bringing changes in: "bring it in and share it as a new version, or bring it in only".
+describe("a card that brings changes in", () => {
+  it("offers both choices, and draws once what comes in", async () => {
+    const { card } = await shown([VERSION, ONLY]);
+    expect(card.actions.map(({ label }) => label)).toEqual([
+      "Not now",
+      "Bring it in only",
+      "Bring it in and share",
+    ]);
+    expect(card.actions.filter((action) => action.default).map(({ label }) => label)).toEqual([
+      "Bring it in and share",
+    ]);
+    expect(card.body.split("The page of notes is gone.")).toHaveLength(2);
+  });
+
+  it("brings it in only without the agreement that sharing needs", async () => {
+    const { h, taskId, card, send } = await shown([VERSION, ONLY]);
+    const press = pressOn(card.offerId);
+    const button = (label: string) => card.actions.find((one) => one.label === label)?.id ?? "";
+    expect(() =>
+      h.supervisor.cardActions.act(
+        card.id,
+        button("Bring it in and share"),
+        "chrome",
+        undefined,
+        press,
+      ),
+    ).toThrow(CardChoiceUnavailableError);
+    h.supervisor.cardActions.act(card.id, button("Bring it in only"), "chrome", undefined, press);
+    await tick();
+    expect(send.mock.calls).toEqual([[taskId, ONLY.id]]);
+  });
+
+  it("holds no two sends but those of one bringing", async () => {
+    const other = { ...BRING, dir: "/staged/another" };
+    const stale: ForgeWriteAsk = {
+      ...VERSION,
+      share: { ...(VERSION.share as NonNullable<ForgeWriteAsk["share"]>), bring: other },
+    };
+    for (const pair of [
+      [stale, ONLY],
+      [ASK, ONLY],
+      [ONLY, { ...ONLY, id: "ask-bring-again" }],
+    ])
+      await expect(shown(pair)).rejects.toThrow("asks for exactly one");
   });
 });
 

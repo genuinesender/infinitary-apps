@@ -933,6 +933,7 @@ async function buildServices(
     shareHost,
     githubGateway,
     tasks,
+    personal,
     ticker,
   });
   // A call's voice reads the card in front with its picks, so a change to its draft reaches the call too.

@@ -1,6 +1,7 @@
 import type { GithubGatewayService } from "../orchestrator/githubGateway";
 import type { Ticker } from "../orchestrator/ticker";
 import type { AppPaths } from "../paths";
+import type { PersonalExtensions } from "../personal/personalExtensions";
 import type { ShareHost } from "./shareCommand";
 import { SharedCopies, type SharedCopiesParts } from "./sharedCopies";
 import { SharedCopyStore } from "./sharedCopyStore";
@@ -19,13 +20,15 @@ export function homeSharedCopies({
   shareHost,
   githubGateway,
   tasks,
+  personal,
   ticker,
 }: {
   db: ConstructorParameters<typeof SharedCopyStore>[0];
   paths: Pick<AppPaths, "personalWorkspaceDir" | "personalCacheDir">;
   shareHost: ShareHost;
-  githubGateway: Pick<GithubGatewayService, "shareSent">;
+  githubGateway: Pick<GithubGatewayService, "shareSent" | "bringIn">;
   tasks: SharedCopiesParts["tasks"];
+  personal: Pick<PersonalExtensions, "changeOwn">;
   ticker: Pick<Ticker, "now" | "register">;
 }): {
   sharedCopies: SharedCopies;
@@ -45,9 +48,12 @@ export function homeSharedCopies({
     held: () => listed.held(),
     facts: () => listed.facts(),
     tasks,
+    changeOwn: ({ kind, id }, write) =>
+      personal.changeOwn(kind === "panel" ? id : undefined, write),
     now: ticker.now,
   });
   githubGateway.shareSent = (share, at) => sharedCopies.sent(share, at);
+  githubGateway.bringIn = (bring, published) => sharedCopies.bringIn(bring, published);
   shareHost.copies = sharedCopies;
   shareHost.listed = () => listed.held();
   const read = () =>

@@ -27,6 +27,7 @@ import { offeredAsks, readerApprovalCard, readerAskCall } from "./forgeApprovalC
 import type { WriteAskSent } from "./githubGateway";
 import { integrationAheadCard } from "./integrationAheadCard";
 import { askKey, integrationApprovalCard } from "./integrationApprovalCard";
+import { shareIn } from "./shareAsks";
 import { type AnswerAsker, askerOf, sharedAnswers } from "./sharedAnswers";
 import type { TypedWake } from "./wakes";
 
@@ -720,6 +721,10 @@ export function writeSentSaid(sent: WriteAskSent): Said {
   if (sent.ask?.kind === "build" && sent.outcome.kind !== "unknown")
     return said("feedBuildRowNotFiled", { title });
   const { place } = sent;
+  const share = shareIn(sent.ask);
+  // A bringing went nowhere outside, so its line never says it was sent.
+  if (share?.change === "bring" && sent.outcome.kind === "answered")
+    return said("recordNoteBroughtIn", { item: share.bring?.item.id ?? share.listing.id });
   const call = title;
   switch (sent.outcome.kind) {
     case "answered":

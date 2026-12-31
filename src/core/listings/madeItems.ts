@@ -5,7 +5,7 @@ import type { ListedFacts } from "../plugins/listingFacts";
 import type { TaskService } from "../tasks/taskService";
 import type { ShareHost } from "./shareCommand";
 import type { SharedCopyLink } from "./sharedCopyStore";
-import { shareMarker, TAKE_BACK_MARKER } from "./shareFromApp";
+import { BRING_MARKER, shareMarker, TAKE_BACK_MARKER } from "./shareFromApp";
 
 /**
  * Settings, Community's Mine as the home answers it (docs/listing-share.md,
@@ -93,6 +93,7 @@ export async function madeItems(parts: {
   return items.map(({ kind, id, name }) => {
     const item = { kind, id };
     const [task] = tasks.markersFinding(live, { marker: shareMarker(item) }).keys();
+    const asked = task === undefined ? [] : tasks.markersOf(task);
     return {
       ...item,
       name,
@@ -100,9 +101,8 @@ export async function madeItems(parts: {
       ...(task === undefined
         ? {}
         : {
-            open: tasks.markersOf(task).includes(TAKE_BACK_MARKER)
-              ? ("take-back" as const)
-              : ("share" as const),
+            open: asked.includes(TAKE_BACK_MARKER) ? ("take-back" as const) : ("share" as const),
+            ...(asked.includes(BRING_MARKER) ? { bringing: true as const } : {}),
           }),
     };
   });

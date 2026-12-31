@@ -582,6 +582,7 @@
   "recordNoteAwayCopyBackSaved": "{computer} снова на связи: он больше не выполняет эту задачу, а оставленная там рабочая копия остаётся там; то, что в ней так и не было слито, сохранено {here} в {ref}",
   "recordNoteAwayCopyRemovedNothing": "Рабочая копия, которую эта задача оставила на {computer}, там удалена; в ней не было ничего неслитого",
   "recordNoteAwayCopyRemovedSaved": "Рабочая копия, которую эта задача оставила на {computer}, там удалена; то, что в ней так и не было слито, остаётся сохранённым {here} в {ref}",
+  "recordNoteBroughtIn": "Изменения с GitHub перенесены в собственную копию капитана: {item}",
   "recordNoteCopyKeptMounts": "рабочая копия оставлена: {why}",
   "recordNoteCrewAnotherComputer": "другой компьютер",
   "recordNoteCrewAnsweredAskAgain": "приложение ответило на вызов {tool} члена экипажа: «спросите ещё раз», потому что ответа не было {waited}",
