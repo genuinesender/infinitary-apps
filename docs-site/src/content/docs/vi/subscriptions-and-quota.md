@@ -357,6 +357,8 @@ Một API tùy chỉnh trước hết cần có giá hoặc **Miễn phí** trê
 Khi có câu trả lời không có giá hoặc không có số token, hàng sẽ ghi rằng số tiền ít nhất là con số đang hiển thị; khi chưa có câu trả lời nào có giá, tài khoản được cân nhắc như khi không có ngân sách.
 Nếu có trình đọc hạn mức, trình đọc hạn mức được ưu tiên hơn ngân sách.
 Mục **Vì sao chọn mô hình này** và thẻ báo hết hạn mức đều nêu tên ngân sách.
+Giới hạn bạn đặt ngay tại OpenRouter cũng có tác dụng: khi giới hạn đó hết, công việc của thủy thủ đoàn trên tài khoản ấy dừng lại và chờ, và thuyền phó báo cho bạn biết.
+Công việc tiếp tục khi giới hạn đặt lại hoặc khi bạn tăng giới hạn tại OpenRouter, không cần đăng nhập lại.
 
 ### Kết nối từ một tệp {#connections-from-a-file}
 

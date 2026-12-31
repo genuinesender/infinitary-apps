@@ -357,6 +357,8 @@ Una API personalizada necesita primero un precio o **Gratis** en cada modelo, y 
 Cuando hubo respuestas sin precio o sin recuento de tokens, la fila dice que su cantidad es al menos la que muestra; sin ninguna respuesta con precio todavía, la cuenta se pondera como sin presupuesto.
 Un lector de asignación, si está configurado, tiene prioridad sobre un presupuesto.
 **Why this model** y la tarjeta de una asignación agotada nombran el presupuesto.
+Un límite que pongas en OpenRouter mismo también funciona: cuando se agota, el trabajo de tu tripulación en esa cuenta se detiene y espera, y tu primer oficial te lo dice.
+El trabajo sigue cuando el límite se restablece o lo aumentas en OpenRouter, sin volver a iniciar sesión.
 
 ### Conexiones desde un archivo {#connections-from-a-file}
 

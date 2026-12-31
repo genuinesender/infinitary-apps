@@ -293,6 +293,7 @@ Numbers reach the messages as digits from the runtime, a unit follows the number
 | sign-in / sign in | تسجيل الدخول / سجّل الدخول | The usual Arabic interface words. |
 | skill (a runbook's, for crewmates) | مهارة | Plural "المهارات", as the Runbooks examples already say. |
 | spending budget (a pay-per-use account's own amount per day, week or month) | ميزانية الإنفاق | "الميزانية" alone on the button, the row and the task's facts; the crew "يوزّع عمله" (paces) on it. |
+| spending limit (one the person set at the provider itself, such as OpenRouter) | حد الإنفاق | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | squash | Kept in Latin letters as GitHub's method name. |
 | Stable, Alpha (the update channels) | المستقرة، ألفا | Feminine, agreeing with القناة, and quoted in a sentence: القناة «المستقرة». |
 | standing direction | توجيه دائم | Plural "توجيهات دائمة". |

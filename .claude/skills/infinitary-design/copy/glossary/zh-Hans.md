@@ -283,6 +283,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | sign-in / sign in | 登录 | Used instead of token, OAuth or credential. |
 | Signed-in sites (Settings → Secrets) | 已登录的网站 | The sites the crew's browser stays signed in to. |
 | skills (an agent's) | 技能 | |
+| spending limit (one the person set at the provider itself, such as OpenRouter) | 支出上限 | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | 压缩合并 | GitHub's Chinese docs. |
 | Stable, Alpha (the update channels) | 稳定版、Alpha 版 | Quoted in a sentence: “稳定版”渠道. |
 | standing direction | 长期指引 | 指引 with 长期 for standing. |

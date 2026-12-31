@@ -319,7 +319,14 @@ When one turn carries several signals the sign-in wins, then a refusal, then a s
 A backend declares which kind of failure it reports (`ControlProfile.failureSignals`: `typed` for Claude, `text` for Pi); a typed backend's failure without a class is never read as a sign-in.
 The record keeps the class: `TaskService.turns.recordTurnFailure` stores `failureSignals: "typed"` and the `cutOff` beside the words (a typed backend's fatal close, `TaskClosing.closeRecord`, stores `failureSignals: "typed"` too, with no class: a session that exits is a session failure), and the feed line and the stall card read it back through `typedFailureOf`, so `plainProblem` picks the line by class (`signed_out` the sign-in line, `no_headroom` the allowance line, `refused` the plain fallback until it has its own) and never runs its sign-in, allowance or slow-down word rules over a typed failure.
 A typed `signed_out` takes the crewmate's sign-in path (`CrewTurns.turnComplete`); `no_headroom` and `refused` take the provider-failure path, and the account's fact - or, for a hold on one model, that model's - then holds the lane (`docs/inbox.md`, "A lane on a withheld account").
-A Pi failure is prose, with one typed exception: xAI's `402` (credits spent) is read from where Pi's error puts the status, `xai API error (402): ...` or `402: ...`, never from its words, and only for xAI (`isOutOfCreditsRefusal`, with the session's provider; another provider's 402 can be about one oversized request).
+A Pi failure is prose, with two typed exceptions.
+OpenRouter's `402` and `403` are named from its documented fields ("A limit set at OpenRouter" below),
+and xAI's `402` (credits spent) is read from where Pi's error puts the status,
+`xai API error (402): ...` or `402: ...`,
+never from its words,
+and only for xAI (`isOutOfCreditsRefusal`,
+with the session's provider;
+another provider's 402 can be about one oversized request).
 `piEvents` types it as `no_headroom` with no reset, and the protocol's `refusal` stop, which the Antigravity program does not send, would report the same shape; the host fills the reset where the hold is recorded (`recordCutOff` in `src/core/quota/spentAllowance.ts`, through `recordOwnCutOff` in `src/core/accounts/ownAccounts.ts` on every computer), from the limiting window of that sign-in's latest reading on the computer where the refusal happened (for Antigravity, the lowest of its groups' weekly windows).
 A refusal with no reset to hold against stays an ordinary failed turn, retried as before.
 On this Mac the hold also lays a `rejected` reading over that window, the way Claude's refusal is laid over its meter, so the sign-in reads 0% left until the reset and routing skips it; `servesThere` already skips a held sign-in on a computer.
@@ -354,7 +361,10 @@ The fact lives on the account's registry row (`cutOff`, additive: a row an older
   Its predicate is headroom: a pushed `rejected` reading is a zero window until its reset, even for the sensed Claude row (`withRejectedReadings`, laid over each sensed row by `createQuotaFetcher`'s `overlay`; a reading that flips to or from `rejected` refreshes the snapshot at once).
   The row the sensor measured keeps its other windows; a row it could not measure carries only the refusal; `auth_required` is left standing.
   Only a `rejected` reading's reset is trusted (rows from before migration 51 held seconds).
-  The vault still records `no_headroom` with its reset for the lane and seat phases, and holds none with no reset named, since nothing could clear it.
+  The vault still records `no_headroom` with its reset for the lane and seat phases,
+  and holds none with no reset named,
+  since nothing could clear it;
+  a limit set at OpenRouter is the one exception ("A limit set at OpenRouter" below).
   When the captain's Try again ends the hold,
   the home's quota wiring ends the account's `rejected` readings with it (`AccountVault.onCutOffChange` in `src/core/quota/homeQuota.ts`,
   only while the account goes by its answers),
@@ -376,7 +386,11 @@ The fact lives on the account's registry row (`cutOff`, additive: a row an older
   A part the note could not see is adopted from the next read that does, never counted as a change.
   One fact stands at a time, and a cut-off with a looser way back never replaces a stricter one that stands (refused, then signed_out, then no_headroom): a turn already in flight that settles after a refusal cannot hand it to a clock or a routine rewrite.
   Before the first read after a restart, `servesSync` and `withheldReason` answer from the standing fact.
-  - `no_headroom` clears at its reset, or when the store names another login: the spent allowance belonged to the old login, so a swapped-in login is not held by it (and held crew lanes resume within the idle ladder's next tick).
+  - `no_headroom` for a limit set at OpenRouter clears as "A limit set at OpenRouter" below says;
+    any other clears at its reset,
+    or when the store names another login:
+    the spent allowance belonged to the old login,
+    so a swapped-in login is not held by it (and held crew lanes resume within the idle ladder's next tick).
     It also clears on the captain's "Try <provider> again" on the first mate's spent-allowance card, offered once the captain's recheck from the card leaves the seat paused, whether or not its reading was taken (`AccountVault.tryPastSpent`).
     The client can answer on a login the store does not name, such as a token a launcher passes it, and only the provider sees that one, so the account then goes by the provider's answers rather than its allowance reading (`AccountRecord.goesByAnswers`, which `Flagship.pause` reads) until the provider refuses it again or the store names another login.
     The next turn is the attempt: served, the seat stays on the account; refused, the hold, its refused reading and the pause come back, at the cost of that one refused request.
@@ -692,3 +706,54 @@ An ambiguous local profile failure says that Infinitary could not use the AWS si
 The sign-in action opens AWS's own sign-in for an existing AWS IAM Identity Center or console profile, or asks for a replacement Bedrock API key.
 Before work resumes after profile sign-in, Infinitary rechecks Claude model access in that account’s region and saves the new list.
 AWS may bill those checks.
+
+## A limit set at OpenRouter
+
+A person can limit what a key spends at OpenRouter itself: a limit on the key, a guardrail budget or a workspace budget.
+It stands beside Infinitary's own budget ("A spending budget" above), which counts spending here and holds the account by its readings.
+When OpenRouter refuses a request because such a limit is spent,
+the account is held as `no_headroom` with `spendingLimit: true` (`CutOff.spendingLimit`),
+through the same hold and safe stop as any spent allowance ("The cut-off on the account").
+
+`classifyOpenRouterRefusal` (`src/shared/authFailure.ts`) is the one classifier, and reads the status and the documented fields:
+
+| OpenRouter's answer | Meaning | What follows |
+| --- | --- | --- |
+| 401 | The key is refused | Asks for a sign-in; no other answer does |
+| `limit_source` `openrouter_guardrail_budget` or `openrouter_workspace_budget`, or `openrouter_key_limit` on a 403 | The limit is spent | Holds the account until `resets_at` |
+| `limit_source` `openrouter_key_limit` on a 402 | The limit is spent, or this request costs more than is left | Reads the key: spent holds, anything else is a refused request |
+| A limit of $0 | Paid models are off for this key; free ones still answer | A refused request, no hold |
+| `openrouter_in_flight_budget` | Other requests hold the rest of the limit for now | Waits as `Retry-After` says and asks again, for at most two minutes |
+| `openrouter_credits` | The OpenRouter account has too few credits | Says to add credits, no hold |
+| A 403 with moderation fields, or the documented region sentence | Moderation or region | Says so, no hold |
+| Any other 402 or 403, as every `/api/v1/messages` refusal is | Unnamed | Reads the key: spent holds; otherwise too few credits, a permission or a refused request |
+
+The key read is `GET /api/v1/key` with the refused key, once per refusal (`readOpenRouterKey`).
+The key's own limit is spent at `limit_remaining` 0,
+and an enforced budget at `remaining_usd` 0 or below;
+the reset is the latest `resets_at` of the spent ones,
+where the key's own limit is listed as `key_limit`.
+Money left does not prove that the limit is fine, since the figure can trail the spending: the turn says that OpenRouter refused the request, nothing is held, and the next refusal decides.
+A 429, a 5xx, a timeout or an unknown shape on that read means unknown: no hold and no sign-in.
+A 401 on it is a refused key.
+
+A hold ends at its reset, or when a read of the key shows money left, as after the limit was raised at OpenRouter.
+A limit with no reset stands until such a read (`spentHoldOver`).
+The allowance refresh reads each held key, at most once a minute, or at once when the person presses Recheck allowance (`spendingLimits` in `src/core/accounts/ownAccounts.ts`).
+No allowance percentage and no reading of Infinitary's budget ends it.
+
+Where each request is named:
+
+- The first mate's and crew's turns and one-off requests,
+  in OpenRouter's provider itself (`openRouterRefusalsNamed`,
+  `src/core/pi/openRouterRefusal.ts`),
+  which `src/core/pi/modelRuntime.ts` puts on every runtime.
+- A custom connection whose address is `openrouter.ai`, through its own guarded transport (`openRouterTransport`).
+- Decision models and live voice, through `AccountVault.openRouterRefused`; a voice connection shows only the refusal's status, so its meaning comes from the key read.
+
+An error OpenRouter sends after a reply has begun carries none of these fields by the time it reaches the app, so it stays an ordinary failed turn, and the retry's own refusal is named.
+`src/core/pi/openRouterRefusal.bounded.test.ts` checks over every documented combination of status,
+source,
+limit,
+reset and key answer that a spent limit never asks for a sign-in and a 401 is never a spent limit,
+and over every order of up to four events when a hold may end.

@@ -41,6 +41,15 @@ const messages: Record<CustomApiFailure, string> = {
   "context-limit": "This request exceeds the context window. Shorten it before trying again.",
 };
 
+export function isOpenRouterAddress(address: string): boolean {
+  try {
+    const host = new URL(address).hostname.toLowerCase();
+    return host === "openrouter.ai" || host.endsWith(".openrouter.ai");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Never retain a raw error, body, header, URL or credential as message/cause.
  * A refused destination keeps the DNS answers it was refused for, so the form
@@ -67,6 +76,11 @@ export class CustomApiError extends Error {
     readonly timedOutAt?: CustomCheckTimeout,
     /** A check request was refused with a 4xx, and the same one without its cache marks was answered. */
     readonly cacheRefused?: true,
+    /**
+     * What OpenRouter answered a turn it refused with a 402 or 403, whose
+     * fields say why (`openRouterTransport`); empty when it echoed a secret.
+     */
+    readonly openRouterBody?: string,
   ) {
     super(messages[category]);
     this.name = "CustomApiError";

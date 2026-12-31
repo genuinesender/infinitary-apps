@@ -12,9 +12,15 @@ import { join } from "node:path";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { AccountView } from "@shared/accounts";
 import { savedUseOn } from "@shared/accountUseOn";
-import { type CutOff, isLapsedRefresh } from "@shared/authFailure";
+import {
+  type CutOff,
+  isLapsedRefresh,
+  type OpenRouterKeyAnswer,
+  type OpenRouterRefusal,
+  spentHoldOver,
+} from "@shared/authFailure";
 import { type AccountBudget, accountBudgetSchema, budgetPeriod } from "@shared/budget";
-import { takesBudget } from "@shared/budgetProviders";
+import { OPENROUTER_PROVIDER_ID, takesBudget } from "@shared/budgetProviders";
 import { CLAUDE_ACCESS_ACCOUNT_LABEL, type ClaudeAccessSource } from "@shared/claudeAccess";
 import { isClientIssueReason } from "@shared/claudeClient";
 import {
@@ -77,6 +83,12 @@ import {
   readOneActiveMigrated,
 } from "./oneActiveRegistry";
 import type { OpenAiVoice } from "./openAiVoiceSocket";
+import {
+  OPENROUTER_API,
+  openRouterCutOff,
+  openRouterRefusalOf,
+  readOpenRouterKey,
+} from "./openRouterRefusal";
 import { authPathIn, enforceAuthFileMode, PiAccountBackend } from "./piAccountBackend";
 import type { AuthInteractionBridge, ResolvedProviderAuth } from "./piAuth";
 import { piReasoningCapabilities } from "./reasoning";
@@ -301,6 +313,7 @@ export class AccountVault {
               since: cutOff.since,
               ...(cutOff.resetsAt !== undefined ? { resetsAt: cutOff.resetsAt } : {}),
               ...(cutOff.credits === true ? { credits: true as const } : {}),
+              ...(cutOff.spendingLimit ? { spendingLimit: true as const } : {}),
             },
           }
         : {}),
@@ -661,7 +674,9 @@ export class AccountVault {
    * shows "sign in again" (docs/quota.md), but it serves no model. A spent
    * allowance withholds nothing here: the quota reading carries it until
    * its reset; one that names a model is held on that model alone. One with
-   * no known reset, or a reset already past, has nothing to clear it.
+   * no known reset, or a reset already past, has nothing to clear it, except
+   * a limit set at the provider, which a read of the key ends
+   * (`endSpendingLimit`).
    */
   noteCutOff(accountId: string, cutOff: CutOff, seen?: HoldSeen): void {
     const account = this.registry.accounts.find((entry) => entry.id === accountId);
@@ -674,12 +689,7 @@ export class AccountVault {
       this.saveRegistry();
     }
     if (cutOff.class === "no_headroom") this.forgetServedOnCredits(account);
-    if (
-      cutOff.class === "no_headroom" &&
-      (cutOff.resetsAt === undefined || cutOff.resetsAt <= now)
-    ) {
-      return;
-    }
+    if (cutOff.class === "no_headroom" && spentHoldOver(cutOff, now)) return;
     if (cutOff.class === "no_headroom" && cutOff.model && cutOff.resetsAt !== undefined) {
       this.modelHolds.hold(accountId, cutOff.model, {
         ...seen,
@@ -694,6 +704,24 @@ export class AccountVault {
     // rewrite would clear it.
     const standing = this.cutOff(accountId);
     if (standing && CUT_OFF_RANK[cutOff.class] < CUT_OFF_RANK[standing.class]) return;
+    if (standing?.class === "no_headroom" && account.cutOff) {
+      // A limit spent at the provider outranks the person's own budget, whose
+      // next reading holds the account again once the limit has ended.
+      if (cutOff.spendingLimit) {
+        if (standing.spendingLimit && standing.resetsAt === cutOff.resetsAt) return;
+        account.cutOff = {
+          class: "no_headroom",
+          since: standing.since,
+          ...(cutOff.resetsAt !== undefined ? { resetsAt: cutOff.resetsAt } : {}),
+          spendingLimit: true,
+          stamp: standing.stamp,
+        };
+        this.saveRegistry();
+        this.cutOffChanged(accountId);
+        return;
+      }
+      if (standing.spendingLimit) return;
+    }
     // The same cut-off seen again is the fact that already stands; only a
     // spent allowance learns its reset and what its credits are.
     if (standing?.class === cutOff.class) {
@@ -725,6 +753,9 @@ export class AccountVault {
       ...(cutOff.class === "refused" && cutOff.credits === true ? { credits: true as const } : {}),
       ...(cutOff.class === "no_headroom" && cutOff.creditsState !== undefined
         ? { creditsState: cutOff.creditsState }
+        : {}),
+      ...(cutOff.class === "no_headroom" && cutOff.spendingLimit
+        ? { spendingLimit: true as const }
         : {}),
       stamp: {},
     };
@@ -818,7 +849,7 @@ export class AccountVault {
     const account = this.registry.accounts.find((entry) => entry.id === accountId);
     const standing = account?.cutOff;
     if (!account || !standing) return undefined;
-    if (standing.class === "no_headroom" && (standing.resetsAt ?? 0) <= this.now()) {
+    if (standing.class === "no_headroom" && spentHoldOver(standing, this.now())) {
       this.clearCutOff(accountId);
       return undefined;
     }
@@ -830,14 +861,14 @@ export class AccountVault {
    * was observed against a lower reading ends: credits were added, or the
    * vendor reset the allowance, before the reset it named. A reading lower
    * than the one observed, or the first one for a hold observed before any,
-   * is the sensor catching up with the refusal, so the hold keeps it.
-   * Answers whether a hold ended.
+   * is the sensor catching up with the refusal, so the hold keeps it. It
+   * says nothing of a limit set at the provider. Answers whether a hold ended.
    */
   noteReading(accountId: string, leftPercent: number): boolean {
     if (leftPercent > 0)
       this.forgetServedOnCredits(this.registry.accounts.find((entry) => entry.id === accountId));
     const standing = this.cutOff(accountId);
-    if (standing?.class !== "no_headroom") return false;
+    if (standing?.class !== "no_headroom" || standing.spendingLimit) return false;
     if (standing.leftPercent === undefined || leftPercent < standing.leftPercent) {
       const account = this.registry.accounts.find((entry) => entry.id === accountId);
       if (account?.cutOff) {
@@ -849,6 +880,49 @@ export class AccountVault {
     if (leftPercent === standing.leftPercent) return false;
     this.clearCutOff(accountId);
     return true;
+  }
+
+  /**
+   * What OpenRouter says of the account's key and its limits, asked with that
+   * key; undefined when the account is not OpenRouter's, custom connections
+   * at openrouter.ai included.
+   */
+  async openRouterKey(accountId: string): Promise<OpenRouterKeyAnswer | undefined> {
+    const providerId = this.get(accountId)?.providerId;
+    if (providerId && isCustomApiProvider(providerId))
+      return this.pi.custom.openRouterKey(accountId);
+    if (providerId !== OPENROUTER_PROVIDER_ID) return undefined;
+    const key = (await this.resolveForQuota(accountId))?.apiKey;
+    if (!key) return "unread";
+    const chat = (await this.runtimeFor(accountId))
+      .getModels(OPENROUTER_PROVIDER_ID)
+      .find((model) => model.api === "openai-completions");
+    return readOpenRouterKey(chat?.baseUrl ?? OPENROUTER_API, key);
+  }
+
+  /**
+   * Names a 402 or 403 OpenRouter gave a request that is no turn of a
+   * session, such as a live voice call's, and holds the account when its
+   * limit is spent; a session's turn carries its own (`turn_failed`).
+   */
+  async openRouterRefused(
+    accountId: string,
+    status: number,
+    body?: unknown,
+  ): Promise<OpenRouterRefusal | undefined> {
+    const refusal = await openRouterRefusalOf(
+      status,
+      body,
+      async () => (await this.openRouterKey(accountId).catch(() => undefined)) ?? "unread",
+    );
+    const cutOff = openRouterCutOff(refusal);
+    if (cutOff) this.noteCutOff(accountId, cutOff);
+    return refusal;
+  }
+
+  /** The key's own answer shows money left, so a limit set at the provider holds it no more. */
+  endSpendingLimit(accountId: string): void {
+    if (this.cutOff(accountId)?.spendingLimit) this.clearCutOff(accountId);
   }
 
   /**
@@ -1358,6 +1432,7 @@ export class AccountVault {
     if (
       before &&
       standing?.class === "no_headroom" &&
+      !standing.spendingLimit &&
       standing.resetsAt === budgetPeriod(before.period, this.now()).end
     )
       this.clearCutOff(accountId);

@@ -3,6 +3,7 @@ import {
   type CutOff,
   type CutOffClass,
   isAuthFailureMessage,
+  type OpenRouterRefusalKind,
 } from "./authFailure";
 import { CLAUDE_ACCESS_REFUSED_LINE, type ClaudeAccessSource } from "./claudeAccess";
 import { type ReplyRefused, replyRefusedOf, replyRuleSaid } from "./customReplyRules";
@@ -153,8 +154,32 @@ export type TypedFailure = {
   replyRefused?: ReplyRefused;
 };
 
+/** OpenRouter's refusals, by what the classifier read in its documented fields (`classifyOpenRouterRefusal`). */
+const OPENROUTER_LINES: Record<Exclude<OpenRouterRefusalKind, "sign_in">, SaidPart> = {
+  spending_limit: saidPart("feedOpenRouterLimitSpent"),
+  refused: saidPart("feedOpenRouterRefused"),
+  busy: saidPart("feedOpenRouterBusy"),
+  credits: saidPart("feedOpenRouterCredits"),
+  moderation: saidPart("feedOpenRouterModeration"),
+  region: saidPart("feedOpenRouterRegion"),
+  permission: saidPart("feedOpenRouterPermission"),
+};
+
 const PROVIDER_REFUSED_LINE = "the provider refused the crewmate's request";
 const SIGN_IN_LINE = "the provider did not accept your sign-in - sign in again";
+
+/** The ones no later try of the same request can pass. */
+const OPENROUTER_REFUSED_LINES: ReadonlySet<string> = new Set(
+  (["refused", "credits", "moderation", "region", "permission"] as const).map((kind) =>
+    englishOf(OPENROUTER_LINES[kind]),
+  ),
+);
+
+/** The line for an OpenRouter refusal; a refused key keeps the sign-in line every provider's takes. */
+export function openRouterRefusalSaid(kind: keyof typeof OPENROUTER_LINES): SaidPart {
+  return OPENROUTER_LINES[kind];
+}
+
 const ALLOWANCE_LINE = "your plan's allowance ran out - it comes back when it resets";
 
 /**
@@ -413,6 +438,7 @@ const LOCAL_RULES: readonly WordedRule[] = [
 const SETTLE_RULES: readonly WordedRule[] = [...MERGE_HOLD_RULES, ...GIT_RULES, ...LOCAL_RULES];
 
 const RULES: readonly Rule[] = [
+  ...Object.values(OPENROUTER_LINES).map(wordedBy),
   ...MERGE_HOLD_RULES,
   ...GIT_RULES,
   ...REVIEW_COPY_RULES,
@@ -551,6 +577,8 @@ export function plainProblemSaid(
   // A model held for usage credits is not the plan running out (docs/quota.md, "A hold on one model").
   if (typed?.cutOff?.class === "no_headroom" && typed.cutOff.model)
     return saidPart("feedModelCreditsRanOut");
+  if (typed?.cutOff?.class === "no_headroom" && typed.cutOff.spendingLimit)
+    return OPENROUTER_LINES.spending_limit;
   if (typed?.cutOff) return CUT_OFF_LINES[typed.cutOff.class];
   const raw = error?.trim() ?? "";
   if (!raw) return PLAIN_PROBLEM_FALLBACK;
@@ -725,7 +753,8 @@ export function failureProblemSaid(
  * retry however often it repeats.
  */
 export function isProviderRefusal(error: string | undefined): boolean {
-  return crewProblem(error) === PROVIDER_REFUSED_LINE;
+  const line = crewProblem(error);
+  return line === PROVIDER_REFUSED_LINE || OPENROUTER_REFUSED_LINES.has(line);
 }
 
 /**
@@ -735,7 +764,8 @@ export function isProviderRefusal(error: string | undefined): boolean {
  * did not (outside issue #2037).
  */
 export function isSpentAllowance(error: string | undefined, typed?: TypedFailure): boolean {
-  return crewProblem(error, typed) === ALLOWANCE_LINE;
+  const line = crewProblem(error, typed);
+  return line === ALLOWANCE_LINE || line === englishOf(OPENROUTER_LINES.spending_limit);
 }
 
 /**
@@ -823,10 +853,12 @@ function typedClassOf(data: Record<string, unknown>): TypedFailure {
       class: cls,
       resetsAt,
       model,
+      spendingLimit,
     } = cutOff as {
       class: CutOffClass;
       resetsAt?: unknown;
       model?: unknown;
+      spendingLimit?: unknown;
     };
     const access = data.access;
     return {
@@ -834,6 +866,7 @@ function typedClassOf(data: Record<string, unknown>): TypedFailure {
         class: cls,
         ...(typeof resetsAt === "number" ? { resetsAt } : {}),
         ...(typeof model === "string" && model ? { model } : {}),
+        ...(spendingLimit === true ? { spendingLimit } : {}),
       },
       ...(access === "organization" || access === "claude-settings" ? { access } : {}),
       ...(refused ? { refused } : {}),

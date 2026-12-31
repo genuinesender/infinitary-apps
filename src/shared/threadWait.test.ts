@@ -120,6 +120,18 @@ describe("the waiting line's words", () => {
     );
   });
 
+  // A limit set at OpenRouter can be raised there, and one with no reset waits for that alone.
+  it("names a spending limit at the provider, and raising it as the way on", () => {
+    const hold = { class: "no_headroom", provider: "OpenRouter", spendingLimit: true } as const;
+    const sooner = "To go on sooner, ask your first mate to move the work to another model.";
+    expect(words({ on: "account", hold })).toBe(
+      `Saved, not sent yet: your spending limit at OpenRouter is used up. It goes to crewmate 7 on its own once you raise the limit there. ${sooner}`,
+    );
+    expect(words({ on: "account", hold: { ...hold, resetsAt: AT_1_10 } })).toBe(
+      `Saved, not sent yet: your spending limit at OpenRouter is used up until 13:10. It goes to crewmate 7 on its own then, or once you raise the limit there. ${sooner}`,
+    );
+  });
+
   it("says when an allowance with no known reset comes back without inventing a time", () => {
     const line = words({ on: "account", hold: { class: "no_headroom", provider: "Claude" } });
     expect(line).toContain("It goes to crewmate 7 once it resets, on its own.");

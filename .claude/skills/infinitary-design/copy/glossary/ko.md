@@ -280,6 +280,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | Settings | 설정 | |
 | sign (a commit), signing key | 서명, 서명 키 | "서명된 커밋" |
 | sign-in / sign in | 로그인 / 로그인하다 | Korean software uses 로그인 for both the noun and the verb |
+| spending limit (one the person set at the provider itself, such as OpenRouter) | 지출 한도 | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | 스쿼시 | GitHub's Korean docs. |
 | Stable, Alpha (the update channels) | 안정, 알파 | Quoted in a sentence: “안정” 채널. |
 | standing reply (your words kept on a task, which pass its holds) | 유효한 답장 | |

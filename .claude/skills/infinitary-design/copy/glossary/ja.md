@@ -279,6 +279,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | sign (a commit), signing key | 署名、署名キー | 「署名済みのコミット」; never サインイン, which is signing in. |
 | sign-in / sign in | サインイン / サインインする | Apple and GitHub Japanese use サインイン; never トークン or 認証情報. |
 | spending budget (a pay-per-use account's own amount per day, week or month) | 支出予算 | 「予算」 alone on the button, the row and the task's facts; the crew paces its work to it (作業ペースを配分). |
+| spending limit (one the person set at the provider itself, such as OpenRouter) | 支出上限 | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | スカッシュ | GitHub Japanese docs' スカッシュマージ. |
 | Stable, Alpha (the update channels) | 安定版、アルファ版 | Quoted in a sentence: 「安定版」チャンネル. |
 | standing reply (your words kept on a task, which pass its holds) | 有効な返信 | |

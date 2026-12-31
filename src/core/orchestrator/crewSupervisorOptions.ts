@@ -201,6 +201,7 @@ export type SignInHold = {
   providerId: string;
   class: CutOffClass;
   resetsAt?: number;
+  spendingLimit?: true;
 };
 
 /** The account-selection surface the supervisor consumes (AccountSelector). */

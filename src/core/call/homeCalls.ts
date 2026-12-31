@@ -119,6 +119,7 @@ export function openHomeCalls(input: {
       key: async (accountId) =>
         (await (await runtime(accountId, OPENROUTER_PROVIDER_ID)).getAuth(OPENROUTER_PROVIDER_ID))
           ?.auth.apiKey,
+      refused: (accountId, status) => input.vault.openRouterRefused(accountId, status),
     },
     ...(stand.liveVoiceGrokUrl ? { grokUrl: stand.liveVoiceGrokUrl } : {}),
     ...(stand.liveVoiceQuietMs

@@ -133,6 +133,8 @@ export type AccountCutOff = {
   credits?: true;
   /** What the refusal said of the credits past the allowance (`no_headroom` only, `CutOff.creditsState`). */
   creditsState?: CreditsRefusedState;
+  /** The limit is one set at the provider on the key itself (`no_headroom` only, `CutOff.spendingLimit`). */
+  spendingLimit?: true;
   /**
    * The lowest percent left the sensor read since a spent allowance was
    * observed (`noteCutOff`, then `noteReading`): a later reading that shows
@@ -173,6 +175,7 @@ export function withReadableCutOff(account: AccountRecord): AccountRecord {
     (cutOff.resetsAt === undefined || typeof cutOff.resetsAt === "number") &&
     (cutOff.leftPercent === undefined || typeof cutOff.leftPercent === "number") &&
     (cutOff.credits === undefined || cutOff.credits === true) &&
+    (cutOff.spendingLimit === undefined || cutOff.spendingLimit === true) &&
     (cutOff.creditsState === undefined || CREDITS_REFUSED_STATES.includes(cutOff.creditsState)) &&
     cutOff.stamp !== null &&
     typeof cutOff.stamp === "object";

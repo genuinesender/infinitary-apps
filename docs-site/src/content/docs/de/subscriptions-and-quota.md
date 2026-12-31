@@ -357,6 +357,8 @@ Eine eigene API braucht zuerst bei jedem Modell einen Preis oder **Kostenlos**, 
 Hatten Antworten keinen Preis oder keine Token-Zahlen, sagt die Zeile, dass ihr Betrag mindestens das Gezeigte ist; gibt es noch keine Antwort mit Preis, wird das Konto gewichtet wie ohne Budget.
 Ein Kontingent-Leser, falls festgelegt, hat Vorrang vor einem Budget.
 **Why this model** und die Karte für ein aufgebrauchtes Kontingent nennen das Budget.
+Ein Limit, das du bei OpenRouter selbst festlegst, funktioniert auch: Ist es aufgebraucht, hält die Arbeit deiner Crew auf diesem Konto an und wartet, und dein erster Offizier sagt es dir.
+Die Arbeit geht weiter, sobald das Limit zurückgesetzt wird oder du es bei OpenRouter erhöhst, ohne neue Anmeldung.
 
 ### Verbindungen aus einer Datei {#connections-from-a-file}
 

@@ -1135,6 +1135,7 @@ export class FirstmateSeat {
       providerName,
       ...(other ? { move: other } : {}),
       ...(pause.model ? { modelHeld: true } : {}),
+      ...(pause.spendingLimit ? { spendingLimit: true } : {}),
       ...(this.rechecking ? { checking: true } : {}),
       ...(this.offersAttempt(accountId, pause) ? { attempt: true } : {}),
       ...(credits ? { credits } : {}),
@@ -1182,6 +1183,13 @@ export class FirstmateSeat {
     const flagship = this.options.flagship;
     if (!flagship) return "";
     const providerId = flagship.providerOf(accountId);
+    if (pause.spendingLimit)
+      return [
+        flagship.pauseSentence(accountId, pause),
+        m.cardSpendingLimitWaits({ provider: providerName }),
+        ...(this.rechecking ? [ALLOWANCE_CHECKING_WORDS] : []),
+        ...(moveTo ? [m.cardModelCreditsMove({ model: moveTo })] : []),
+      ].join(" ");
     if (pause.class === "no_headroom") {
       const summary = providerId ? flagship.exhaustionSummary(providerId) : undefined;
       // One account (Claude has one login ever) is named, never counted.
@@ -1465,9 +1473,18 @@ export class FirstmateSeat {
   /** The account whose card offers one attempt: the captain's recheck saw it still spent. */
   private attemptOffered: string | undefined;
 
-  /** Whether the pause card offers the attempt in place of another recheck. */
+  /**
+   * Whether the pause card offers the attempt in place of another recheck.
+   * Never on a limit set at the provider: its recheck asks the very key a
+   * turn would spend on, so the attempt could only be refused again.
+   */
   private offersAttempt(accountId: string, pause: SeatPause): boolean {
-    return pause.class === "no_headroom" && !this.rechecking && this.attemptOffered === accountId;
+    return (
+      pause.class === "no_headroom" &&
+      !pause.spendingLimit &&
+      !this.rechecking &&
+      this.attemptOffered === accountId
+    );
   }
 
   private async runRecheck(): Promise<QuotaSnapshotView | undefined> {

@@ -278,6 +278,7 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | sign-in / sign in | inicio de sesión / iniciar sesión | "tu inicio de sesión", "vuelve a iniciar sesión". |
 | skill (a runbook's, for crewmates) | habilidad | Feminine, as the Runbooks examples already say. |
 | spending budget (a pay-per-use account's own amount per day, week or month) | presupuesto de gasto | "Presupuesto" alone on the button, the row and the task's facts; the crew "reparte su trabajo" (paces) according to it. |
+| spending limit (one the person set at the provider itself, such as OpenRouter) | límite de gasto | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | squash | Kept as GitHub's method name, as its Spanish docs say "fusión con squash". |
 | Stable, Alpha (the update channels) | Estable, Alfa | Quoted in a sentence, as in: en el canal «Estable». |
 | standing reply (your words kept on a task, which pass its holds) | respuesta vigente | Feminine. |

@@ -295,6 +295,7 @@ Vietnamese does not inflect nouns for plural, so every plural message gives only
 | sign-in | đăng nhập | "tài khoản đăng nhập GitHub của bạn", "đăng nhập {place} của ứng dụng". |
 | skills (an agent's) | kỹ năng | |
 | Something else (a card question's last option) | Điều khác | |
+| spending limit (one the person set at the provider itself, such as OpenRouter) | giới hạn chi tiêu | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | squash | Kept as GitHub's method name. |
 | Stable, Alpha (the update channels) | Ổn định, Alpha | Quoted in a sentence, as in: trên kênh “Ổn định”. |
 | standing direction | chỉ dẫn cố định | As the card's "Có, và đặt làm chỉ dẫn cố định". |

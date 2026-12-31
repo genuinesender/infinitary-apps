@@ -357,6 +357,8 @@ Uma API personalizada precisa antes de um preço ou **Grátis** em cada modelo, 
 Quando respostas não tinham preço ou contagem de tokens, a linha diz que o valor é pelo menos o que mostra; sem nenhuma resposta com preço ainda, a conta é pesada como se não tivesse orçamento.
 Um leitor de franquia, quando definido, prevalece sobre um orçamento.
 O **Why this model** e o cartão de franquia esgotada citam o orçamento.
+Um limite que você define no próprio OpenRouter também funciona: quando ele acaba, o trabalho da sua tripulação nessa conta para e espera, e seu imediato avisa você.
+O trabalho continua assim que o limite é renovado ou você o aumenta no OpenRouter, sem entrar de novo.
 
 ### Conexões de um arquivo {#connections-from-a-file}
 

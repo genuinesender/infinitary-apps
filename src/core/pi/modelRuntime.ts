@@ -3,11 +3,13 @@ import { InMemoryCredentialStore, type ThinkingLevelMap } from "@earendil-works/
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
+import { OPENROUTER_PROVIDER_ID } from "@shared/budgetProviders";
 import { BEDROCK_PROVIDER_ID, PROVIDER_CATALOG } from "@shared/providers";
 import type { BedrockClaudeSetup } from "../claude/claudeAccess";
 import { bedrockAccountProvider } from "./bedrock";
 import type { BedrockResolver } from "./bedrockConnection";
 import { googleAiPlanGuards } from "./googleAiPlanGuard";
+import { openRouterRefusalsNamed } from "./openRouterRefusal";
 import { storedKeyOnly } from "./storedKeyOnly";
 
 /**
@@ -302,9 +304,10 @@ function keepKeysInTheStore(runtime: ModelRuntime): void {
     if (id === BEDROCK_PROVIDER_ID) continue;
     const stock = runtime.getProvider(id);
     if (!stock) continue;
-    const served = offered.has(id)
+    const keyed = offered.has(id)
       ? storedKeyOnly(stock)
       : storedKeyOnly(stock, () => definedInModelsJson(runtime, id));
+    const served = id === OPENROUTER_PROVIDER_ID ? openRouterRefusalsNamed(keyed) : keyed;
     if (served !== stock) runtime.registerNativeProvider(served);
   }
 }

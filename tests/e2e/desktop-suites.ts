@@ -237,6 +237,7 @@ export const DESKTOP_SUITES = [
   "opencode-go-credits.spec.ts",
   "opencode-go.spec.ts",
   "openrouter-crew.spec.ts",
+  "openrouter-spent-limit.spec.ts",
   "operation-deliverable.spec.ts",
   "organization-hooks.spec.ts",
   "other-project-change.spec.ts",

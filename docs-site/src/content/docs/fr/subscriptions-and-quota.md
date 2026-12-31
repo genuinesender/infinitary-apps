@@ -357,6 +357,8 @@ Une API personnalisée a d’abord besoin d’un prix ou de **Gratuit** sur chaq
 Quand des réponses n’avaient pas de prix ou pas de nombre de jetons, la ligne indique que son montant est au moins celui affiché ; sans aucune réponse avec un prix pour l’instant, le compte est pesé comme sans budget.
 Un lecteur d’allocation, s’il est défini, l’emporte sur un budget.
 **Why this model** et la carte d’une allocation épuisée nomment le budget.
+Un plafond que vous fixez chez OpenRouter même fonctionne aussi : quand il est épuisé, le travail de votre équipage sur ce compte s’arrête et attend, et votre second vous le dit.
+Le travail reprend dès que le plafond se réinitialise ou que vous l’augmentez chez OpenRouter, sans nouvelle connexion.
 
 ### Connexions depuis un fichier {#connections-from-a-file}
 

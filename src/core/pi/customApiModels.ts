@@ -16,7 +16,7 @@ import {
   type CustomStatedReasoning,
   customUnprofiledRetentions,
 } from "@shared/customApi";
-import { CustomApiError } from "./customApiPolicy";
+import { CustomApiError, isOpenRouterAddress } from "./customApiPolicy";
 import type { CustomApiProtocol, CustomModelLimits } from "./customApiProtocol";
 import { createCatalogRuntime, withHonestReasoning } from "./modelRuntime";
 
@@ -251,15 +251,6 @@ export function customCapabilities(
   )
     snapshot.compat = { ...compat, thinkingFormat: "openai", supportsReasoningEffort: true };
   return snapshot;
-}
-
-function isOpenRouterAddress(address: string): boolean {
-  try {
-    const host = new URL(address).hostname.toLowerCase();
-    return host === "openrouter.ai" || host.endsWith(".openrouter.ai");
-  } catch {
-    return false;
-  }
 }
 
 /**

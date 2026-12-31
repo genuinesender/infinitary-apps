@@ -152,10 +152,16 @@ export type SeatPauseClass = CutOffClass | "client" | "unavailable";
 
 /**
  * A paused seat's class, with a spent allowance's reset when it is known,
- * and `model` when the allowance is held on the seat's model alone
- * (`AccountVault.modelHolds`).
+ * `model` when the allowance is held on the seat's model alone
+ * (`AccountVault.modelHolds`), and `spendingLimit` when it is a limit set at
+ * the provider (`CutOff.spendingLimit`).
  */
-export type SeatPause = { class: SeatPauseClass; resetsAt?: number; model?: string };
+export type SeatPause = {
+  class: SeatPauseClass;
+  resetsAt?: number;
+  model?: string;
+  spendingLimit?: true;
+};
 
 /**
  * The saved line for a captain message a paused seat keeps (FI3-592;
@@ -168,10 +174,11 @@ export type SeatPause = { class: SeatPauseClass; resetsAt?: number; model?: stri
  */
 export function keptMessageWords(
   sentence: string,
-  pause: SeatPauseClass,
+  pause: SeatPauseClass | "spending_limit",
   provider: string,
   access?: boolean,
 ): string {
+  if (pause === "spending_limit") return m.cardSpendingLimitKept({ sentence });
   const wayBack: Record<SeatPauseClass, string> = {
     no_headroom: "Your first mate answers it when the allowance resets",
     signed_out: access

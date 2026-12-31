@@ -81,6 +81,8 @@ export type FirstmatePauseCard = {
   move?: { providerId: string; providerName: string };
   /** A spent allowance held on the seat's model alone: its account serves other models. */
   modelHeld?: boolean;
+  /** The spent allowance is a limit set at the provider (`CutOff.spendingLimit`). */
+  spendingLimit?: boolean;
   /** A spent allowance is being read again: no second recheck is offered. */
   checking?: boolean;
   /**
@@ -286,7 +288,9 @@ export function firstmatePauseCard(id: string, input: FirstmatePauseCard): HostC
         ? CLAUDE_ACCESS_PAUSE_TITLE
         : input.modelHeld
           ? m.cardModelCreditsTitle()
-          : firstmatePauseTitle(input.pause, input.providerName),
+          : input.spendingLimit
+            ? m.cardSpendingLimitTitle({ provider: input.providerName })
+            : firstmatePauseTitle(input.pause, input.providerName),
     meta: FIRSTMATE_CARD_META,
     body: input.body,
     actions: firstmatePauseActions(input),

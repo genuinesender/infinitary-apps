@@ -26,6 +26,7 @@ export type LaneCutOff = {
   resetsAt?: number;
   model?: string;
   limit?: string;
+  spendingLimit?: true;
 };
 
 /** What `AccountHoldsHost.accountHeld` hears when an account first holds its crew work. */
@@ -45,7 +46,9 @@ export type AccountHeldNews = {
  */
 export type AccountServeability = {
   /** The cut-off standing on the account, if any (`AccountVault.cutOff`). */
-  cutOff(accountId: string): { class: CutOffClass; since: number; resetsAt?: number } | undefined;
+  cutOff(
+    accountId: string,
+  ): { class: CutOffClass; since: number; resetsAt?: number; spendingLimit?: true } | undefined;
   /**
    * A hold on one model of the account, for usage credits the plan does not
    * cover, or for its model group's own spent limit (`limit`)

@@ -148,7 +148,9 @@ export class PlacedAccounts
     return session instanceof PlacedSession ? session.servingAccount() : undefined;
   }
 
-  cutOffOf(account: string): { class: CutOffClass; since: number; resetsAt?: number } | undefined {
+  cutOffOf(
+    account: string,
+  ): { class: CutOffClass; since: number; resetsAt?: number; spendingLimit?: true } | undefined {
     const row = this.accountRow(account);
     return row ? standingCutOff(row, this.options.now()) : undefined;
   }
@@ -201,9 +203,15 @@ export class PlacedAccounts
     };
   }
 
-  signInWait(
-    machine: string,
-  ): { account: string; provider: string; class: CutOffClass; resetsAt?: number } | undefined {
+  signInWait(machine: string):
+    | {
+        account: string;
+        provider: string;
+        class: CutOffClass;
+        resetsAt?: number;
+        spendingLimit?: true;
+      }
+    | undefined {
     const now = this.options.now();
     const held = heldBySignIn(this.options.saidSignIns?.(machine), now);
     const cutOff = held ? standingCutOff(held, now) : undefined;
@@ -213,6 +221,7 @@ export class PlacedAccounts
           provider: providerWord(held.providerId),
           class: cutOff.class,
           ...(cutOff.resetsAt !== undefined ? { resetsAt: cutOff.resetsAt } : {}),
+          ...(cutOff.spendingLimit ? { spendingLimit: true as const } : {}),
         }
       : undefined;
   }

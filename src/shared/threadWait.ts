@@ -1,5 +1,6 @@
 import { type Card, cardAnswerer } from "./cards";
 import * as m from "./i18n/messages.generated.ts";
+import { resetWhen } from "./modelWhy";
 import { formatResetText } from "./quota";
 import type { AccountHold, WorkPosture } from "./workPosture";
 
@@ -121,6 +122,18 @@ function heldWords(hold: AccountHold | undefined, who: string, now: number): str
   switch (hold.class) {
     case "no_headroom": {
       if (hold.model) return `${m.cardThreadWaitModelCredits({ provider, who })} ${SOONER}`;
+      if (hold.spendingLimit) {
+        const at = `${provider}${there}`;
+        const waits =
+          hold.resetsAt !== undefined
+            ? m.cardThreadWaitSpendingLimitUntil({
+                provider: at,
+                who,
+                time: resetWhen(hold.resetsAt, now),
+              })
+            : m.cardThreadWaitSpendingLimit({ provider: at, who });
+        return `${waits} ${SOONER}`;
+      }
       const reset = hold.resetsAt !== undefined ? formatResetText(hold.resetsAt, now) : undefined;
       return reset
         ? `Saved, not sent yet: your ${provider} plan's allowance${there} is used up and ${reset}. It goes to ${who} then, on its own. ${SOONER}`

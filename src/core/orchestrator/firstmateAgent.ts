@@ -1031,7 +1031,7 @@ export class FirstmateAgent {
     const providerName = providerId ? flagship.providerNameOf(providerId) : "its provider";
     const text = keptMessageWords(
       flagship.pauseSentence(paused.accountId, pause),
-      pause.class,
+      pause.spendingLimit ? "spending_limit" : pause.class,
       providerName,
       flagship.accessOf(paused.accountId) !== undefined,
     );

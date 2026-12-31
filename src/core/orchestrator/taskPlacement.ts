@@ -66,7 +66,13 @@ export const PLACED_WAIT_DAY_MS = 24 * 60 * 60 * 1000;
  * at all, or its own sign-in for the host its project lives on.
  */
 export type PlacedWaitFor =
-  | { kind: "cut-off"; provider: string; class: CutOffClass; resetsAt?: number }
+  | {
+      kind: "cut-off";
+      provider: string;
+      class: CutOffClass;
+      resetsAt?: number;
+      spendingLimit?: true;
+    }
   | { kind: "no-sign-ins" }
   | { kind: "update" }
   | { kind: "forge"; host: string };
@@ -79,12 +85,14 @@ export type PlacedWaitFor =
 export function placedCutOffWaitLine(
   subject: string,
   who: string,
-  signIn: { provider: string; class: CutOffClass; resetsAt?: number },
+  signIn: { provider: string; class: CutOffClass; resetsAt?: number; spendingLimit?: true },
   now: number,
 ): string {
   if (signIn.class !== "no_headroom")
     return `${subject} waits for ${who}'s own ${signIn.provider} sign-in.`;
   const reset = signIn.resetsAt !== undefined ? formatResetText(signIn.resetsAt, now) : undefined;
+  if (signIn.spendingLimit)
+    return m.feedWaitsForSpendingLimit({ subject, who, provider: signIn.provider });
   return reset
     ? `${subject} waits for ${who}'s ${signIn.provider} plan's allowance, which ${reset}.`
     : `${subject} waits for ${who}'s ${signIn.provider} plan's allowance to reset.`;
@@ -94,11 +102,13 @@ export function placedCutOffWaitLine(
 export function placedCutOffStartRefusal(
   handle: string,
   who: string,
-  signIn: { provider: string; class: CutOffClass; resetsAt?: number },
+  signIn: { provider: string; class: CutOffClass; resetsAt?: number; spendingLimit?: true },
   now: number,
 ): string {
   if (signIn.class === "no_headroom") {
     const reset = signIn.resetsAt !== undefined ? formatResetText(signIn.resetsAt, now) : undefined;
+    if (signIn.spendingLimit)
+      return m.feedWaitsForSpendingLimit({ subject: handle, who, provider: signIn.provider });
     const when = reset ? `, which ${reset}` : "";
     return `${handle} waits for ${who}'s ${signIn.provider} plan's allowance${when}. It starts by itself once it resets, and never runs on ${HERE.this} instead.`;
   }

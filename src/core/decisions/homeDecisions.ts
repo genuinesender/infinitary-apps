@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { OPENROUTER_PROVIDER_ID } from "@shared/budgetProviders";
 import type { DecisionModelCatalogRow } from "@shared/decisions";
 import { OPENCODE_GO_PROVIDER_ID } from "@shared/providers";
 import type { AppPaths } from "../paths";
@@ -167,6 +168,12 @@ export function startHomeDecisions(options: {
           selectAccount: (taskId) => selectAccount(taskId, provider),
           runtimeFor: (accountId) => vault.runtimeFor(accountId),
           onUnauthorized: (accountId) => vault.renew(accountId, "vendor_rejected"),
+          ...(provider === OPENROUTER_PROVIDER_ID
+            ? {
+                onRefused: (accountId: string, status: number, body: string | undefined) =>
+                  vault.openRouterRefused(accountId, status, body),
+              }
+            : {}),
           ...(baseUrl ? { baseUrl } : {}),
         });
       },

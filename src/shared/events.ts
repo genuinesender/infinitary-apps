@@ -176,6 +176,8 @@ export const cutOffSchema = z.object({
   limit: z.string().min(1).optional(),
   /** What the refusal said of the credits past the allowance (`opencode-go-credits.md`). */
   creditsState: z.enum(CREDITS_REFUSED_STATES).optional(),
+  /** What is spent is a limit set at the provider on the key itself (docs/quota.md, "A limit set at OpenRouter"). */
+  spendingLimit: z.literal(true).optional(),
 });
 
 /**

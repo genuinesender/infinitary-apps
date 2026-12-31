@@ -357,6 +357,8 @@ A custom API needs a price or **Free** on every model first, and a custom API wh
 When replies had no price or no token counts, the row says its amount is at least what it shows; with no priced reply yet, the account is weighed as it is without a budget.
 An allowance reader, when set, wins over a budget.
 **Why this model** and the card for a spent allowance name the budget.
+A limit you set at OpenRouter itself works too: when it is used up, your crew's work on that account stops and waits, and your first mate says so.
+The work goes on once the limit resets or you raise it at OpenRouter, with no new sign-in.
 
 ### Connections from a file
 

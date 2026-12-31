@@ -876,6 +876,15 @@ export const CORE_LIMITS: Record<string, Record<string, LimitEntry>> = {
   "src/core/pi/ollamaProfile.ts": {
     OLLAMA_MIN_CONTEXT: physical("refused in words; choose a model with a larger context window"),
   },
+  // OpenRouter's in-flight refusal names its own wait; this only bounds how
+  // long one request goes on asking (docs/quota.md, "A limit set at OpenRouter").
+  "src/core/pi/openRouterRefusal.ts": {
+    BUSY_WAIT_MAX_MS: physical("the turn fails in words that name the busy key, and the app's own retry takes over"),
+  },
+  // OpenRouter limits how often one address may read its key.
+  "src/core/accounts/ownAccounts.ts": {
+    SPENDING_LIMIT_ASK_MS: outside("Recheck allowance reads the key at once; the hold also ends at its reset"),
+  },
   "src/core/pi/personalizeTool.ts": {
     SURFACES_CONTEXT_LIMIT: physical("the rest are a count; an unknown id is refused with every id"),
   },

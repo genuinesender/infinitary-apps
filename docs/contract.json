@@ -36093,6 +36093,10 @@
                               "credits": {
                                 "type": "boolean",
                                 "const": true
+                              },
+                              "spendingLimit": {
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [
@@ -72032,6 +72036,10 @@
                 "credits": {
                   "type": "boolean",
                   "const": true
+                },
+                "spendingLimit": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
@@ -72262,6 +72270,10 @@
                     "type": "number"
                   },
                   "credits": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "spendingLimit": {
                     "type": "boolean",
                     "const": true
                   }
@@ -72499,6 +72511,10 @@
                     "type": "number"
                   },
                   "credits": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "spendingLimit": {
                     "type": "boolean",
                     "const": true
                   }
@@ -108681,6 +108697,10 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "spendingLimit": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "where": {
                           "type": "string"
                         }
@@ -111494,6 +111514,10 @@
                     "type": "string",
                     "minLength": 1
                   },
+                  "spendingLimit": {
+                    "type": "boolean",
+                    "const": true
+                  },
                   "where": {
                     "type": "string"
                   }
@@ -114214,6 +114238,10 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "spendingLimit": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "where": {
                           "type": "string"
                         }
@@ -116906,6 +116934,10 @@
                         "model": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "spendingLimit": {
+                          "type": "boolean",
+                          "const": true
                         },
                         "where": {
                           "type": "string"
@@ -130790,6 +130822,10 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "spendingLimit": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "where": {
                       "type": "string"
                     }
@@ -133531,6 +133567,10 @@
                     "model": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "spendingLimit": {
+                      "type": "boolean",
+                      "const": true
                     },
                     "where": {
                       "type": "string"
@@ -136275,6 +136315,10 @@
                         "model": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "spendingLimit": {
+                          "type": "boolean",
+                          "const": true
                         },
                         "where": {
                           "type": "string"
@@ -205352,6 +205396,10 @@
                                         "off",
                                         "spent"
                                       ]
+                                    },
+                                    "spendingLimit": {
+                                      "type": "boolean",
+                                      "const": true
                                     }
                                   },
                                   "required": [
@@ -207369,6 +207417,10 @@
                                           "type": "string",
                                           "minLength": 1
                                         },
+                                        "spendingLimit": {
+                                          "type": "boolean",
+                                          "const": true
+                                        },
                                         "where": {
                                           "type": "string"
                                         }
@@ -207865,6 +207917,10 @@
                                         "off",
                                         "spent"
                                       ]
+                                    },
+                                    "spendingLimit": {
+                                      "type": "boolean",
+                                      "const": true
                                     }
                                   },
                                   "required": [
@@ -208045,6 +208101,10 @@
                                             "off",
                                             "spent"
                                           ]
+                                        },
+                                        "spendingLimit": {
+                                          "type": "boolean",
+                                          "const": true
                                         }
                                       },
                                       "required": [
@@ -210566,6 +210626,10 @@
                           "type": "number"
                         },
                         "credits": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "spendingLimit": {
                           "type": "boolean",
                           "const": true
                         }
@@ -213183,6 +213247,10 @@
                       "off",
                       "spent"
                     ]
+                  },
+                  "spendingLimit": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -215168,6 +215236,10 @@
                       "model": {
                         "type": "string",
                         "minLength": 1
+                      },
+                      "spendingLimit": {
+                        "type": "boolean",
+                        "const": true
                       },
                       "where": {
                         "type": "string"
@@ -220573,6 +220645,10 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "spendingLimit": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "where": {
                           "type": "string"
                         }
@@ -223336,6 +223412,10 @@
                         "model": {
                           "type": "string",
                           "minLength": 1
+                        },
+                        "spendingLimit": {
+                          "type": "boolean",
+                          "const": true
                         },
                         "where": {
                           "type": "string"
@@ -235482,6 +235562,10 @@
                               "credits": {
                                 "type": "boolean",
                                 "const": true
+                              },
+                              "spendingLimit": {
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [
@@ -238682,6 +238766,10 @@
                                 "type": "number"
                               },
                               "credits": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "spendingLimit": {
                                 "type": "boolean",
                                 "const": true
                               }
@@ -245347,6 +245435,10 @@
                         "type": "number"
                       },
                       "credits": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "spendingLimit": {
                         "type": "boolean",
                         "const": true
                       }
