@@ -2,7 +2,7 @@ import { said } from "@shared/i18n/said";
 import { type HooksGap, hooksGap } from "../workspace/copyHooks";
 import { installSaid } from "../workspace/installText";
 import type { DependencyInstall } from "../workspace/workspaceService";
-import type { CrewSupervisorOptions } from "./crewSupervisor";
+import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 
 /**
  * Records how a working copy's install went, a first turn's or a moved

@@ -33,7 +33,7 @@ async function hooksFolder(dir: string): Promise<{ path: string; named?: string;
 
 async function readHooks(dir: string): Promise<CopyHooks & { own: boolean }> {
   const { path, named, own } = await hooksFolder(dir);
-  const entries = await readdir(path).catch((caught: NodeJS.ErrnoException) => {
+  const entries: string[] | null = await readdir(path).catch((caught: NodeJS.ErrnoException) => {
     if (caught.code === "ENOENT") return null;
     // Such as /dev/null, which turns hooks off on purpose.
     if (caught.code === "ENOTDIR") return [];
