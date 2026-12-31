@@ -18,7 +18,7 @@ public enum PhoneRefusedPress {
         let noted = notes.map { note in
             under("\"\(note["excerpt"].text ?? "")\"", [note["comment"].text ?? ""].filter { !$0.isEmpty })
         }
-        return (picks + noted + [words.trimmingCharacters(in: .whitespacesAndNewlines)])
+        return (picks + noted.prefix(0) + [words.trimmingCharacters(in: .whitespacesAndNewlines)])
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 

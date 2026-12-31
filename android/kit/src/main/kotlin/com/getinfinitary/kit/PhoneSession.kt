@@ -1689,7 +1689,7 @@ class PhoneSession(
      */
     fun stands(kind: PhoneIntent.Kind): Boolean {
         val (card, lifecycle) = kind.press ?: return true
-        return newestCards().any { it.id == card && (lifecycle == null || it.lifecycleId == lifecycle) }
+        return syncedCards.any { it.id == card && (lifecycle == null || it.lifecycleId == lifecycle) }
     }
 
     /**

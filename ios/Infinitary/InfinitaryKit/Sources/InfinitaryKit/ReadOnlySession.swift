@@ -713,7 +713,7 @@ import Observation
     /// now another question's. An answer never waits for a moving card, so the lists that do are read too.
     public func stands(_ kind: PhoneIntent.Kind) -> Bool {
         guard let press = kind.press else { return true }
-        return newestCards.contains { $0.id == press.card && (press.lifecycle == nil || $0.lifecycleID == press.lifecycle) }
+        return syncedCards.contains { $0.id == press.card && (press.lifecycle == nil || $0.lifecycleID == press.lifecycle) }
     }
 
     /// Applies the held board deltas with one sort. A change waiting on the computer has already seen each one.
