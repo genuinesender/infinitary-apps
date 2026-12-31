@@ -935,7 +935,9 @@ export async function fetchDefault(input: {
  * branch at `head` builds on and the default branch does not already hold
  * (docs/forge.md, "A change rebuilt on an open batch"). Undefined for no
  * match; null when the change's branch is no longer at `head` or the default
- * branch cannot be read, so a later pass reads again. Throws as `headHere` does.
+ * branch cannot be read, so a later pass reads again. Throws as `headHere` does,
+ * and when git cannot read the versions' history: undefined there would settle
+ * that the change stands on no batch.
  */
 export async function batchVersionIn(input: {
   repoDir: string;

@@ -123,7 +123,9 @@ it("starts about as many gits for a count among 40 recorded batch versions as fo
   };
 
   const one = await count([under]);
-  const many = await count(versions);
+  // Another computer built this one, so its commit is not in this clone.
+  const missing = "9d41c7e2b80f5a6634de1f0b7c25a98e3f6012bd";
+  const many = await count([missing, ...versions]);
   expect(one.lines).toEqual({ base: under, added: 2, deleted: 0 });
   expect(many.lines).toEqual(one.lines);
   expect(many.gits).toBeLessThanOrEqual(one.gits + 2);
