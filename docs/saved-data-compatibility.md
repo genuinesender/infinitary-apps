@@ -25,7 +25,10 @@ The migration history guard refuses a build that predates the new column before 
 
 The guard checks `saved-data-format.json` and the database migration history.
 Every recorded migration must be an integer in this build's embedded migration list.
-Unknown migrations, unreadable history, and databases with tables but no recognized history are refused.
+Unknown migrations,
+unreadable history,
+and databases with tables but no recognized history are refused;
+a check that could not run is not a refusal of the data (`docs/saved-data/temporary-folder.md`).
 Fresh state and known older/current history remain supported; forward migrations still run normally after the guard.
 
 SQLite can create WAL/SHM sidecars even on a read-only connection.
@@ -36,28 +39,19 @@ It does not register view functions, configure WAL, migrate, or rebuild views.
 This assumes startup owns the single-instance lock and no other process writes the app's state.
 The snapshot includes committed WAL state after an unclean shutdown; checking only the main database file would miss it.
 
-### A temporary folder that does not work
-
-Only a verdict on the data itself refuses it as unsupported.
-A copy that could not be made is its own error, `SavedDataCopyError`, decided once in `readDatabaseSnapshot` for every caller: the start's guard, the knowledge collection, the copy a run from source keeps and the one-time move.
-It never lets the check pass, never changes the saved work, never offers a reset, and never ends a run with 65, so a service tries again.
-
-- Before the single-instance lock, `keepTemporaryFolderUsable` (`src/core/storage/temporaryFolder.ts`) writes a small file in the system's temporary folder.
-  Where that fails, it points the app and every program it starts at `private-temp` inside the data folder, and away from Windows at `/tmp` where that fails too.
-  It never writes a data folder the start refuses.
-- Chromium on Linux keeps the lock's socket in the folder `TMPDIR` names when the lock is asked for, so the change is made first.
-  A folder path longer than 74 bytes leaves no room for the socket and Chromium aborts the app, so a longer one counts as not working.
-  Chromium on a Mac ignores `TMPDIR`.
-- A folder that takes the small file and not the whole database is met by `readDatabaseSnapshot`, which copies once more into `saved-data-check` beside the database and removes it after.
-- Where no folder works, or a saved file itself cannot be read, the window names that folder or file and the system's reason with Quit alone (`pathFaultRefusal`), and a run says the same words and exits 1.
-  A lock that failed for lack of a temporary folder is told from one another program holds by the holder the lock names (`lockHeldByAnother`, `src/main/runCommand.ts`).
-
 ## A run from source
 
 `pnpm dev` opens the person's own folder, `<appData>/infinitary`, as the installed app does (`runFlavor`, `src/main/userDataDir.ts`).
 A newer source may migrate the record past what the installed app opens, and the guard above then refuses that app.
 So before a run from source first opens the record, and again before any run whose build would change how the record is saved, it keeps a copy to go back to in `before-source-run/` inside the folder (`keepRecordBeforeSourceRun`, `src/core/storage/sourceRunCopy.ts`): the database and its write-ahead log, the knowledge collection's, and the format marker, made while the run holds the single-instance lock and before services start.
-A build changes how the record is saved when it has a database migration the record or the knowledge collection has not had, or the record has no format marker yet (`formatChangeDue`); a database that is damaged is not one, since the guard refuses it and nothing migrates it, so it never replaces a good copy, while one whose check could not run stops the start ("A temporary folder that does not work" above); a newer copy replaces the older one, so the copy is the record as it stood just before the newest such change.
+A build changes how the record is saved when it has a database migration the record or the knowledge collection has not had,
+or the record has no format marker yet (`formatChangeDue`);
+a database that is damaged is not one,
+since the guard refuses it and nothing migrates it,
+so it never replaces a good copy,
+while one whose check could not run stops the start (`docs/saved-data/temporary-folder.md`);
+a newer copy replaces the older one,
+so the copy is the record as it stood just before the newest such change.
 A folder with no record yet keeps no copy.
 The copy is made beside its place and moved there whole, so a start that ends partway keeps the older copy and the next start copies again; while a build changes nothing in how the record is saved, no later run from source copies again.
 The run says in its terminal where the copy is and that going back means quitting Infinitary and copying those files back into the folder.

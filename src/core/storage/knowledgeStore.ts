@@ -414,7 +414,8 @@ export class KnowledgeUnavailableError extends Error {
       reason === "newer"
         ? "Knowledge was saved by a newer version of the app, so this version leaves it untouched."
         : fault
-          ? `Knowledge could not be checked at ${fault.path} (${fault.detail}). It is left untouched and tried again at its next use.`
+          ? // i18n-exempt: served to the agents, whose text stays English.
+            `Knowledge could not be checked at ${fault.path} (${fault.detail}). It is left untouched and tried again at its next use.`
           : "Knowledge could not be read, so this version leaves it untouched.",
     );
     this.name = "KnowledgeUnavailableError";

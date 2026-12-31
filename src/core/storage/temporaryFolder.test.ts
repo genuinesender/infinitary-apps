@@ -18,11 +18,13 @@ function broken(kind: "missing" | "unwritable" | "a file"): string {
 }
 
 describe("the temporary folder a start uses", () => {
-  it("keeps one that works, leaving nothing in it and the settings as they were", () => {
+  it("keeps one that works, leaving nothing in it and the settings as they were", async () => {
     const temp = scratchDir("fm-temp-good-");
     const env: NodeJS.ProcessEnv = { TMPDIR: temp };
     const dataDir = join(scratchDir("fm-temp-data-"), "infinitary");
-    expect(keepTemporaryFolderUsable({ platform: "darwin", dataDir, env, tempDir: temp })).toEqual({
+    expect(
+      await keepTemporaryFolderUsable({ platform: "darwin", dataDir, env, tempDir: temp }),
+    ).toEqual({
       own: null,
       failure: null,
     });
@@ -33,21 +35,21 @@ describe("the temporary folder a start uses", () => {
 
   it.runIf(process.getuid?.() !== 0).each(["missing", "unwritable", "a file"] as const)(
     "moves into the data folder when it is %s",
-    (kind) => {
+    async (kind) => {
       const temp = broken(kind);
       const dataDir = join(socketScratchDir("fm-t-"), "infinitary");
       const env: NodeJS.ProcessEnv = { TMPDIR: temp };
       const own = join(dataDir, PRIVATE_TEMP_DIR);
-      expect(keepTemporaryFolderUsable({ platform: "linux", dataDir, env, tempDir: temp })).toEqual(
-        { own, failure: null },
-      );
+      expect(
+        await keepTemporaryFolderUsable({ platform: "linux", dataDir, env, tempDir: temp }),
+      ).toEqual({ own, failure: null });
       expect(env.TMPDIR).toBe(own);
       expect(readdirSync(own)).toEqual([]);
     },
   );
 
   // Measured on Electron 43 for Linux: a folder of 74 bytes holds the lock's socket, one of 75 aborts the app.
-  it("never names a folder Chromium's socket does not fit under on Linux", () => {
+  it("never names a folder Chromium's socket does not fit under on Linux", async () => {
     const parent = socketScratchDir("fm-t-");
     const long = (bytes: number) => join(parent, "x".repeat(bytes - parent.length - 1));
     for (const [bytes, fits] of [
@@ -57,7 +59,7 @@ describe("the temporary folder a start uses", () => {
       mkdirSync(long(bytes));
       const env: NodeJS.ProcessEnv = { TMPDIR: long(bytes) };
       const dataDir = join(parent, "d".repeat(90));
-      const kept = keepTemporaryFolderUsable({
+      const kept = await keepTemporaryFolderUsable({
         ...{ platform: "linux", dataDir, env },
         tempDir: long(bytes),
       });
@@ -66,38 +68,51 @@ describe("the temporary folder a start uses", () => {
     }
   });
 
-  it("gives Chromium the folder Node reads from TMP, which it does not", () => {
+  it("gives Chromium the folder Node reads from TMP, which it does not", async () => {
     const temp = socketScratchDir("fm-t-");
     const env: NodeJS.ProcessEnv = { TMP: temp };
-    keepTemporaryFolderUsable({ platform: "linux", dataDir: join(temp, "d"), env, tempDir: temp });
+    await keepTemporaryFolderUsable({
+      platform: "linux",
+      dataDir: join(temp, "d"),
+      env,
+      tempDir: temp,
+    });
     expect(env.TMPDIR).toBe(temp);
   });
 
-  it("never writes a data folder that moved away", () => {
+  it("never writes a data folder that moved away", async () => {
     const dataDir = socketScratchDir("fm-t-");
     writeFileSync(join(dataDir, RETIRED_PROFILE_MARKER), "{}");
     const before = readdirSync(dataDir);
     const env: NodeJS.ProcessEnv = {};
-    keepTemporaryFolderUsable({ platform: "linux", dataDir, env, tempDir: broken("missing") });
+    await keepTemporaryFolderUsable({
+      platform: "linux",
+      dataDir,
+      env,
+      tempDir: broken("missing"),
+    });
     expect(readdirSync(dataDir)).toEqual(before);
     expect(env.TMPDIR).toBe("/tmp");
   });
 
-  it.runIf(process.getuid?.() !== 0)("says why where no folder works, and offers no reset", () => {
-    const dataDir = scratchDir("fm-temp-data-");
-    chmodSync(dataDir, 0o555);
-    const temp = broken("missing");
-    // Windows has no second folder to fall back to, so this reaches the end on any computer.
-    const { failure } = keepTemporaryFolderUsable({
-      ...{ platform: "win32", dataDir, env: {} },
-      tempDir: temp,
-    });
-    chmodSync(dataDir, 0o755);
-    if (!failure) throw new Error("expected a failure");
-    const refusal = pathFaultRefusal(failure);
-    expect(refusal.message).toContain(temp);
-    expect(refusal.message).toContain("it is missing");
-    expect(refusal).not.toHaveProperty("offersReset");
-    expect(refusal).not.toHaveProperty("forGood");
-  });
+  it.runIf(process.getuid?.() !== 0)(
+    "says why where no folder works, and offers no reset",
+    async () => {
+      const dataDir = scratchDir("fm-temp-data-");
+      chmodSync(dataDir, 0o555);
+      const temp = broken("missing");
+      // Windows has no second folder to fall back to, so this reaches the end on any computer.
+      const { failure } = await keepTemporaryFolderUsable({
+        ...{ platform: "win32", dataDir, env: {} },
+        tempDir: temp,
+      });
+      chmodSync(dataDir, 0o755);
+      if (!failure) throw new Error("expected a failure");
+      const refusal = pathFaultRefusal(failure);
+      expect(refusal.message).toContain(temp);
+      expect(refusal.message).toContain("it is missing");
+      expect(refusal).not.toHaveProperty("offersReset");
+      expect(refusal).not.toHaveProperty("forGood");
+    },
+  );
 });

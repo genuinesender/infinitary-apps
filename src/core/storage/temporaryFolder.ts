@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as m from "@shared/i18n/messages.generated";
 import { type DataRefusal, dataFolderRefusal } from "./dataFolderRefusal";
@@ -7,7 +7,7 @@ import { type DataFolderPrivacy, PRIVATE_TEMP_DIR } from "./ownerOnly";
 /**
  * A folder or file on this computer the app could not use, and the system's own reason. It says
  * nothing about the saved work itself, so no refusal made from it offers a reset
- * (docs/saved-data-compatibility.md, "A temporary folder that does not work").
+ * (docs/saved-data/temporary-folder.md).
  */
 export type PathFault = {
   kind: "folder" | "file";
@@ -33,6 +33,7 @@ export class SavedDataCopyError extends Error {
     readonly fault: PathFault,
     options?: ErrorOptions,
   ) {
+    // i18n-exempt: a log line; the person reads `pathFaultRefusal`.
     super(`Could not check the saved work: ${fault.path}: ${fault.detail}`, options);
     this.name = "SavedDataCopyError";
   }
@@ -82,23 +83,24 @@ export const LINUX_TEMP_MAX_BYTES = 74;
 /** Room a start needs at once: SQLite's shared memory beside a copy is 32 KiB. A folder too small for the whole copy is met where the copy is made (`readDatabaseSnapshot`). */
 const TRY_BYTES = 64 * 1024;
 
-function folderFault(folder: string, platform: NodeJS.Platform): PathFault | null {
+async function folderFault(folder: string, platform: NodeJS.Platform): Promise<PathFault | null> {
   if (platform === "linux" && Buffer.byteLength(folder) > LINUX_TEMP_MAX_BYTES)
     return {
       kind: "folder",
       path: folder,
       code: "ENAMETOOLONG",
+      // i18n-exempt: the system's own words for this code.
       detail: "ENAMETOOLONG: name too long",
     };
   let made: string | undefined;
   try {
-    made = mkdtempSync(join(folder, "infinitary-try-"));
-    writeFileSync(join(made, "try"), Buffer.alloc(TRY_BYTES));
+    made = await mkdtemp(join(folder, "infinitary-try-"));
+    await writeFile(join(made, "try"), Buffer.alloc(TRY_BYTES));
     return null;
   } catch (error) {
     return pathFault("folder", folder, error);
   } finally {
-    if (made) rmSync(made, { recursive: true, force: true });
+    if (made) await rm(made, { recursive: true, force: true });
   }
 }
 
@@ -115,15 +117,15 @@ export type TemporaryFolder = {
  * inside the data folder first, since only this account reads it, then `/tmp`.
  * A data folder that is not opened (`dataFolderRefusal`) is never written.
  */
-export function keepTemporaryFolderUsable(options: {
+export async function keepTemporaryFolderUsable(options: {
   platform: NodeJS.Platform;
   dataDir: string;
   env: NodeJS.ProcessEnv;
   tempDir: string;
   privacy?: DataFolderPrivacy | null;
-}): TemporaryFolder {
+}): Promise<TemporaryFolder> {
   const { platform, dataDir, env, tempDir, privacy } = options;
-  const failure = folderFault(tempDir, platform);
+  const failure = await folderFault(tempDir, platform);
   if (!failure) {
     // Node reads TMP and TEMP too, and Chromium on Linux only TMPDIR, so both are given the folder tried.
     if (platform === "linux" && !env.TMPDIR && tempDir !== "/tmp") env.TMPDIR = tempDir;
@@ -138,16 +140,16 @@ export function keepTemporaryFolderUsable(options: {
   const own = join(dataDir, PRIVATE_TEMP_DIR);
   if (!dataFolderRefusal(dataDir, privacy)) {
     try {
-      mkdirSync(own, { recursive: true, mode: 0o700 });
+      await mkdir(own, { recursive: true, mode: 0o700 });
     } catch {
       // The try below finds the folder missing.
     }
-    if (!folderFault(own, platform)) {
+    if (!(await folderFault(own, platform))) {
       use(own);
       return { own, failure: null };
     }
   }
-  if (platform !== "win32" && !folderFault("/tmp", platform)) {
+  if (platform !== "win32" && !(await folderFault("/tmp", platform))) {
     use("/tmp");
     return { own: null, failure: null };
   }

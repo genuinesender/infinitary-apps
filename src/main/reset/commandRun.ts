@@ -57,9 +57,9 @@ export async function runResetCommand(input: {
       await app.whenReady();
       return canConfirm(authentication);
     },
-    holdFolder: () => {
+    holdFolder: async () => {
       app.setPath("userData", dataDir);
-      const { failure } = keepTemporaryFolderUsable({
+      const { failure } = await keepTemporaryFolderUsable({
         platform,
         dataDir,
         env: process.env,

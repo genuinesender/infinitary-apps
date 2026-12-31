@@ -503,8 +503,8 @@ export async function startApp(
     console.warn(`[data folder] not kept private (${why})${detail ? `: ${detail}` : ""}`);
   }
   // Before the lock, whose socket Chromium keeps in the temporary folder: one that does not work
-  // gives way to another (docs/saved-data-compatibility.md, "A temporary folder that does not work").
-  const temporary = keepTemporaryFolderUsable({
+  // gives way to another (docs/saved-data/temporary-folder.md).
+  const temporary = await keepTemporaryFolderUsable({
     platform: hostPlatform(),
     dataDir,
     env: process.env,

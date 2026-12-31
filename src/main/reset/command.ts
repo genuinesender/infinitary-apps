@@ -23,7 +23,7 @@ export type ResetCommandSeams = {
   /** Whether the system can ask the person at this computer to confirm; asked holding the folder. */
   canConfirm: () => Promise<boolean>;
   /** Takes the folder's own lock: `running` while Infinitary runs on it, or the words for why nothing could take it. */
-  holdFolder: () => "held" | "running" | { cannot: string };
+  holdFolder: () => Promise<"held" | "running" | { cannot: string }>;
   /** Lets the lock go, before the wipe renames the folder. */
   releaseFolder: () => void;
   /** Asks the confirmation, clears outside, writes the mark (./withoutFirstMate.ts). */
@@ -41,7 +41,7 @@ export async function answerResetCommand(
   const refuse = (line: string, code = 1): CommandAnswer => ({ code, out: "", error: `${line}\n` });
   if (words.length > 0) return refuse(RESET_USAGE, 2);
   // The lock first: while Infinitary runs on the folder, nothing else starts on it.
-  const held = seams.holdFolder();
+  const held = await seams.holdFolder();
   if (held !== "held") return refuse(held === "running" ? m.resetCommandRunning() : held.cannot);
   let answer: ResetAnswer;
   try {

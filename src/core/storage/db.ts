@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
@@ -150,47 +150,36 @@ const VIEWS_VERSION = MIGRATIONS.indexOf(migratePublishedViews) + 1;
  * copy is removed either way.
  */
 export function readDatabaseSnapshot<T>(path: string, read: (db: AppDatabase) => T): T {
-  const files = [path, `${path}-wal`].filter((file, index) => index === 0 || existsSync(file));
-  for (const file of files) {
+  const files: string[] = [];
+  for (const file of [path, `${path}-wal`]) {
     try {
-      closeSync(openSync(file, "r"));
+      accessSync(file, constants.R_OK);
+      files.push(file);
     } catch (error) {
+      // A database closed cleanly keeps no write-ahead log.
+      if (file !== path && (error as NodeJS.ErrnoException).code === "ENOENT") continue;
       throw new SavedDataCopyError(pathFault("file", file, error), { cause: error });
     }
   }
-  const temp = tmpdir();
   try {
-    return readCopyIn(temp, () => mkdtempSync(join(temp, "fm-saved-data-check-")), files, read);
+    return readCopyIn(tmpdir(), files, read);
   } catch (error) {
     if (!(error instanceof SavedDataCopyError)) throw error;
-    const beside = dirname(path);
     try {
-      return readCopyIn(beside, () => freshFolder(join(beside, "saved-data-check")), files, read);
+      return readCopyIn(dirname(path), files, read);
     } catch (again) {
       throw again instanceof SavedDataCopyError ? error : again;
     }
   }
 }
 
-/** One fixed name, emptied first: a check stopped partway leaves at most one copy, gone by the next. */
-function freshFolder(folder: string): string {
-  rmSync(folder, { recursive: true, force: true });
-  mkdirSync(folder, { mode: 0o700 });
-  return folder;
-}
-
-function readCopyIn<T>(
-  place: string,
-  make: () => string,
-  files: readonly string[],
-  read: (db: AppDatabase) => T,
-): T {
+function readCopyIn<T>(place: string, files: readonly string[], read: (db: AppDatabase) => T): T {
   let snapshot: string | undefined;
   let db: AppDatabase | undefined;
   try {
     const copy = (suffix: string) => join(snapshot as string, `snapshot.db${suffix}`);
     try {
-      snapshot = make();
+      snapshot = mkdtempSync(join(place, "fm-saved-data-check-"));
       for (const [index, file] of files.entries()) privateCopy(file, copy(index ? "-wal" : ""));
     } catch (error) {
       throw new SavedDataCopyError(pathFault("folder", place, error), { cause: error });

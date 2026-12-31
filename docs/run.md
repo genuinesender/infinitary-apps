@@ -109,7 +109,7 @@ When it cannot start, it says why on its error output and exits 1, where the app
 | A move holds the folder | the refusal page's title and reason, as two lines |
 | The folder moved, or newer saved work is in it | the refusal page's title and reason, as two lines, and it exits 65 (`EX_DATAERR`) instead of 1, or 0 when a Mac's own agent started it (below) |
 | This account's Infinitary controls a first mate on another computer (`docs/view.md`) | "Infinitary here controls your first mate on another computer, so there is nothing for a command to run here." and "Leave it from Infinitary's window here first, then run this again." |
-| No temporary folder works, or a saved file cannot be read (`docs/saved-data-compatibility.md`, "A temporary folder that does not work") | the page's title, then the folder or file, the system's reason and what to set right; it exits 1, so a starter tries again |
+| No temporary folder works, or a saved file cannot be read (`docs/saved-data/temporary-folder.md`) | the page's title, then the folder or file, the system's reason and what to set right; it exits 1, so a starter tries again |
 | Anything else stopped its start | "Infinitary could not start: " and the reason |
 
 A start that throws before the app is ready ends the same way, with "Infinitary could not start: ", the error's message and 1: loading the app's code, writing its own display's key in the data folder on Linux, or keeping the folder private on Windows (`src/main/index.ts`).

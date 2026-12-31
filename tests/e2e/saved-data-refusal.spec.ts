@@ -8,6 +8,7 @@ import {
 } from "../../src/core/storage/savedDataCompatibility";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { recordNewerMigration } from "../helpers/database";
 import { scratchDir } from "../helpers/scratchDirs";
 import { launchApp } from "./launch";
@@ -141,7 +142,7 @@ test("a saved file that cannot be read is named, with no reset offered", async (
     try {
       const main = launched.page.getByRole("main");
       await expect(main).toContainText(
-        `Infinitary could not read ${record}: your account is not allowed to use it.`,
+        m.pathFaultFileMessage({ file: record, cause: m.pathFaultDenied() }),
       );
       await expect(launched.page.getByRole("button", { name: "Quit" })).toBeVisible();
       await expect(launched.page.getByRole("button", { name: /reset/i })).toHaveCount(0);
