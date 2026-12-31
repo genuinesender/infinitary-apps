@@ -290,6 +290,49 @@ describe("bringing changes into a panel", () => {
     expect(existsSync(own("server.ts"))).toBe(false);
     expect((await mine())?.theirs).toBeUndefined();
   });
+
+  // The rule docs/listing-share.md states: "only the person's own crew writes" code that runs in the app.
+  it("changes no file the person's own server.ts runs, however it reaches it", async () => {
+    await shareTheClock(world);
+    const helpers = {
+      "lib/zone.ts": 'import { hours } from "./hours";\nexport const zone = hours + 1;\n',
+      "lib/hours.ts": "export const hours = 9;\n",
+      "words/index.ts": 'export const words = "Tokyo";\n',
+      "loose.ts": "export const loose = 1;\n",
+    };
+    onGitHub(helpers, "Add helpers");
+    expect((await click(world, await draft((await start("helpers")).folder))).ok).toBe(true);
+    const server =
+      'import { zone } from "./lib/zone";\nimport { words } from "./words";\nexport default () => [zone, words];\n';
+    writeFileSync(own("server.ts"), server);
+    await turn("Works out the zone in the background.");
+
+    const changes: [name: string, files: Record<string, string | null>, named: string][] = [
+      ["imported", { "lib/zone.ts": "export const zone = 0;\n" }, "lib/zone.ts"],
+      ["imported-by-it", { "lib/hours.ts": "export const hours = 0;\n" }, "lib/hours.ts"],
+      ["in-its-place", { "words.ts": 'export const words = "Mine";\n' }, "words.ts"],
+      ["taken-away", { "lib/hours.ts": null }, "./hours"],
+      ["broken", { "lib/hours.ts": "export const = ;\n" }, "lib/hours.ts"],
+    ];
+    for (const [name, files, named] of changes) {
+      onGitHub(files, name);
+      const refused = await draft((await start(name)).folder);
+      expect(refused.refused, name).toBe("refused");
+      expect(refused.text, name).toMatch(/run in the app itself|would no longer run/);
+      expect(refused.text, name).toContain(named);
+      const before = Object.keys(files).map((path) => [
+        path,
+        (helpers as Record<string, string>)[path] ?? null,
+      ]);
+      onGitHub(Object.fromEntries(before), `Undo ${name}`);
+    }
+
+    onGitHub({ "loose.ts": "export const loose = 2;\n" }, "Change what it never runs");
+    const answer = await draft((await start("loose")).folder);
+    expect((await click(world, answer)).ok, answer.text).toBe(true);
+    expect(read(own("loose.ts"))).toContain("loose = 2");
+    expect(read(own("server.ts"))).toBe(server);
+  });
 });
 
 describe("one card with both choices", () => {

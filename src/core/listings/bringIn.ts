@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import {
   type BringFacts,
   type BroughtHow,
@@ -9,6 +9,7 @@ import {
   SHARE_COMMAND,
 } from "@shared/listingShare";
 import { BUILTIN_SURFACES } from "@shared/surfaces";
+import { compilePersonalModule, PersonalCompileError } from "../personal/compiler";
 import { checkInstallTree } from "../plugins/installTree";
 import { type ListingRefusal, treeFiles } from "../plugins/listingCheck";
 import { copyPlainTree } from "../plugins/pluginSource";
@@ -70,6 +71,7 @@ export type BringInput = {
 /** Beside the item's folder, for the crewmate to read: every changed file as it was, as GitHub has it and as the person has it. */
 const SIDES = "sides";
 const SERVER = "server.ts";
+const MANIFEST = "manifest.json";
 
 // i18n-exempt: the share command's answers are read by a crewmate, in English
 const SAY = {
@@ -99,10 +101,14 @@ const SAY = {
     why: `--settles names ${path}, which holds both sides whole.`,
     fix: "Leave that one out.",
   }),
-  server: {
-    why: "GitHub's copy brings code that would run in the app itself (server.ts, or offers in manifest.json), which only the captain's own crew may write.",
-    fix: "Leave it out of the folder as the captain's own copy has it, and draft with --settles naming the file.",
-  },
+  server: (files: string[]) => ({
+    why: `GitHub's copy changes code that would run in the app itself (${files.join(", ")}), which only the captain's own crew may write: server.ts, every file it imports, and offers in manifest.json.`,
+    fix: "Leave each as the captain's own copy has it, and draft with --settles naming it.",
+  }),
+  serverStops: (why: string) => ({
+    why: `The captain's own server.ts would no longer run: ${why}`,
+    fix: "Leave each file server.ts imports as the captain's own copy has it, and draft with --settles naming it.",
+  }),
   renamed: (id: string) => ({
     why: `The runbook's id became another one than ${id}, so it would no longer be the captain's.`,
     fix: `Set "id" back to ${JSON.stringify(id)} in runbook.json.`,
@@ -407,10 +413,17 @@ async function stops(
   const refusals: ListingRefusal[] = [];
   if (item.kind === "panel") {
     const offers = (bytes: FileSide) => JSON.stringify(factIn(bytes, "offers"));
-    const added =
-      !sameBytes(drafted.get(SERVER), await ownNow(SERVER)) ||
-      offers(drafted.get("manifest.json")) !== offers(await ownNow("manifest.json"));
-    if (added) refusals.push(SAY.server);
+    const inApp = [];
+    if (offers(drafted.get(MANIFEST)) !== offers(await ownNow(MANIFEST))) inApp.push(MANIFEST);
+    if (!sameBytes(drafted.get(SERVER), await ownNow(SERVER))) inApp.push(SERVER);
+    else if (drafted.has(SERVER)) {
+      const cache = join(dir, "scratch", "server");
+      const was = await serverCode(join(place.workspaceDir, place.path), item.id, cache);
+      const goes = await serverCode(files, item.id, cache);
+      if (goes.files) inApp.push(...changedFiles(was.files ?? {}, goes.files));
+      else if (was.files) refusals.push(SAY.serverStops(goes.stops));
+    }
+    if (inApp.length > 0) refusals.push(SAY.server(inApp));
   } else if (factIn(drafted.get("runbook.json"), "id") !== item.id)
     refusals.push(SAY.renamed(item.id));
   const now = await treeRefusal(dir, files, item.id, host);
@@ -419,6 +432,35 @@ async function stops(
     now && (await treeRefusal(dir, join(place.workspaceDir, place.path), item.id, host));
   if (now && now.why !== before?.why) refusals.push(now);
   return refusals;
+}
+
+/**
+ * Every file the app would run from this folder's `server.ts`, by git's hash.
+ * Read from both copies whole, since a file added or taken away can point an
+ * import at another file that itself never changed.
+ */
+async function serverCode(
+  folder: string,
+  extensionId: string,
+  cacheRoot: string,
+): Promise<{ files: Record<string, string> } | { files?: undefined; stops: string }> {
+  try {
+    const { sourceFiles } = await compilePersonalModule({
+      extensionId,
+      extensionDir: folder,
+      kind: "server",
+      cacheRoot,
+    });
+    const root = await realpath(folder);
+    const read = sourceFiles.map(
+      async (path) =>
+        [relative(root, path).split(sep).join("/"), blobOf(await readFile(path))] as const,
+    );
+    return { files: Object.fromEntries(await Promise.all(read)) };
+  } catch (error) {
+    if (error instanceof PersonalCompileError) return { stops: error.message };
+    throw error;
+  }
 }
 
 function factIn(bytes: FileSide, name: string): unknown {

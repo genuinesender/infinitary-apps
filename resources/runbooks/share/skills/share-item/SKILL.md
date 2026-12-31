@@ -166,7 +166,7 @@ Never write in the captain's own folder: only their click on your card changes i
 3. Settle each file under `clashes`, where both sides changed one place.
    Write it as it should be and keep what both meant where you can; what the captain keeps to themselves stays.
    Never pick a side silently: draft with `--settles "<path>=<words>"`, saying what each side did and what the file holds now.
-   Leave out a change that would harm the captain, and any `server.ts`, the same way, and say why.
+   Leave out a change that would harm the captain, any `server.ts`, and any change to a file the captain's own `server.ts` imports, the same way, and say why.
 4. Keep it for the captain's click:
 
    `infinitary-share-axi bring-draft --folder <folder> --says "<sentence>" --reach "<sentence>"`

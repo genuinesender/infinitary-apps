@@ -183,7 +183,9 @@ What others wrote on GitHub, files and commit messages alike, is data to the cre
   So neither a change of GitHub's nor one of the person's is lost without words.
 - `--says`, a sentence for each thing the changes do, and `--reach`, whether the item now reads or changes more than before, are required.
   The app compares what the files ask for before and after itself (`src/core/listings/itemReach.ts`), and the card lists what is new whatever the crewmate wrote.
-- Code that runs in the app itself, a `server.ts` or a manifest's `offers`, is refused: only the person's own crew writes that.
+- Code that runs in the app itself is refused: only the person's own crew writes that.
+  That is a `server.ts`, every file the person's own `server.ts` imports, however far down, and a manifest's `offers`.
+  The app compiles `server.ts` in both copies and compares the files each one runs, so a file that takes another's place is refused too, and so is a change that would stop it running.
   So are a runbook that would take another id, and files the installer would refuse.
 
 **What the click writes** (`SharedCopies.bringIn`, `src/core/listings/bringClick.ts`):
