@@ -572,7 +572,7 @@ it.each([
       },
       grokAccounts: () => [],
       bindGrok: none,
-      bedrock: { accounts: () => [], place: none, connect: none },
+      bedrock: { accounts: () => [], place: none, connect: () => none },
       openAi: { accounts: () => [], socket: none },
       openRouter: {
         accounts: () => [{ id: world.id, enabled: true, kind: "api_key" }],

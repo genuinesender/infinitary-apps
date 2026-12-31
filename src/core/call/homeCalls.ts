@@ -39,7 +39,12 @@ export function openHomeCalls(input: {
   keys: IntegrationKeys;
   vault: Pick<
     AccountVault,
-    "list" | "connectedSync" | "openAiVoiceAccounts" | "openAiVoiceSocket" | "openAiVoiceMiss"
+    | "list"
+    | "connectedSync"
+    | "openAiVoiceAccounts"
+    | "openAiVoiceSocket"
+    | "openAiVoiceMiss"
+    | "openRouterRefused"
   >;
   bindAccount(accountId: string, providerId: string): Promise<SessionBinding>;
   firstMate: () => CallFirstMate;
