@@ -1380,8 +1380,14 @@ It then leaves the new home a note, `moved-here.json` (`src/core/homeMove/movedT
 An undo puts Start at login back as it was and takes the note away.
 It answers the addresses the new home answers at; asked again while it runs or after it answered, it answers the same and places nothing twice.
 While it runs, `inf:home:arrive-steps` answers which of its four steps it is in, checking the files, putting them in place, cloning the projects or starting the first mate, with the files or the project it reached of all, and null once it answered or was undone.
-Before it changes anything of the destination's own it writes `arriving.json` in the move's folder, saying how far it went; anything that fails from there, the first mate not starting included, is undone before the refusal answers: what it placed goes, and what it set aside comes back.
-What was made again at a path set aside goes aside in turn, in `moved-away/<move>/made-since/`, so the undo deletes nothing.
+Before it changes anything of the destination's own it writes `arriving.json` in the move's folder,
+saying how far it went;
+anything that fails from there,
+the first mate not starting included,
+is undone before the refusal answers:
+what it placed goes,
+and what it set aside comes back ("The app while a move is placed",
+below).
 When that computer already runs work for the same person, the arrive takes that work over after the record is placed and before the first mate starts (below, "The work already there"), and the undo takes that back too.
 An arrive a restart cut short is undone the same way when the old home asks again, unless it had begun to start the first mate: a first mate already answering there is left as it is, one not answering is started again, and a first mate running there is the move arrived.
 Git goes on copying a project after the app that started it stopped,
@@ -1403,8 +1409,62 @@ From then on only the destination's answer decides: while that computer is out o
 A refused arrive is followed by `inf:home:abandon`; an abandon not answered, or refused, is asked again, and one that did not drop the move asks the arrive again, which answers the arrival once it is there.
 The old home starts its first mate again only after the destination answered the abandon with nothing of the move left there, and drops the mark then.
 The destination refuses that abandon while its arrive runs, once it arrived and while a first mate it started runs, so two computers never both run the first mate.
+A destination whose undo is not done answers `held` with the file or folder it cannot move or remove,
+which the old home's line names,
+and once it dropped the move it answers `kept`:
+the folder with what a first mate wrote there,
+or null for nothing (`home-move-undo-kept`).
+The old home says "nothing lost" only when that is null; an older destination answers neither, and the line then only says that the first mate starts again where it was.
 A launch that finds the mark keeps the first mate stopped: the core starts no timer, recovery or quota reading, the connection holds from its start, and the old home asks the destination again as the move would have (`OutgoingHomeMove.resume`).
 The mark goes aside with the record once the old home starts again as a Mac of the new one.
+
+### The app while a move is placed
+
+The destination's work service places the move and takes it back, and the app there may be opened at any moment of that.
+Opened on a record that is half in place it would start a second first mate, and joining the work beside it would stop the service that has to finish.
+So every start of a first mate asks `openArriving` (`src/core/homeMove/arrivingState.ts`) before the record opens and before the join, and a move or a takeover not settled answers one of three ways:
+
+- **It is being placed.**
+  No first mate starts, and a window says your first mate is moving to this computer (`ArrivingHeldError`).
+- **It starts its own first mate** (`starting`).
+  Whichever start comes is that first mate, and it first notes in the move's folder that it opens the record, `opened.json`.
+- **It is being undone** (`undoing`).
+  No first mate starts, and the window says Infinitary is putting this computer back as it was, naming the file that holds it up when there is one.
+
+The undo writes `undoing` before it looks for `opened.json`, and the start writes `opened.json` before it reads `undoing` again, so whichever comes second sees the other.
+The window leaves the work service running, and starts it when nothing holds its folder (`keepWorkGoing`, `src/main/app.ts`).
+A run started by a command or at login says the same words and ends with 1, so its starter tries again.
+
+What an undo does with what stands at the record's places depends on whether a first mate may have written there (`mayBeWrittenOn`):
+
+- With `opened.json`,
+  or on a move an earlier version began,
+  which kept no such note,
+  nothing is deleted:
+  the database goes aside first,
+  then the rest of the record,
+  the placed Claude conversations and the cloned projects,
+  all in `moved-away/<move>/made-since/`,
+  and what a hand-over's step would write over goes to `handed-over/made-since/`.
+  A database a first mate still has open refuses to move on Windows, so the undo stops before it touched anything else.
+- Otherwise only the move wrote there and the old home still has all of it, so it is removed.
+
+What was made again at a path set aside goes aside the same way, numbered when an earlier undo left one there.
+Each part is noted as gone before the next, so an undo cut short anywhere goes on where it stopped and never takes this computer's own record for the placed one.
+
+An undo that cannot move or remove a file names it:
+Windows names only the folder it was asked to move,
+so `heldFile` (`src/core/homeMove/heldFile.ts`) looks under it for the file that refuses to be given its own name,
+for four seconds at most.
+The old home asks again every two seconds,
+and this computer also tries again by itself every 15 seconds,
+and once at the service's start (`IncomingHomeMove.watchUndos`),
+so an old home that is off or gone never keeps its app shut.
+A move undone that way leaves `undone.json`,
+so the old home's next arrive is told the move was cut short instead of being placed anew;
+a takeover,
+which no old home asks after,
+removes its own folder.
 
 ### A destination that never answers
 

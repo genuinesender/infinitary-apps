@@ -6,6 +6,7 @@ import {
   SAVED_DATA_REFUSAL_MESSAGE,
   SAVED_DATA_REFUSAL_TITLE,
 } from "@core/storage/savedDataCompatibility";
+import { escapeHtml } from "@shared/cardBodyMarkup";
 import type { ResetAnswer } from "@shared/reset";
 import { BARS_TAKE_ROOM_ATTRIBUTE } from "@shared/scrollBars";
 import { app, BrowserWindow } from "electron";
@@ -62,8 +63,8 @@ export async function showDataRefusal(
   const html = standaloneDocument({
     title: "Infinitary",
     body: `<main aria-label="Saved work protection">
-    <h1>${refusal.title}</h1><p>${refusal.message}</p>
-    <p>${refusal.next}</p></main>`,
+    <h1>${escapeHtml(refusal.title)}</h1><p>${escapeHtml(refusal.message)}</p>
+    <p>${escapeHtml(refusal.next)}</p></main>`,
   });
   await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   if (!hidden) win.show();
@@ -121,7 +122,7 @@ export function standaloneDocument(input: {
     <title>${input.title}</title><style>${colors}${spacing}${typography}${effects}${scrollbars}${fonts}
     body { margin: 0; padding: var(--space-7); color: var(--fg-2); }
     h1 { font-size: var(--text-lg); font-weight: var(--weight-medium); color: var(--fg-1); margin: 0 0 var(--space-5); }
-    p { margin: 0 0 var(--space-5); }
+    p { margin: 0 0 var(--space-5); overflow-wrap: anywhere; }
     ${input.css ?? ""}
     </style></head><body>${input.body}</body></html>`;
 }

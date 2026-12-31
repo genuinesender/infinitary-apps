@@ -259172,6 +259172,39 @@
           "properties": {
             "dropped": {
               "type": "boolean"
+            },
+            "kept": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "dir": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    }
+                  },
+                  "required": [
+                    "dir"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "held": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "path"
+              ]
             }
           },
           "required": [

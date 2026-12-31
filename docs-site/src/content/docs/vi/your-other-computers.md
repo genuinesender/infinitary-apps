@@ -337,6 +337,11 @@ Những gì máy tính đó đã chạy cho bạn trở thành của thuyền ph
 Nếu thuyền phó đã chuyển sang đó ở một phiên bản trước, nó làm điều tương tự ở lần khởi động đầu tiên sau khi cập nhật, và Hoạt động báo một lần; nếu không làm được, hàng của máy tính đó trong Cài đặt → **Thiết bị** sẽ báo, công việc của nó vẫn chạy như trước, và thuyền phó thử lại sau lần cập nhật tiếp theo.
 Khi danh sách cho biết một máy tính thiếu dung lượng đĩa mà việc chuyển cần, **Tìm dung lượng để giải phóng** dưới dòng đó sẽ nhờ thuyền phó tìm ở đó; thẻ của thuyền phó liệt kê những gì có thể xóa, và không có gì bị xóa trừ khi bạn chọn.
 
+Trong khi việc chuyển đang hoàn tất ở đó, Infinitary trên máy tính mới chỉ mở một cửa sổ cho biết thuyền phó đang chuyển sang đó; hãy mở lại sau vài phút.
+Nếu việc chuyển không thể hoàn tất, máy tính mới hoàn tác những gì việc chuyển đã thay đổi, và thuyền phó khởi động lại ở nơi cũ.
+Khi một chương trình ở đó đang mở một tệp mà việc này cần, cả hai máy tính đều nêu tên tệp: hãy đóng chương trình đó, máy tính mới sẽ tự làm tiếp.
+Mọi thứ thuyền phó đã ghi ở đó trước lúc ấy đều được giữ lại, không bao giờ bị xóa, và máy tính mà nó rời đi nêu tên thư mục.
+
 ## Giữ một bản sao trên máy tính khác {#keep-a-copy-on-another-computer}
 
 Một máy tính chạy công việc có thể giữ một bản sao trực tiếp của hồ sơ thuyền phó.

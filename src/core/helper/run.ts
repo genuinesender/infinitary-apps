@@ -1357,6 +1357,8 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
   });
   // A move that handed the work over before a restart cut its last step short.
   homeMove.finishHandOvers();
+  // One a restart cut short earlier, whose old home may never ask after it.
+  homeMove.watchUndos();
   step("last-update-and-policy");
   void Promise.all([checkingRollback, policyOwner]).then(
     ([, owner]) => {
