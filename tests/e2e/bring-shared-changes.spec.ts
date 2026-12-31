@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { listingPath, listingText } from "../../scripts/registry/rules.mjs";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
+import { REGISTRY } from "../helpers/shareGitHub";
 import { cardBody } from "./frames";
 import { STUB_LOGIN, STUB_USER_ID, seedGitHubSignIn } from "./githubStub";
 import { contributionGitHome } from "./homeFixtures";
@@ -34,7 +36,7 @@ const NAME = "Reading desk";
 const HOME = `${STUB_LOGIN}/${ID}`;
 const GUIDE = "Keep the reading list short.\n\n\n\nAsk before a purchase.\n";
 const LIMIT = "Name a limit";
-const evidence = process.env.INFINITARY_TASK_EVIDENCE_DIR;
+const evidence = (name: string) => test.info().outputPath("evidence", name);
 
 let closers: (() => Promise<unknown>)[] = [];
 
@@ -74,18 +76,18 @@ test("another window brings what changed on GitHub into a runbook, and publishes
   const { hub } = forge;
   const { id: repositoryId } = hub.make(HOME, { id: STUB_USER_ID, login: STUB_LOGIN });
   const commit = hub.commit(HOME, "main", files, "Share Reading desk 1.0.0");
-  const index = await standInIndex([
-    listing({
-      id: ID,
-      kind: "runbook",
-      name: NAME,
-      author: STUB_LOGIN,
-      repository: `https://github.com/${HOME}`,
-      repositoryId,
-      folder: undefined,
-      versions: [{ version: "1.0.0", commit, listedOn: "2026-12-24" }],
-    }),
-  ]);
+  const listed = listing({
+    id: ID,
+    kind: "runbook",
+    name: NAME,
+    author: STUB_LOGIN,
+    repository: `https://github.com/${HOME}`,
+    repositoryId,
+    folder: undefined,
+    versions: [{ version: "1.0.0", commit, listedOn: "2026-12-24" }],
+  });
+  hub.commit(REGISTRY, "registry", { [listingPath(ID)]: listingText(listed) }, "List Reading desk");
+  const index = await standInIndex([listed]);
   closers.push(index.close);
   const homeDir = scratchDir("infinitary-bring-home-");
   contributionGitHome(homeDir, forge.owners);
@@ -131,11 +133,11 @@ test("another window brings what changed on GitHub into a runbook, and publishes
     );
     await openMine(page);
     await expect(line(page, ITEM)).toHaveText(m.communityCopyBoth(version), { timeout: 30_000 });
-    if (evidence) await regionShot(row(page, ITEM), join(evidence, "after-mine-runbook-both.png"));
+    await regionShot(row(page, ITEM), evidence("after-mine-runbook-both.png"));
     await pressKey(row(page, ITEM).getByRole("button", { name: NAME, exact: true }), "Enter");
     const shown = page.locator("[data-own-copy]");
     await expect(shown).toContainText(m.communityCopyBoth(version), { timeout: 30_000 });
-    if (evidence) await regionShot(shown, join(evidence, "after-item-page-runbook.png"));
+    await regionShot(shown, evidence("after-item-page-runbook.png"));
     await pressKey(
       shown.getByRole("button", { name: m.communityBringBothNamed({ name: NAME }), exact: true }),
       "Enter",
@@ -175,11 +177,9 @@ test("another window brings what changed on GitHub into a runbook, and publishes
     const press = (name: string) =>
       shownCard(page, title).getByRole("button", { name, exact: true });
     await expect(press(m.listingBringShareButton())).toBeVisible();
-    if (evidence) {
-      await resizeWindow(app, page, { width: 1280, height: 1400 });
-      await regionShot(shownCard(page, title), join(evidence, "after-bring-card-runbook.png"));
-      await resizeWindow(app, page, { width: 1280, height: 900 });
-    }
+    await resizeWindow(app, page, { width: 1280, height: 1400 });
+    await regionShot(shownCard(page, title), evidence("after-bring-card-runbook.png"));
+    await resizeWindow(app, page, { width: 1280, height: 900 });
     expect(readFileSync(mine, "utf8")).toBe(loans);
     expect(existsSync(join(own, "sources.md"))).toBe(false);
     await pressKey(press(m.listingBringOnlyButton()), "Enter");
@@ -194,7 +194,7 @@ test("another window brings what changed on GitHub into a runbook, and publishes
     await openMine(page);
     // What is still only the person's own is their loan.
     await expect(line(page, ITEM)).toHaveText(m.communityCopyYours(version), { timeout: 90_000 });
-    if (evidence) await regionShot(row(page, ITEM), join(evidence, "after-mine-runbook-yours.png"));
+    await regionShot(row(page, ITEM), evidence("after-mine-runbook-yours.png"));
     expect(hub.asked).toBe(sent);
     expect(hub.pulls).toHaveLength(0);
   });

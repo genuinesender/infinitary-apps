@@ -34,7 +34,7 @@ const HOME = `${STUB_LOGIN}/tokyo-clock`;
 const REPORT = "The clock repaints every ten seconds.";
 const README = "Say how to add it";
 const BATTERY = "Save battery";
-const evidence = process.env.INFINITARY_TASK_EVIDENCE_DIR;
+const evidence = (name: string) => test.info().outputPath("evidence", name);
 
 let launched: LaunchedApp | undefined;
 let closers: (() => Promise<unknown>)[] = [];
@@ -191,7 +191,7 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
     await expect(line(page)).toHaveText(m.communityCopyBoth({ version: "1.0.0" }), {
       timeout: 30_000,
     });
-    if (evidence) await regionShot(row(page), join(evidence, "after-mine-both.png"));
+    await regionShot(row(page), evidence("after-mine-both.png"));
   });
 
   await test.step("one card brings both together, says in words what it makes of each side, and shares it", async () => {
@@ -234,36 +234,27 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
         await expect(strip).not.toContainText("60_000");
         await expect(strip).not.toContainText(BATTERY);
         await expect(strip.locator("[data-inf-share-pictures]")).toHaveCount(0);
-        if (evidence) {
-          // Tall enough to show each part of the card at once.
-          await resizeWindow(app, page, { width: 1280, height: 1400 });
-          await regionShot(
-            shownCard(page, title),
-            join(evidence, "after-bring-and-share-card.png"),
-          );
-          const leftOut = strip.getByText("The clock greets the captain by name.");
-          const toLeftOut = () =>
-            leftOut.evaluate((one) => one.scrollIntoView({ block: "center", behavior: "instant" }));
-          await toLeftOut();
-          await regionShot(
-            shownCard(page, title),
-            join(evidence, "after-bring-and-share-card-end.png"),
-          );
-          await heroShot(app, page, {
-            region: brought.getByText(BRING_WORDS.panel),
-            anchors: [
-              brought.getByText(m.listingBringHeading(), { exact: true }),
-              brought.getByText(VERSION_WORDS.clash),
-              brought.getByText(m.listingStripGithubBy({ words: README, by: "ana-r" })),
-            ],
-            name: "bring-shared-changes",
-            ready: () =>
-              brought.evaluate((one) =>
-                one.scrollIntoView({ block: "start", behavior: "instant" }),
-              ),
-          });
-          await resizeWindow(app, page, { width: 1280, height: 900 });
-        }
+        // Tall enough to show each part of the card at once.
+        await resizeWindow(app, page, { width: 1280, height: 1400 });
+        await regionShot(shownCard(page, title), evidence("after-bring-and-share-card.png"));
+        const leftOut = strip.getByText("The clock greets the captain by name.");
+        const toLeftOut = () =>
+          leftOut.evaluate((one) => one.scrollIntoView({ block: "center", behavior: "instant" }));
+        await toLeftOut();
+        await regionShot(shownCard(page, title), evidence("after-bring-and-share-card-end.png"));
+        await heroShot(app, page, {
+          region: brought.getByText(BRING_WORDS.panel),
+          anchors: [
+            brought.getByText(m.listingBringHeading(), { exact: true }),
+            brought.getByText(VERSION_WORDS.clash),
+            brought.getByText(m.listingStripGithubBy({ words: README, by: "ana-r" })),
+          ],
+          name: "bring-shared-changes",
+          dir: evidence(""),
+          ready: () =>
+            brought.evaluate((one) => one.scrollIntoView({ block: "start", behavior: "instant" })),
+        });
+        await resizeWindow(app, page, { width: 1280, height: 900 });
       },
       { starts: m.communityMineBringing(), publish: m.listingBringShareButton() },
     );
@@ -288,11 +279,10 @@ test("a new version keeps what GitHub gained, leaves out what was kept, and tell
     await tab(at, "added").click();
     const added = at.locator('[data-setting="community-added-tokyo-clock"]');
     await expect(added).toContainText(VERSION_WORDS.note, { timeout: 30_000 });
-    if (evidence) await regionShot(added, join(evidence, "after-update-row.png"));
+    await regionShot(added, evidence("after-update-row.png"));
     await pressKey(added.getByRole("button", { name: "Tokyo", exact: true }), "Enter");
     const note = at.locator("[data-shared-version-note]");
     await expect(note).toHaveText(VERSION_WORDS.note, { timeout: 30_000 });
-    if (evidence)
-      await regionShot(at.locator("[data-shared-about]"), join(evidence, "after-item-page.png"));
+    await regionShot(at.locator("[data-shared-about]"), evidence("after-item-page.png"));
   });
 });

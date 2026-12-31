@@ -246,7 +246,8 @@ test("one key press starts bringing GitHub's change in, and the row says a card 
     ["notes", BOTH_NOTES, "Bring together"],
   ] as const) {
     const press = button(await mineRow(id), name);
-    expect(press.textContent).toBe(label);
+    // The word it shows while a press is on its way is held in the button too.
+    expect(press.textContent).toContain(label);
     press.focus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(async () => line(await mineRow(id))).toBe(BRINGING);
