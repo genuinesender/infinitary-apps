@@ -163,7 +163,7 @@ export function submitFeedbackWords(): string {
  */
 export function shareWords(
   { change, bring }: Pick<ShareAskFacts, "change" | "bring">,
-  beside: boolean,
+  beside = false,
 ): string {
   if (change === "withdraw") return m.listingTakeBackButton();
   if (change === "bring") return beside ? m.listingBringOnlyButton() : m.listingBringButton();

@@ -218,13 +218,18 @@ export function mineStandsLine({ open, bringing, stands, version = "", adds }: M
   }
 }
 
-export type MinePress = { ask: ShareAskKind; label: string; name: string };
+export type MinePress<Ask extends ShareAskKind = ShareAskKind> = {
+  ask: Ask;
+  label: string;
+  name: string;
+};
+type OwnPress = MinePress<Exclude<ShareAskKind, "bring">>;
 
 /** The presses an item the person made has, each with its button's word and the name a screen reader hears. */
-export function minePresses({ name, open, stands, version }: MineItem): MinePress[] {
+export function minePresses({ name, open, stands, version }: MineItem): OwnPress[] {
   // The registry lists nothing again that was withdrawn as harmful.
   if (open !== undefined || stands === "harmful") return [];
-  const share: MinePress =
+  const share: OwnPress =
     version === undefined
       ? { ask: "share", label: m.listingShareButton(), name: m.listingShareNamed({ name }) }
       : {

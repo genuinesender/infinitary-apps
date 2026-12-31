@@ -30,6 +30,7 @@ import {
   fencedChanges,
   folderTaken,
   type Said,
+  type Shared,
   type StartHost,
   sharedItem,
   strangePath,
@@ -109,11 +110,6 @@ const SAY = {
 };
 
 export type BringHost = StartHost & Pick<DraftHost, "builtinRunbooksDir">;
-
-type Shared = Exclude<
-  Awaited<ReturnType<typeof sharedItem>>,
-  { invalid: string } | { refused: string }
->;
 
 /** One file GitHub changed since the last share. */
 type Brought = {

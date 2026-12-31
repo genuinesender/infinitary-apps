@@ -26,7 +26,7 @@ import { fetchBranch, makeRepository } from "./shareTree";
 
 export type StartHost = Pick<DraftHost, "registry" | "now"> & {
   github: ShareGitHub;
-  copies: Pick<SharedCopies, "drafting" | "leveled" | "ownSince"> | undefined;
+  copies?: Pick<SharedCopies, "drafting" | "leveled" | "ownSince">;
   /** The folders the person's own panels and runbooks run from. */
   live: () => Promise<string[]>;
   /** What this task keeps to bring into the item first, which the version then builds on. */
@@ -106,13 +106,19 @@ export async function folderTaken(
   return held.length > 0 ? { refused: SAY.used } : undefined;
 }
 
+export type Shared = {
+  from: NonNullable<Awaited<ReturnType<SharedCopies["drafting"]>>>;
+  linked: LinkedShare;
+  repository: NonNullable<Awaited<ReturnType<typeof repositoryOf>>>;
+};
+
 /** The captain's item a task starts from, with the copy it was shared as and that copy's repository. */
 export async function sharedItem(
   taskId: string,
   draft: ShareItem | undefined,
   named: string | undefined,
   { copies, github }: Pick<StartHost, "copies" | "github">,
-) {
+): Promise<{ invalid: string } | { refused: string } | Shared> {
   const from = await copies?.drafting(taskId, draft, named);
   if (!from) return { invalid: SAY.noItem(named) };
   const linked = await copies?.leveled(from.item);
