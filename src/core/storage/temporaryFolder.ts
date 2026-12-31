@@ -50,6 +50,8 @@ function causeWords(fault: PathFault): string {
     case "ENOSPC":
     case "EDQUOT":
     case "SQLITE_FULL":
+    // SQLite could not grow its shared memory beside the copy: measured on a volume the copy just fits.
+    case "SQLITE_IOERR_SHMSIZE":
       return m.pathFaultFull();
     case "EROFS":
       return m.pathFaultReadOnly();

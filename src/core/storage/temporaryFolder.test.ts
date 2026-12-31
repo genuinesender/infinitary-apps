@@ -80,6 +80,15 @@ describe("the temporary folder a start uses", () => {
     expect(env.TMPDIR).toBe(temp);
   });
 
+  // The codes a full volume gave the copy and SQLite's shared memory beside it, in a Linux container.
+  it("says a full folder has no free space, whichever call met it", () => {
+    for (const code of ["ENOSPC", "SQLITE_IOERR_SHMSIZE"]) {
+      const fault = { kind: "folder", path: "/srv/tmp", code, detail: "disk I/O error" } as const;
+      expect(pathFaultRefusal(fault).message).toContain("/srv/tmp");
+      expect(pathFaultRefusal(fault).message).toContain("it has no free space");
+    }
+  });
+
   it("never writes a data folder that moved away", async () => {
     const dataDir = socketScratchDir("fm-t-");
     writeFileSync(join(dataDir, RETIRED_PROFILE_MARKER), "{}");
