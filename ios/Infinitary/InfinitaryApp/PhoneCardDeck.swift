@@ -19,7 +19,7 @@ struct PhoneSwipePreparedSend: Equatable, Sendable {
     /// Puts all it carried in the message box once its question is gone, since that card's field left with it; false
     /// while the question stands, whose field takes it back.
     @MainActor func goesToMessageBox(_ session: ReadOnlySession, _ box: PhoneMessageContext) -> Bool {
-        guard clearsDraft, !session.stands(intent) else { return false }
+        guard clearsDraft, session.stands(intent) else { return false }
         box.takeBack(message, photos)
         return true
     }

@@ -957,7 +957,7 @@ internal fun CardPage(
 
     /** Puts all a press carried in the message box once its question is gone; false while the card's field takes it back. */
     fun goesToBox(kind: PhoneIntent.Kind, held: CardHeld, message: String): Boolean {
-        if (session.stands(kind)) return false
+        if (!session.stands(kind)) return false
         fieldPhotos.box(message, held.photos)
         fieldPhotos[card.id] = held.photosLeft(fieldPhotos[card.id])
         return true
