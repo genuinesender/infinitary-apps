@@ -896,13 +896,20 @@ A GitLab project's direct-pr task delivers the way a GitHub one does: the crewma
   - every pipeline on the head counts - a branch pipeline, a merge request pipeline (`refs/merge-requests/<N>/head`) - and so does a merged-results or merge-train pipeline (`.../merge`, `.../train`), whose own commit is a merge of the head into the target branch: the app reads that commit's parents and counts it only when the head is one of them;
   - a later pipeline on the same ref for the same head stands for that ref, the way a rerun does on GitHub, and every earlier one there is set aside, so a pipeline a person cancelled and ran again at that head holds nothing once the new one passes; pipelines on different refs all count;
   - only a pipeline GitLab counts toward its ref's status (its `ci_sources`: one started by a push, a person, the API, a trigger, a schedule or a merge request) stands for its ref or is set aside there; a child pipeline, a Web IDE pipeline or a security or on-demand scan pipeline counts beside it, whichever ran later;
+  - a pipeline GitLab made only to hold an outside service's status (source `external`) never sets aside the project's own on its ref,
+    so an outside pass posted after a failed pipeline leaves it failed;
+    the project's later one sets aside every earlier one there;
+  - an outside service's pass alone never stands for the project's own checks ("An outside service's pass on GitLab" below);
   - a reading opens at most six merged-result commits, newest first; a merged-results or merge-train pipeline of the merge request left unopened past them, not set aside, might be the head's, so it marks the reading incomplete; pipelines that need no such read - on the head, for an earlier head on the branch or the merge request's head ref, or set aside - never do, however many the merge request has run;
   - each counted pipeline is one check and each of its jobs another; pagination limits mark the reading incomplete rather than inventing a pending check;
   - a running, created, pending, scheduled or waiting job or pipeline is `pending`; a failed one is `failure`, a cancelled one `cancelled`, a skipped one `skipped`;
   - a manual job a person must start, and a pipeline GitLab marks `manual`, carries `manual`: it waits to be started, and holds the change as GitLab refuses to merge a blocked pipeline when pipelines must succeed, with nothing running for a wake (INF-4552);
   - a manual job the project marks optional reads `skipped`, because GitLab leaves it out of the pipeline's status;
   - a failed or cancelled job the project allows to fail (`allow_failure`) reads `neutral` and carries `failureAllowed`: it holds nothing, and the checks say it was allowed to fail, because GitLab counts it as passed with warnings and its pipeline succeeds (INF-4557);
-  - no matching pipeline yields an empty list, not an expected check inferred from earlier heads or project history; A read GitLab refuses or answers unreadably fails the reading; it is never taken as no checks.
+  - no matching pipeline yields an empty list,
+    not an expected check inferred from earlier heads or project history;
+    a read GitLab refuses or answers unreadably fails the reading;
+    it is never taken as no checks.
 - **Its readiness** (`pull`) reads `detailed_merge_status`: `mergeable` is clean; `conflict` (or `has_conflicts`) is a conflict; `need_rebase` is behind; a draft is a draft; an approval, a discussion, a required pipeline or another rule is blocked; GitLab still checking, or a status the app does not know, is computing.
   A server older than `detailed_merge_status` answers `merge_status`.
   A merged merge request's commit (`mergedSha`) is the merge commit or squash commit GitLab names.
@@ -923,6 +930,29 @@ A GitLab project's direct-pr task delivers the way a GitHub one does: the crewma
 - **Its words** name the host: "Merged !4 on GitLab.", "gitlab.example.com holds it for a required review or another rule on the main branch", "the app's GitLab sign-in is needed" - `forgePlace` and the forge's label, never GitHub by default.
 
 Evidence: `tests/gitlabStub.test.ts` drives the real forge against the e2e stand-in on both host kinds (open, find, close, every check rule above, the stale-head, conflict and closed refusals, the squash and its message), `providers/gitlab/gitlabForge.test.ts` holds every readiness status, the merge read back, the 401 rule and a merge's commit and start over every answer of five named commits, six diff versions and both ways, `tests/gitlabFastForwardApproval.git.test.ts` merges throwaway projects by fast-forward the way GitLab does and reads their project files, `changeMerge.test.ts` ("a merge request on GitLab") and `settleOwners.keptMergeRepairs.test.ts` (a kept GitLab merge approval waiting on GitLab's rules, then merging) hold the delivery path, and `tests/e2e/gitlab-delivery.spec.ts` runs the journey on gitlab.com and a self-hosted server: a crewmate's merge request, its pipeline as the card's checks and the captain's squash merge at the pushed version, and a moved head, a conflict, a failed pipeline, a running job, a manual job nobody started and a failed merged-results pipeline each merging nothing.
+
+### An outside service's pass on GitLab
+
+A service that posts a commit status, such as a review bot, gets a pipeline of its own from GitLab (source `external`) when the version's ref has none.
+It lists no job, and GitLab's page shows it passed, whether or not any of the project's checks ran.
+So where every pass at a version came from outside,
+and the project runs its own pipeline,
+`GitLabForge.checks` leaves those passes out of the reading and names them in `ForgeChecks.outsideOnly` (outside issue #3169).
+The reading is then one where no check ran: the checks read none reported, no merge card goes up, neither a click nor a merge without asking puts the change in, and a batch waits.
+`check_change` names each pass it left out and says why.
+The ways out are an empty reading's: start a pipeline, declare the version has no checks, record the project as running none ("A project with no checks"), or the captain's Merge anyway.
+
+- The project runs its own when GitLab skipped its pipeline at this version, or when one ran for another version of the merge request, or of the branch where there is no merge request.
+  There is no time limit, unlike GitHub's ("A test run not created yet"): GitLab starts no pipeline when a merge request is reopened, so none may ever come.
+- A project whose checks all run outside GitLab has no pipeline of its own to miss, so its outside statuses pass, fail and hold as any check does.
+- A merge request none of whose versions ran a pipeline reads the same way,
+  so an outside pass counts there too:
+  GitLab starts a pipeline by itself for a new merge request whose project has one for it.
+- A `[skip ci]` pipeline has no job, and an outside status posted later joins it and turns it passed.
+  A pipeline that only triggers others lists no job either, so a passed or skipped one with none is read once more for its trigger jobs (`/bridges`): with none it ran nothing of the project's.
+- An outside service's failure or running status always counts.
+
+Evidence: `providers/gitlab/gitlabForge.outsidePass.bounded.test.ts`.
 
 ## A computer's own sign-in
 
