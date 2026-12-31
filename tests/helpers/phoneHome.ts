@@ -1858,8 +1858,8 @@ export async function startPhoneHome(
               [card.id],
             );
           const said = await controlBody(request);
-          const { id } = (said ? JSON.parse(said) : {}) as { id?: string };
-          const raised = raiseCarriedCard(core, id);
+          const { id, late } = (said ? JSON.parse(said) : {}) as { id?: string; late?: boolean };
+          const raised = late ? raiseLateCard(core) : raiseCarriedCard(core, id);
           cardIDs.carried = raised.id;
           turnsBeforeRelease = firstmateTurnsEnded;
           result = raised;
@@ -1877,9 +1877,6 @@ export async function startPhoneHome(
           break;
         case "POST carried-past":
           result = await showCarriedPast(core, cardIDs.carried);
-          break;
-        case "POST carried-late-card":
-          result = raiseLateCard(core);
           break;
         case "POST carried-older-home":
         case "POST browser-older-home":

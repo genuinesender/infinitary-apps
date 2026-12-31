@@ -1498,12 +1498,23 @@ INF-924 made that box and the reply row one field, on the captain's Approve and 
   The phone reads the same change from its computer's welcome and carries its photos and queued notes the same way, or waits with the same words, and its past card names what went (`docs/ios.md`, "Cards on the phone").
 - **A press on a question that is gone.**
   A window or a phone that is behind can still show a card that closed since, or an earlier question under an id that asks a new one now.
-  A press there answers only the opening it was made on (`lifecycleId`, `docs/card-evidence.md`), so the first mate's computer saves nothing and refuses it in words: the card closed, or changed to something new, before the answer arrived (`CardChoiceUnavailableError`, and `CrewSupervisor.pressNote` for a note's own button).
+  A press there answers only the opening it was made on (`lifecycleId`,
+  `docs/card-evidence.md`),
+  so the first mate's computer saves nothing and refuses it in words:
+  the card closed,
+  or changed to something new,
+  before the answer arrived (`CardChoiceUnavailableError`,
+  and `CrewSupervisor.pressNote` for a note's own button).
   This holds for every choice, Merge and Discard included, from a click, a key or a call's voice; a press on an earlier version of the same opening counts as always.
   The home sends its newest list before it refuses, and the app that pressed reads there where to put back what the press carried.
   While that opening still stands, an ended card included, the words, notes, files and pictures go back to the card's own field, and the card says the refusal.
-  Otherwise they go to the message box, ahead of anything typed there and without taking the caret, and the line above the box says the refusal; they are never put in the field of the question asked since.
-  The picks the person made and the notes go there as text too, each under its question's or part's own words (`asMessage` in `src/renderer/src/app/refusedPress.ts`, `PhoneRefusedPress` on the phones).
+  Otherwise they go to the message box,
+  ahead of anything typed there and without taking the caret,
+  and the line above the box says the refusal;
+  they are never put in the field of the question asked since.
+  The picks the person made and the notes go there as text too,
+  each under its question's or part's own words (`asMessage` in `src/renderer/src/app/refusedPress.ts`,
+  `PhoneRefusedPress` on the phones).
   A press a card's own page made carries nothing from the field, so only the refusal is said.
 - **The name.**
   `anything_else` is the app's: the shape lint refuses an author's control or staged setting of that name, and a crewmate's `CARD_AUTHORING` says the app draws the field.

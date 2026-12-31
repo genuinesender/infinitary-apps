@@ -115,7 +115,7 @@ extension PhoneJourney {
         reveal(app.buttons["put-aside-card"]); tapOnPhone(app.buttons["put-aside-card"])
         XCTAssertTrue(cardHeading(title).waitForAbsence(timeout: 10), app.debugDescription)
 
-        let late = try await home("carried-late-card")
+        let late = try await home("carried-card", body: #"{"late":true}"#)
         XCTAssertTrue(app.staticTexts["card-title"].waitForPresence(timeout: 20), app.debugDescription)
         showCard(title)
         XCTAssertTrue(cardHeading(title).waitForPresence(timeout: 10), app.debugDescription)

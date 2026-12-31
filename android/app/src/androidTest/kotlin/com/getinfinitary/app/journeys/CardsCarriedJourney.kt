@@ -85,7 +85,7 @@ class CardsCarriedJourney : TalkJourney() {
             requireThat(waitForGone(By.res("card-title").text(title)), "The past card stayed")
         }
 
-        val late = home("carried-late-card")
+        val late = home("carried-card", body = """{"late":true}""")
         requireVisible(By.res("card-title"), "the card on the emptied stage", 20_000)
         showCard(title)
         requireWordsOnPage(part, "the card's paragraph", 20_000)

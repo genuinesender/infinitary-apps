@@ -49,7 +49,7 @@ class PhoneRefusedPressTest {
      * The chart's Publish, then `cards` as the computer's newest list, then its refusal. Answers whether the question
      * stood as each restorer ran, and where the notice was read.
      */
-    private fun TestScope.refusedAfter(cards: List<JsonElement>, moving: Boolean = false): Pair<List<Boolean>, String?> {
+    private suspend fun TestScope.refusedAfter(cards: List<JsonElement>, moving: Boolean = false): Pair<List<Boolean>, String?> {
         val computer = StandInComputer()
         val session = joined(computer)
         val stood = mutableListOf<Boolean>()
