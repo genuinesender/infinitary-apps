@@ -442,6 +442,14 @@ const lineThere = (page: Page, deviceId: string): Promise<Record<string, string>
     deviceId,
   );
 
+/** Whether the other computer's line says what room it has left, as one with its scheduler on does. */
+const saysRoom = (page: Page, deviceId: string): Promise<boolean> =>
+  page.evaluate(async (id) => {
+    const { computers } = await window.infinitary.plugins.read("computers.resources", {});
+    const load = computers.find((computer) => computer.computerId === id)?.load;
+    return load?.status === "fresh" && load.room !== undefined;
+  }, deviceId);
+
 /** Hours of every day that opened an hour ago and end `minutes` from `now`. */
 function endingIn(now: Date, minutes: number): WorkHours {
   const minute = now.getHours() * 60 + now.getMinutes();
@@ -474,11 +482,14 @@ test("a heavy run that waited half an hour moves its task beside a run already g
       deviceId,
       at,
     ] as const);
-  const scheduler = (on: boolean) =>
-    page.evaluate(([id, value]) => window.infinitary.devices.setScheduler(id, value), [
+  /** A joined computer starts with its scheduler off, where its running run alone keeps the task here. */
+  const scheduler = async (on: boolean) => {
+    await page.evaluate(([id, value]) => window.infinitary.devices.setScheduler(id, value), [
       deviceId,
       on,
     ] as const);
+    await expect.poll(() => saysRoom(page, deviceId), { timeout: 60_000 }).toBe(on);
+  };
   await hours(closedNow(new Date()));
   const task = await start(app, {
     project: "website",
@@ -514,6 +525,7 @@ test("a heavy run that waited half an hour moves its task beside a run already g
     });
 
     await test.step("nothing moves beside it before half an hour", async () => {
+      await scheduler(true);
       await clockAhead(app, 25 * MINUTE);
       await staysHere();
     });
