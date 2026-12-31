@@ -812,6 +812,9 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
         return result;
       } catch (error) {
         if (!(error instanceof CardChoiceUnavailableError)) throw error;
+        // The same for a refusal: what the press carried goes back to the card only while a
+        // view's newest list still shows the question it answered.
+        services.supervisor.cards.flushBroadcast();
         return { refusal: error.message };
       }
     },
@@ -853,8 +856,11 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       return { ok: true as const };
     },
     "inf:cards:note-done": (cardId, submission, value) => {
-      services.supervisor.pressNote(cardId, submission, value);
-      services.supervisor.cards.flushBroadcast();
+      try {
+        services.supervisor.pressNote(cardId, submission, value);
+      } finally {
+        services.supervisor.cards.flushBroadcast();
+      }
       return { ok: true as const };
     },
 

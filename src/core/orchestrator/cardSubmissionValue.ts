@@ -192,3 +192,16 @@ export function interactionOf(submission: unknown): { interactionId?: string } {
  * (docs/card-evidence.md, "What a click carries").
  */
 export const gestureSchema = cardSubmissionSchema.extend({ input: z.unknown().optional() });
+
+/**
+ * Whether a press was made on an opening of its card other than the one standing now. A card's
+ * id outlives its question (outside issue #2901), so a screen that has not heard since may still
+ * draw the earlier one. A revision keeps its opening, and a press that names none is let through.
+ */
+export function pressedBeforeItReopened(
+  card: { lifecycleId?: string | undefined },
+  submission: unknown,
+): boolean {
+  const pressed = gestureSchema.safeParse(submission).data?.lifecycleId;
+  return pressed !== undefined && pressed !== card.lifecycleId;
+}

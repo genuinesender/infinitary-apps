@@ -65,11 +65,12 @@ import { endedUnsent, onceDraftsSettle } from "./cardDrafts";
 import { readCardsAgain } from "./cardsReadAgain";
 import { picturesRefusal, takePictures, takesAnyFiles, takesPictureSets } from "./composer";
 import { withDraftAnswers } from "./draftSync";
-import { sendPress } from "./predictedCards";
+import { homeCardsOf, sendPress } from "./predictedCards";
 import { pressesSoFar } from "./presses";
 import type { ThreadLine } from "./pressLedger";
 import { messageProjectFilter } from "./projectFocus";
 import { pickProjectFolder } from "./projectFolder";
+import { backInMessageBox, type CarriedPress } from "./refusedPress";
 import {
   homeTakesReviewModels,
   type StoredReviewModelPick,
@@ -280,7 +281,7 @@ export async function leaveSaying(
 }
 
 /** What waits in a card's field besides its words: its queued notes, pasted files, attached files and pictures. */
-type FieldHeld = {
+export type FieldHeld = {
   notes: CardNote[];
   pastes: PastedText[];
   files: AttachedFile[];
@@ -346,6 +347,36 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       replyFiles: { ...s.replyFiles, [cardId]: held.files },
       replyImages: { ...s.replyImages, [cardId]: held.images },
     }));
+  /**
+   * Whether a refused press gave back what it carried away from its card, since the opening it was
+   * made on no longer stands in the home's list: the card's field left with it, or is now another
+   * question's. Otherwise the card and its own field take the refusal.
+   */
+  const refusedAway = async (
+    cardId: string,
+    opening: string | undefined,
+    press: CarriedPress & { marked?: Promise<TurnImage[]> | undefined },
+    why: string,
+  ): Promise<boolean> => {
+    // A note's mark on a picture shows only in the picture drawn with it.
+    const drawn = ((await press.marked) ?? []).map((image) => ({
+      ...image,
+      id: gestureId(),
+      preview: `data:${image.mimeType};base64,${image.data}`,
+    }));
+    const held = press.held && { ...press.held, images: [...press.held.images, ...drawn] };
+    if (homeCardsOf(get()).some((card) => card.id === cardId && card.lifecycleId === opening))
+      return false;
+    set((s) => ({
+      ...backInMessageBox(s, { ...press, held }, why),
+      // Words typed since are the standing question's and stay in its field.
+      ...(s.replyDrafts[cardId] === press.words
+        ? { replyDrafts: withoutKey(s.replyDrafts, cardId) }
+        : {}),
+    }));
+    if (held) forgetMarked(cardId, []);
+    return true;
+  };
   /**
    * A marked picture weighs what it is drawn to, known only once drawn, and the home may have
    * changed while it drew: the send is checked again by the rule the home takes now, refused
@@ -534,6 +565,10 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       if (held && !homeCarries()) held = undefined;
       const request = { actionId, ...(held ? { carries: true as const } : {}) };
       const submission = submissionFor(mounted, input);
+      const opening = (mounted ?? offered).lifecycleId;
+      // Read at the press: a new opening of the card's id clears its field before the refusal lands.
+      const words = collect ? (get().replyDrafts[cardId] ?? "") : "";
+      let sentAnswers: CardAnswer[] | undefined;
       set((s) => ({
         pendingCardActions: { ...s.pendingCardActions, [cardId]: request },
         cardActionErrors: withoutKey(s.cardActionErrors, cardId),
@@ -541,7 +576,7 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       const marked = held ? markedPictures(cardId, held.notes) : undefined;
       if (held) takeHeld(cardId);
       const putBack = held && restoreHeld.bind(null, cardId, held);
-      let sentHeld = false;
+      let went = false;
       /** The press took its card off the stage, so only the card itself can say it was refused. */
       let left = false;
       try {
@@ -556,7 +591,6 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
           chosen.effect.folder === true &&
           !isView(thisMac);
         let sent = value;
-        let sentAnswers: CardAnswer[] | undefined;
         if (collect) {
           // The footer is the one send (contract 4.22): it carries every
           // named field, read fresh, and a closing choice only once every
@@ -621,7 +655,7 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
         left = !get().cards.some((card) => card.id === cardId);
         const pressed = await sending;
         if ("lost" in pressed) {
-          sentHeld = true;
+          went = true;
           // The body that asked still stands behind the press, so it hears no yes before a list shows one.
           if (source === "frame")
             return pressed.made.then((made) => {
@@ -631,8 +665,8 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
         }
         const { effect, refusal } = pressed.answer;
         if (refusal) throw new Error(refusal);
+        went = true;
         if (held) {
-          sentHeld = true;
           // A docked request answered nothing: the field keeps what it held for Return
           // control's reply. Otherwise the press left with its marked pictures.
           if (effect?.kind === "open" && effect.browser?.docked) restoreHeld(cardId, held);
@@ -720,11 +754,19 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
           });
         }
       } catch (caught) {
-        if (held && !sentHeld) restoreHeld(cardId, held);
+        const message = caught instanceof Error ? caught.message : String(caught);
+        const carried = {
+          words,
+          held,
+          marked,
+          answers: sentAnswers,
+          questions: submission.questions,
+        };
+        const away = !went && (await refusedAway(cardId, opening, carried, message));
+        if (held && !went && !away) restoreHeld(cardId, held);
         // A body's own button hears its refusal, but a body may show nothing of it, and a card that
         // left and came back would then not say why: the card says it too.
-        if (get().pendingCardActions[cardId] === request && (source !== "frame" || left)) {
-          const message = caught instanceof Error ? caught.message : String(caught);
+        if (!away && get().pendingCardActions[cardId] === request && (source !== "frame" || left)) {
           set((s) => ({ cardActionErrors: { ...s.cardActionErrors, [cardId]: message } }));
         }
         if (source === "frame") throw caught;
@@ -802,10 +844,12 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
       }));
       const marked = held ? markedPictures(cardId, held.notes) : undefined;
       if (held) takeHeld(cardId);
+      const opening = (mounted ?? get().cards.find((card) => card.id === cardId))?.lifecycleId;
+      const typed = get().replyDrafts[cardId] ?? "";
       try {
         // The words in the card's one field ride the note's own button as they
         // ride any choice (INF-924), and leave the field once the press went.
-        const answers = withAnythingElse([], get().replyDrafts[cardId] ?? "");
+        const answers = withAnythingElse([], typed);
         if (cardAnswersBytes(answers) > CARD_ANSWERS_MAX_BYTES) {
           throw new Error(CARD_ANSWERS_TOO_LONG);
         }
@@ -819,8 +863,9 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
         if (held) forgetMarked(cardId, []);
         if (answers.length > 0) set((s) => ({ replyDrafts: withoutKey(s.replyDrafts, cardId) }));
       } catch (caught) {
-        if (held) restoreHeld(cardId, held);
         const message = caught instanceof Error ? caught.message : String(caught);
+        if (await refusedAway(cardId, opening, { words: typed, held, marked }, message)) return;
+        if (held) restoreHeld(cardId, held);
         set((s) => ({ cardActionErrors: { ...s.cardActionErrors, [cardId]: message } }));
       } finally {
         if (get().pendingCardActions[cardId] === request)

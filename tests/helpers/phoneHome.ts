@@ -65,7 +65,7 @@ import { startPhoneCall } from "./phoneCall";
 import { phoneCapture } from "./phoneCapture";
 import { keepHarbourCardFiles } from "./phoneCardFiles";
 import { phoneCardReadControls } from "./phoneCardReads";
-import { carriedHeard, raiseCarriedCard, showCarriedPast } from "./phoneCarried";
+import { carriedHeard, raiseCarriedCard, raiseLateCard, showCarriedPast } from "./phoneCarried";
 import { phoneCatchUpCommands } from "./phoneCatchUp";
 import { keepChoiceEngine, phoneChoiceBody, STALL_SCRIPT } from "./phoneChoiceCard";
 import {
@@ -1877,6 +1877,9 @@ export async function startPhoneHome(
           break;
         case "POST carried-past":
           result = await showCarriedPast(core, cardIDs.carried);
+          break;
+        case "POST carried-late-card":
+          result = raiseLateCard(core);
           break;
         case "POST carried-older-home":
         case "POST browser-older-home":

@@ -6,6 +6,7 @@ import { waitingForMaintainers } from "@shared/contributions";
 import type { CrewSpeed } from "@shared/crewSpeed";
 import { computerForgeName } from "@shared/deviceSetup";
 import { hasChangeRequests } from "@shared/forge";
+import * as m from "@shared/i18n/messages.generated";
 import { saidPart } from "@shared/i18n/said";
 import type { PlanChange } from "@shared/planParts";
 import { speedOfferFor } from "@shared/providers";
@@ -32,6 +33,7 @@ import { CaptainOverrides } from "./captainOverrides";
 import { CardActions } from "./cardActions";
 import { FIRSTMATE_CARD_PREFIX, type OwnCardWrite } from "./cardEmit";
 import { CardService } from "./cardService";
+import { pressedBeforeItReopened } from "./cardSubmissionValue";
 import { CostLimits } from "./costLimits";
 import { CrewBrief } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
@@ -1606,6 +1608,9 @@ export class CrewSupervisor {
     // cannot take them is refused, so they stay in the field.
     // Its notes, files and pictures go with them (`choice-attachments.md`).
     const words = this.cardActions.notePress(value);
+    const standing = this.cards.ended.get(cardId) ?? this.cards.shown(cardId);
+    if (standing && pressedBeforeItReopened(standing, submission))
+      throw new Error(m.cardPressedSinceNew());
     // An ended card's one button is Close, which tells nobody (INF-3071): its
     // words go as the reply its field already sends, before it closes.
     if (this.cards.ended.has(cardId)) {
@@ -1623,8 +1628,7 @@ export class CrewSupervisor {
     const closesTask = card !== undefined && this.cards.doneClosesTask(card);
     const pressed = card ? this.cards.pressNote(card, submission) : undefined;
     if (!card || !pressed) {
-      if (words)
-        throw new Error("This card changed before your press went; your words stay in its field.");
+      if (words) throw new Error(card ? m.cardPressedSinceNew() : m.cardPressedClosed());
       return;
     }
     // A read that carries words is told in the same turn as the words.
