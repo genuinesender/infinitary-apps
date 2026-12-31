@@ -1689,6 +1689,7 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
   and are refused, with the crewmate kept, while the disk refuses it.
   They then stop the crewmate and write their own record; when the disk refuses that one, whoever asked is told, and the pass ends what is left.
   The captain's own drop is tried again on each pass instead, until the task is closed.
+  A close the disk refused gives back the task's stay on a later pass when that write is refused too, so it holds no later close or message.
 - **A refused write waits whole.**
   The turn is put back as it stood, report and rows included, and each pass of the watch tries the waiting writes again in their order, as does a message, a stop or a cancel for that task.
   Trying again never runs the prompt again, and a finished turn never closes its task as failed because its end could not be saved.
@@ -1699,17 +1700,17 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
 - **The pass ends what is left.**
   A record that reads running or starting on two passes in a row,
   with no crewmate,
-  start or open conversation behind it on this computer,
+  start, open conversation or close under way behind it on this computer,
   ends as interrupted with its rows back on the lane;
   a start that had begun nothing goes back in line instead.
   An interrupt, the Crewmate tab's Stop included, or a cancel does the same at once.
   A message sent meanwhile waits on the lane and goes once the pass has ended it.
 - **The first mate is told once.**
-  The `record-refused` wake says what happened, and the idle ladder counts the task as stalled.
+  The `record-refused` wake says what happened, once the write that ends the task is saved, and the idle ladder counts the task as stalled.
 
 What waits is held in memory, and a quit tries it one last time: when the disk still refuses, the restart reads the turn as cut and runs it again.
 A failure that is no refusal of the disk is never tried again as it stands: the turn ends without it, and a stop or a cancel that met it tells whoever asked.
-`src/core/orchestrator/refusedWrites.bounded.test.ts` refuses each commit of a start and of a turn's end in turn, and stops, cancels, messages and closes the task meanwhile.
+`src/core/orchestrator/refusedWrites.bounded.test.ts` refuses each commit of a start, of a turn's end and of each stop, cancel, message and close, with every number of those after it.
 
 ## Notes moved from AGENTS.md
 

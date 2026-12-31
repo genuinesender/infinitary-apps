@@ -283,6 +283,8 @@ export class UnsavedWrites {
       this.saysRunning(record.id) &&
       !this.core.tasks.has(record.id) &&
       !this.waits(record.id) &&
+      // A drop or another close lets the crewmate go before its record closes.
+      !this.core.settling.locks.atWork(record.id) &&
       !this.core.starts.underWay(record.id) &&
       !this.core.sessions.opening(record.id)
     );
@@ -293,12 +295,15 @@ export class UnsavedWrites {
     const record = this.core.options.tasks.get(taskId);
     if (!record || !this.leftRunning(record)) return;
     const { starts } = this.core.options.tasks;
-    const returned = starts.beganNothing(taskId);
-    const ended = this.attempt(taskId, "left-running", () =>
-      returned ? starts.returnUnbegun(taskId) : this.interrupt(taskId),
-    );
-    if (ended) this.tell(record, undefined, returned);
-    this.core.facts.broadcastCrewCounts();
+    this.attempt(taskId, "left-running", () => {
+      // Tried again later, it finds what a close or a start since then made of the record.
+      if (!this.saysRunning(taskId) || this.core.tasks.has(taskId)) return;
+      const returned = starts.beganNothing(taskId);
+      if (returned) starts.returnUnbegun(taskId);
+      else this.interrupt(taskId);
+      this.tell(record, undefined, returned);
+      this.core.facts.broadcastCrewCounts();
+    });
   }
 
   /**

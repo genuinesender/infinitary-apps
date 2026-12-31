@@ -486,9 +486,12 @@ export class TaskClosing {
       await stays.asHolder(taskId, () => this.closeHeld(taskId, close, options));
     } finally {
       if (took) {
-        const record = this.host.tasks.get(taskId);
-        if (record && TaskService.isClosed(record)) this.host.tasks.placement.endStay(taskId);
-        else this.host.tasks.placement.giveStayBack(taskId, taker);
+        // A stay left taken would hold every later close and message behind a close that is over.
+        this.attempt(taskId, "stay-end", () => {
+          const record = this.host.tasks.get(taskId);
+          if (record && TaskService.isClosed(record)) this.host.tasks.placement.endStay(taskId);
+          else this.host.tasks.placement.giveStayBack(taskId, taker);
+        });
       }
     }
   }

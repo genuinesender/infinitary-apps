@@ -130,6 +130,8 @@ type World = ReturnType<typeof world>;
 /** What is wrong with where the task stands, or undefined: its record and its crewmate must agree. */
 function stuck(w: World): string | undefined {
   const record = w.tasks.get(w.id);
+  // Left taken, a close's stay holds every later drop, cancel and message.
+  if (w.tasks.stays.door(w.id, "close").kind === "wait") return "held by a close that is over";
   if (record?.status === "open" && w.tasks.starts.startAttemptOf(w.id)) return "shows Starting";
   if (record?.status !== "active") return undefined;
   const runtime = w.supervisor["tasks"].get(w.id);
@@ -424,6 +426,37 @@ const CLOSES: Record<string, (w: World) => Promise<unknown>> = {
     }),
 };
 
+/** Everything a person or the first mate presses, with what each must leave. */
+const PRESSES: typeof WAYS = {
+  ...LEFT_WAYS,
+  ...Object.fromEntries(
+    Object.entries(CLOSES).map(([name, go]) => [
+      name,
+      {
+        go,
+        holds: (w: World) => {
+          if (!w.tasks.isClosed(w.record())) throw new Error(`${name} did not close it`);
+        },
+      },
+    ]),
+  ),
+};
+
+/** Where a press can find the task. */
+const FOUND: Record<string, (w: World) => Promise<unknown>> = {
+  "at work": async () => {},
+  "with a report that waits to be saved": async (w) => {
+    w.disk.arm(1, Number.POSITIVE_INFINITY);
+    reported(w);
+    await w.settle();
+    w.disk.clear();
+  },
+  "left running with no crewmate": async (w) => w.supervisor.sessions.stopRuntime(w.id),
+};
+
+const INTERRUPTED = "could not save its record";
+const toldInterrupted = (w: World) => w.ops.filter((op) => op.includes(INTERRUPTED)).length;
+
 describe("a write of a crewmate's record the disk refuses", () => {
   for (const [name, start] of Object.entries(START))
     it(`never leaves ${name} starting with no crewmate`, async () => {
@@ -538,6 +571,56 @@ describe("a write of a crewmate's record the disk refuses", () => {
         if (refused === undefined) holds(w);
       }
     });
+
+  for (const [way, { go, holds }] of Object.entries(PRESSES))
+    for (const [found, find] of Object.entries(FOUND))
+      it(`ends ${way} on a task ${found}, whichever of its own writes the disk refuses`, async () => {
+        await eachRefusal(
+          async (w) => {
+            await started(w);
+            await find(w);
+          },
+          go,
+          async (w) => {
+            await recovers(w);
+            expect(stuck(w)).toBeUndefined();
+            if (found.includes("report")) keepsReports(w, [REPORT]);
+            // With space again, whatever the refusal left takes the same press.
+            if (!w.tasks.isClosed(w.record())) {
+              expect(await said(() => go(w))).toBeUndefined();
+              await w.settle();
+              await w.minutes(2);
+            }
+            expect(stuck(w)).toBeUndefined();
+            holds(w);
+          },
+        );
+      });
+
+  it("drops a task on a disk that stays full for some passes, and never tells it as interrupted", async () => {
+    for (const passes of [0, 1, 2, 3, 4])
+      await eachRefusal(started, drops, async (w) => {
+        await w.minutes(passes);
+        await recovers(w);
+        expect(stuck(w)).toBeUndefined();
+        expect(w.tasks.isClosed(w.record())).toBe(true);
+        expect(toldInterrupted(w)).toBe(0);
+      });
+  });
+
+  it("tells the first mate once of a task it ended after a disk that stayed full for some passes", async () => {
+    for (const passes of [0, 1, 2, 3, 4]) {
+      const w = world();
+      await started(w);
+      await w.supervisor.sessions.stopRuntime(w.id);
+      w.disk.arm(1, Number.POSITIVE_INFINITY);
+      await w.minutes(passes);
+      await recovers(w);
+      expect(stuck(w)).toBeUndefined();
+      expect(toldInterrupted(w), `${passes} passes on a full disk`).toBe(1);
+      w.disk.restore();
+    }
+  });
 
   for (const [name, end] of Object.entries(END))
     it(`holds and tries no more the longer the disk refuses ${name}`, async () => {
@@ -663,7 +746,7 @@ describe("a write of a crewmate's record the disk refuses", () => {
     await w.supervisor.sessions.stopRuntime(w.id);
     await w.minutes(2);
     expect(stuck(w)).toBeUndefined();
-    expect(w.ops.filter((op) => op.includes("could not save its record"))).toHaveLength(1);
+    expect(toldInterrupted(w)).toBe(1);
     expect(stalled(w)).toBeDefined();
   });
 });

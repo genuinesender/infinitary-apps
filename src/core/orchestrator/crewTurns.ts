@@ -1274,8 +1274,9 @@ export class CrewTurns {
         ? personal
         : undefined;
     let leftJob = false;
+    let reportEventId: number | undefined;
     const missing = tasks.together(() => {
-      const reportEventId = recordEnd();
+      reportEventId = recordEnd();
       let noted: number[] = [];
       if (!providerError && !cutByUpdate && !cut)
         noteQuestionsRead(this.core, task.id, consumed, paused !== undefined && !report);
@@ -1431,6 +1432,7 @@ export class CrewTurns {
         relayed,
         closingText,
         heard,
+        entry: reportEventId,
         ...(closingText || task.explicitCall === undefined ? {} : { call: task.explicitCall }),
       };
       const saved =
