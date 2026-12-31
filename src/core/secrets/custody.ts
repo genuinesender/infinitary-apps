@@ -27,11 +27,12 @@ export type CustodySlot =
 export type CustodyRead =
   | { kind: "value"; bytes: Buffer }
   | { kind: "absent" }
-  /** The store exists but is locked; reading it would need the person. */
-  | { kind: "locked" }
+  /** The store exists but is locked; reading it would need the person. `status` is a Mac's OSStatus. */
+  | { kind: "locked"; status?: number }
   /** A store that cannot be reached or a seal that cannot be opened is not an absent slot. */
   | {
       kind: "unavailable";
+      status?: number;
       cause?: "seal";
       sealDigest?: string;
       /** Standby only: a new lock request or sign-in can supersede this exact failed seal. */

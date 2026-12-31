@@ -34,6 +34,7 @@ import {
   secretsCrewOff,
   secretsRestartWords,
 } from "@shared/secrets";
+import type { SecretsUnlock } from "@shared/secretsUnlock";
 import type {
   PlacedSecretAskAnswer,
   PlacedSecretAskInput,
@@ -121,7 +122,7 @@ export type SecretsSettingsOptions = {
   /** Waited on before a secret is used, which cannot be taken back (docs/devices.md). */
   beforeUse?: () => Promise<void>;
   open?: (initialize: boolean) => Promise<ProtectedSecrets>;
-  unlock?: () => Promise<boolean>;
+  unlock?: () => Promise<SecretsUnlock>;
   /** GNOME Keyring's password methods, for a password typed in another window (./keyringFromAWindow.ts). */
   keyringPassword?: KeyringPassword;
   /** Whether the store's prompt has a screen to show on now (`HostCapabilities["secrets"].screen`). */

@@ -90,7 +90,7 @@ export function createDarwinSecretCustody(
             return { kind: "value", bytes: decoded };
           }
           if (status === SEC_ITEM_NOT_FOUND) return { kind: "absent" };
-          return { kind: SEC_LOCKED.has(status) ? "locked" : "unavailable" };
+          return { kind: SEC_LOCKED.has(status) ? "locked" : "unavailable", status };
         } catch {
           return { kind: "unavailable" };
         }

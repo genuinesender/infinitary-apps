@@ -94,7 +94,7 @@ describe("macOS Keychain custody", () => {
     expect(order).toEqual([]);
 
     answer({ status: -128 });
-    expect(await waiting).toEqual({ kind: "locked" });
+    expect(await waiting).toEqual({ kind: "locked", status: -128 });
     await Promise.all(held);
     expect(order).toEqual(["read", "write", "remove"]);
     expect(other.interaction).toEqual([false, false, false]);
@@ -109,7 +109,7 @@ describe("macOS Keychain custody", () => {
     [-34018, "unavailable"],
   ] as const)("reports OSStatus %i as %s, for reads and writes alike", async (status, kind) => {
     const custody = createDarwinSecretCustody(keychain(status).api, { service: SERVICE });
-    expect(await custody.read("root")).toEqual({ kind });
+    expect(await custody.read("root")).toEqual({ kind, status });
     expect(await custody.write("root", Buffer.alloc(32))).toBe(kind);
   });
 

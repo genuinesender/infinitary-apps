@@ -302,10 +302,34 @@ its default Allow hands the value once and changes nothing,
 so Unlock then reads each slot silently,
 as Secrets opens,
 and answers unlocked only when every read works.
-An Unlock that answers locked keeps Unlock on the ask card ("Asking to keep a secret") and in Settings, with a line saying to unlock again and choose Always Allow on each Keychain dialog.
 That read waits until the person answers, on one of Koffi's native worker threads, so the app's main thread keeps running while the dialog is up; silent custody calls take a few milliseconds and stay on the main thread.
 Whether the Keychain may show a dialog is one setting for the whole process, so every custody call in the process, of every custody name, Reset's removal of Chromium's window key included, waits for the one before it (`inKeychainTurn`): no silent call turns the dialog off under a waiting read or is allowed a dialog of its own, and each waits until the person answers.
 The Keychain trusts the app that created an item by its signature, so a release signed by another team reads the items as locked until that gesture.
+Unlock answers what it came to (`SecretsUnlock`,
+`src/shared/secretsUnlock.ts`),
+and every answer but opened keeps Unlock on the ask card ("Asking to keep a secret") and in Settings,
+with that answer's own words:
+
+| Answer | What happened |
+| --- | --- |
+| `cancelled` | The Keychain did not get the Mac password: the person cancelled, or macOS rejected it. |
+| `timed-out` | Nobody unlocked the Keychain within two minutes. |
+| `helper-failed` | The Keychain process did not start, crashed or answered with another error. |
+| `no-session` | macOS had nowhere to show a dialog, as outside the account's logged-in session. |
+| `refused-asks` | A saved item's dialog was shown and was not answered with Always Allow. |
+| `refused-silently` | macOS refused a saved item, and no dialog is known to have shown. |
+
+Only the words of `refused-asks` name a button of a Keychain dialog.
+Its proof is macOS saying the person cancelled,
+or a value handed once that a silent read is still refused;
+errSecAuthFailed (-25293) is none,
+since macOS answers it for a rejected password and for a refusal with nothing on screen alike.
+After a failed unlock of a file read as locked,
+the slots are read silently only:
+a read that may ask there opens the unlock dialog inside securityd's own access list request,
+and ending the asking process under that dialog can abort securityd,
+which leaves the login keychain locked.
+Each Unlock writes one log line with the status codes of the lock, the unlock and each slot's two reads, never a value.
 The login keychain's lock is kept per session, so the store is unlocked only for a run in the account's logged-in session, where the log in unlocked it.
 `start-at-boot` starts the run there, as a login agent, at boot too once the Mac logs the account in automatically ([run](run.md), "Starting at boot").
 Where an installed Mac app's window starts that same run through that agent and opens beside it ([run](run.md), "The window starts it"), Secrets, their confirmations and the Unlock dialog come from the run, in the logged-in session; where the window runs its first mate itself, as when the command cannot start or after Start it here, they come from the window's own process.
@@ -563,7 +587,9 @@ A missing value, a spent or stale pass, or a closed task's ask keeps nothing.
 A Save that cannot finish leaves the card up with new passes, and the window or phone that pressed it says why once, outside the card's body (a window above the body, the phone beside the card's buttons, kept through the card's new passes), while a card a restore changed says why above its rows: storage that needs recovery points to Settings, and a replaced secret that changed since the card asked names its current version.
 While storage is locked and the computer has an Unlock, Unlock is the card's one step: a warning heads the body saying storage is locked and what to do, Unlock takes Save's place and no field is drawn, so nobody types a value Save cannot keep.
 The card reads the lock when it is raised, again after a restart, and when a Save finds it locked, which then answers only that nothing was saved.
-Once Unlock opens storage the card comes back with its fields and Save; an Unlock that leaves it locked keeps the warning and says to unlock again, on a Mac choosing Always Allow on each Keychain dialog.
+Once Unlock opens storage the card comes back with its fields and Save;
+an Unlock that leaves it locked keeps the warning and says to unlock again,
+on a Mac with what the Unlock came to ("In the app").
 A Linux store with no keyring, or no store at all, does the same with its own step ("When the store needs setting up"): Set up keyring, or Check again with what to install, holds Save's place, read when the card is raised, after a restart and when a Save meets it, and a press that leaves it missing says so on the card; no answer for these says to try Save again.
 What was kept stays kept, and the card asks again only for the rest.
 When the ask ends, its asker hears once, through its inbox (`secrets-ask-ended`), each kept secret's name, place, reference and version, that the captain chose Don't save, or that it was withdrawn; never a value.

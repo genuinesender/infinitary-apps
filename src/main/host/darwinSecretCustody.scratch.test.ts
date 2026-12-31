@@ -85,7 +85,7 @@ it.skipIf(!enabled)(
     );
 
     security("lock-keychain", keychainPath);
-    expect(await custody.read("root")).toEqual({ kind: "locked" });
+    expect(await custody.read("root")).toMatchObject({ kind: "locked" });
     expect(await custody.write("root", Buffer.alloc(32))).toBe("locked");
     security("unlock-keychain", "-p", SCRATCH_PASSWORD, keychainPath);
     expect(await custody.read("root")).toEqual({ kind: "value", bytes: root });
