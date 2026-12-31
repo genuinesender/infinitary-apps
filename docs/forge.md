@@ -1647,6 +1647,28 @@ The owner's verdict: git is bundled with the app, the GitHub Desktop model, beca
   the ones set in their Git configuration included (`hook.<name>.event`,
   which git reads from 2.54 on),
   so a hook that refuses a push stops a crewmate's push.
+  A project's hook installer runs in every working copy the app prepares (#2875):
+  the app's install sets no `CI`,
+  under which such installers skip themselves,
+  gives the project's scripts an empty input,
+  so none can wait for an answer,
+  and turns off by name the two things pnpm does without `CI` that a copy cannot take,
+  its question before it replaces `node_modules` and its links to a folder outside the copy (`PNPM_UNATTENDED`, `pnpmCommand.ts`).
+  A closed task's kept copy has its `node_modules` and none of the project's other ignored files,
+  so the app clears pnpm's record of the last install there (`forgetPnpmInstall`):
+  pnpm 11 and 12 otherwise find nothing to install and run none of the project's scripts,
+  `postinstall` and those of its workspace packages included.
+  After the install the app reads which hooks run in the copy,
+  on the computer that holds it (`readCopyHooks`, `copyHooks.ts`),
+  for a project it installs nothing for too,
+  and compares them with the ones the project's own folder runs (`hooksGap`).
+  A hook missing there,
+  or a hooks folder the project's settings name that the copy lacks,
+  is news on the timeline,
+  and the crewmate's next turn opens told of it,
+  as of a failed install (`recordInstall`, `src/core/orchestrator/installRecord.ts`),
+  since Git skips a missing hook without a word.
+  Hooks set for the person's every repository are not the project's and are never called missing.
   A task whose commands run in a container has none of the person's hooks or Git configuration there,
   so no hook of theirs stops its push (`docs/worker-environments.md`).
   The app's own git steps run none of them,

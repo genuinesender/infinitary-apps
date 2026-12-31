@@ -893,6 +893,7 @@ Each writer of a `note` declares what it is, through `TaskService.note`'s requir
 News is a row: a merge approval or refusal, a kept merge that ended, the captain's override and its take-back (quoting the captain's words, `docs/delivery-rigor.md` "The holds"), a working copy kept, a quiet crewmate, a failed install, what happened to the task's browser.
 Bookkeeping folds: where the working copy came from, dependencies installed, a working copy removed with its work saved, a closed task's leftover files removed, lint findings at a commit, a refused merge card.
 A note written before writers declared is news unless the host wrote it.
+Git hooks a working copy lacks are news too (`docs/forge.md`, "Hooks").
 
 A reply the captain typed under a card is recorded as the whole message its crewmate was sent.
 The steer's `data.words` says where the captain's own words sit in that text, a span rather than a copy (`replyWordsSpan`, `src/core/orchestrator/wakes.ts`), and Activity reads the card's title by `cardId`.

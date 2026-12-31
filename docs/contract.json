@@ -247100,6 +247100,26 @@
                 "outcome": {
                   "type": "string",
                   "const": "skipped"
+                },
+                "hooks": {
+                  "type": "object",
+                  "properties": {
+                    "names": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "missing": {
+                      "type": "string",
+                      "maxLength": 4096
+                    }
+                  },
+                  "required": [
+                    "names"
+                  ]
                 }
               },
               "required": [
@@ -247119,6 +247139,26 @@
                 "ms": {
                   "type": "number",
                   "minimum": 0
+                },
+                "hooks": {
+                  "type": "object",
+                  "properties": {
+                    "names": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "missing": {
+                      "type": "string",
+                      "maxLength": 4096
+                    }
+                  },
+                  "required": [
+                    "names"
+                  ]
                 }
               },
               "required": [
@@ -247139,6 +247179,26 @@
                 },
                 "error": {
                   "type": "string"
+                },
+                "hooks": {
+                  "type": "object",
+                  "properties": {
+                    "names": {
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    },
+                    "missing": {
+                      "type": "string",
+                      "maxLength": 4096
+                    }
+                  },
+                  "required": [
+                    "names"
+                  ]
                 }
               },
               "required": [

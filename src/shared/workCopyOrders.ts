@@ -15,6 +15,7 @@ import {
   bundleSchema,
   COMMITS_UNDER_READ,
   checkedOutSchema,
+  copyHooksSchema,
   dispatchBaseSchema,
   keptWorkSchema,
   ownEarlierAtSchema,
@@ -207,9 +208,18 @@ export const workingCopyOrders = {
     effect: "change",
     request: ordered({}),
     response: z.union([
-      z.object({ outcome: z.literal("skipped") }),
-      z.object({ outcome: z.enum(["offline", "online"]), ms: z.number().nonnegative() }),
-      z.object({ outcome: z.literal("failed"), ms: z.number().nonnegative(), error: z.string() }),
+      z.object({ outcome: z.literal("skipped"), hooks: copyHooksSchema.optional() }),
+      z.object({
+        outcome: z.enum(["offline", "online"]),
+        ms: z.number().nonnegative(),
+        hooks: copyHooksSchema.optional(),
+      }),
+      z.object({
+        outcome: z.literal("failed"),
+        ms: z.number().nonnegative(),
+        error: z.string(),
+        hooks: copyHooksSchema.optional(),
+      }),
     ]),
   },
   /** Reads a task's committed revision and complete changed-file list on this computer. */

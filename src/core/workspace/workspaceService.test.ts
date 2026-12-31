@@ -39,6 +39,10 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 
+/** Each install's words: the lockfile as it is, and no question or outside folder CI once turned off. */
+const INSTALL =
+  "install --frozen-lockfile --config.confirm-modules-purge=false --config.enable-global-virtual-store=false";
+
 /**
  * A pnpm stand-in that logs its arguments and answers each attempt the way
  * the test asks: the offline attempt (`--offline` present) and the online
@@ -83,7 +87,7 @@ describe("dependency install at commission (interaction P0, WI-7)", () => {
     const { workspace, ws } = await worktreeWithLockfile(stub.bin);
     const result = await workspace.installDependencies(ws.cwd);
     expect(result.outcome).toBe("offline");
-    expect(stub.calls()).toEqual([[realpathSync(ws.cwd), "install --frozen-lockfile --offline"]]);
+    expect(stub.calls()).toEqual([[realpathSync(ws.cwd), `${INSTALL} --offline`]]);
   });
 
   function directoryWithLockfile(pnpm: string) {
@@ -112,10 +116,7 @@ describe("dependency install at commission (interaction P0, WI-7)", () => {
     const { workspace, cwd } = directoryWithLockfile(stub.bin);
     const result = await workspace.installDependencies(cwd);
     expect(result.outcome).toBe("online");
-    expect(stub.calls().map(([, args]) => args)).toEqual([
-      "install --frozen-lockfile --offline",
-      "install --frozen-lockfile",
-    ]);
+    expect(stub.calls().map(([, args]) => args)).toEqual([`${INSTALL} --offline`, INSTALL]);
   });
 
   it("reports a failed install with the reason instead of throwing", async () => {
@@ -146,7 +147,7 @@ describe("dependency install at commission (interaction P0, WI-7)", () => {
       const cwd = scratchDir("infinitary-install-path-");
       writeFileSync(join(cwd, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
       expect(await workspace.installDependencies(cwd)).toMatchObject({ outcome: "offline" });
-      expect(stub.calls()).toEqual([[realpathSync(cwd), "install --frozen-lockfile --offline"]]);
+      expect(stub.calls()).toEqual([[realpathSync(cwd), `${INSTALL} --offline`]]);
     } finally {
       resetLoginPathForTests();
       process.env.PATH = saved.PATH;
@@ -180,7 +181,7 @@ describe("dependency install at commission (interaction P0, WI-7)", () => {
     } finally {
       if (saved !== undefined) process.env.COREPACK_ENABLE_AUTO_PIN = saved;
     }
-    expect(stub.calls()).toEqual([[realpathSync(cwd), "pnpm install --frozen-lockfile --offline"]]);
+    expect(stub.calls()).toEqual([[realpathSync(cwd), `pnpm ${INSTALL} --offline`]]);
     expect(readFileSync(join(dir, "auto-pin"), "utf8")).toBe("0\n");
   });
 

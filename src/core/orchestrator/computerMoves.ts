@@ -52,7 +52,6 @@ import type { TaskRecord } from "../storage/taskRecords";
 import { HANDOVER_IN_DIR_NAME } from "../tasks/handoverFiles";
 import { TaskService } from "../tasks/taskService";
 import { provisionTaskTemp } from "../tasks/taskTemp";
-import { installSaid } from "../workspace/installText";
 import type { LandingRefusal } from "../workspace/landingRehearsal";
 import { defaultTaskBranch } from "../workspace/taskBranches";
 import { bringTaskBranch } from "../workspace/taskClone";
@@ -974,15 +973,7 @@ export class ComputerMoves {
       const install = await installing?.catch(
         (caught): DependencyInstall => ({ outcome: "failed", ms: 0, error: errorText(caught) }),
       );
-      if (install && install.outcome !== "skipped" && this.options.tasks.get(taskId))
-        this.options.tasks.note(taskId, installSaid(install), {
-          news: install.outcome === "failed",
-          data: {
-            install: install.outcome,
-            ms: install.ms,
-            ...(install.outcome === "failed" ? { error: install.error } : {}),
-          },
-        });
+      if (install) resumed.installLeft = await recordInstall(this.options, taskId, install);
       const prepared = this.options.tasks.get(taskId)?.shape?.computer_move;
       if (prepared?.preparing) {
         const { preparing: _done, ...rest } = prepared;

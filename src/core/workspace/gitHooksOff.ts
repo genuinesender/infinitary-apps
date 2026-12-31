@@ -21,7 +21,7 @@ import { gitStarts } from "./gitStarts";
  * Every event git runs hooks for, as githooks(5) lists them: the same in
  * 2.54.0, 2.55.0 and 2.56.1. An event a later git adds belongs here.
  */
-const GIT_HOOK_EVENTS = [
+export const GIT_HOOK_EVENTS = [
   "applypatch-msg",
   "pre-applypatch",
   "post-applypatch",

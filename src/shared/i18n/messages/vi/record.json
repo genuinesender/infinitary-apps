@@ -552,6 +552,7 @@
   "recordNoteCrewEarlierConversationUnopenable": "không thể mở lại cuộc trò chuyện trước đó của nó, nên nó bắt đầu một cuộc trò chuyện mới",
   "recordNoteCrewGuidanceDropped": "Thuyền phó đã bỏ các hướng dẫn đang chờ gửi cho thủy thủ của nó: {messages}",
   "recordNoteCrewGuidanceNeverDelivered": "hướng dẫn đã không được gửi tới - {why}: {guidance}",
+  "recordNoteCrewHooksMissing": "bản sao làm việc này thiếu Git hook của dự án, nên commit hoặc đẩy lên từ đây sẽ bỏ qua các bước kiểm tra của chúng; thủy thủ được yêu cầu thiết lập lại",
   "recordNoteCrewLintAtCommit": {
     "plural": "count",
     "other": "lint khi commit: {count} phát hiện - {summary}"

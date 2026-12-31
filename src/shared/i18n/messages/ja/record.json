@@ -552,6 +552,7 @@
   "recordNoteCrewEarlierConversationUnopenable": "以前の会話をもう一度開けなかったため、新しい会話を始めます",
   "recordNoteCrewGuidanceDropped": "一等航海士が、乗組員に届く前のメッセージを破棄しました：{messages}",
   "recordNoteCrewGuidanceNeverDelivered": "メッセージは届きませんでした（{why}）：{guidance}",
+  "recordNoteCrewHooksMissing": "この作業コピーにはプロジェクトの Git フックが足りないため、ここでのコミットやプッシュではそのチェックが実行されません。乗組員にフックを設定するよう伝えます",
   "recordNoteCrewLintAtCommit": {
     "plural": "count",
     "other": "コミット時の lint：指摘{count}件 - {summary}"
