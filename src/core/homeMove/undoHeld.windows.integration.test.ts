@@ -91,6 +91,7 @@ describe.runIf(process.platform === "win32")(
           () => expect(progress.at(-1)?.text).toBe(HOME_MOVE_WORDS.undoHeld("Mac mini", held)),
           { timeout: 60_000 },
         );
+        expect(progress.at(-1)?.move?.steps.at(-1)?.state).toBe("waiting");
         expect(await arrivingHere(to.homeData)).toEqual({ doing: "undoing", held });
 
         await holder?.letGo();

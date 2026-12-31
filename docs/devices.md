@@ -1292,6 +1292,7 @@ The ask only reads, and nothing the move decides waits on it: a computer without
 Under the bar the panel says when the move began and the time left until the first mate pauses, from the bytes the copy crossed over its last two minutes (`RATE_WINDOW_MS`), counting a wait for the destination inside them as nothing crossed, said once it has copied for a minute (`RATE_AFTER_MS`); from the last copy on it says how long the first mate has paused.
 The core keeps the latest push while a move runs, and a Devices tab opened mid-move reads it at once (`inf:home-move:now`), so it shows where the move stands without waiting for the next push.
 The move's own words show on a line inside the panel where a row cannot say them: a wait for the destination, a failure, a cancel or the offer to start the first mate here.
+A destination that cannot take the move back yet counts as such a wait, so the line names the file that holds its undo until that computer answers that the undo is done.
 Failed, cancelled, out of reach, started here and moved keep their words and buttons inside the panel, and a failed or cancelled move shows the Ready list's question and sentences above it again.
 When the Secrets stay on this computer, the panel says so under its rows until the move ends (`secretsStay`), since the Ready list may have said they go.
 A move a relaunch takes up again after the stop (below, "The stop") shows every step before the start done with no count or time, since that launch never saw them, and no time left.

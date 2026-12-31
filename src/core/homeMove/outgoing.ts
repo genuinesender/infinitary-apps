@@ -1089,6 +1089,8 @@ export class OutgoingHomeMove {
             kept = abandoned.kept;
             break;
           }
+          // The panel shows these words only beside a step that waits, and they name the held file.
+          running.steps.waiting(abandoned.held !== undefined);
           this.say(
             running,
             "arriving",
@@ -1098,6 +1100,7 @@ export class OutgoingHomeMove {
           );
         } catch (refused) {
           if (refused instanceof StartedHere) return;
+          running.steps.waiting(true);
           this.say(running, "arriving", words.notDropped(running.name, reason(refused)));
         }
         await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));

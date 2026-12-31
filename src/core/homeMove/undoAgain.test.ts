@@ -96,6 +96,39 @@ describe("an undo on the computer a move was going to", () => {
     TIMEOUT_MS,
   );
 
+  it(
+    "names the held file on the old home beside a start that waits, until the undo is done",
+    async () => {
+      const to = destination();
+      ownRecord(to);
+      const held = join(to.homeData, "crewmates");
+      to.incoming = to.incomingAt(async () => {
+        chmodSync(join(held, "task-1"), 0o500);
+        onTestFinished(() => {
+          if (existsSync(join(held, "task-1"))) chmodSync(join(held, "task-1"), 0o700);
+        });
+        return false;
+      });
+      onTestFinished(() => to.incoming.drain());
+      const { outgoing, progress } = move(oldHome(), to);
+      await outgoing.start("mini");
+      const stuck = () => progress.filter((each) => each.text.includes(held));
+      await vi.waitFor(() => expect(stuck().length).toBeGreaterThanOrEqual(2), { timeout: 10_000 });
+      chmodSync(join(held, "task-1"), 0o700);
+      expect(await finished(progress)).toMatchObject({ stage: "failed" });
+
+      for (const each of stuck()) {
+        expect(each.text).toBe(
+          `Mac mini is taking back what the move changed, but cannot move ${held}. Close the program there that has it open, and Mac mini goes on by itself.`,
+        );
+        // The move panel shows the words of a running move only while one of its steps waits.
+        expect(each.move?.steps.at(-1)).toMatchObject({ id: "start", state: "waiting" });
+      }
+      expect(progress.at(-1)?.move?.steps.at(-1)).toMatchObject({ id: "start", state: "failed" });
+    },
+    TIMEOUT_MS,
+  );
+
   it("removes a takeover's folder itself, which no old home asks after, and leaves a move that may have started its first mate to its old home", async () => {
     const to = destination();
     const arrivals = join(to.homeData, "work", HOME_ARRIVING_DIR);
