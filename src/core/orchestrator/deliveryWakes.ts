@@ -1493,9 +1493,12 @@ function bringAnsweredWords(
   // i18n-exempt: a wake served to the crewmate's model
   const lead = `[fm-op] the captain's click on ask ${ask} (${call})`;
   if (outcome === "unknown")
+    // i18n-exempt: a wake served to the crewmate's model
     return `${lead} stopped partway${because(why)} Run ${finish}: it goes on from where it stopped, brings nothing in twice and needs no new click.`;
   if (outcome === "refused")
+    // i18n-exempt: a wake served to the crewmate's model
     return `${lead} did not bring GitHub's changes in${because(why)} To ask again, run ${again} and show its new card.`;
+  // i18n-exempt: a wake served to the crewmate's model
   return `${lead} went through, once. ${BROUGHT_IN}`;
 }
 

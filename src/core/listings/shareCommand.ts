@@ -366,6 +366,7 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
       if (held && share && (id === undefined || id === share.listing.id)) {
         const { ask, running, stopped } = held;
         if (running)
+          // i18n-exempt: served to the crewmate as the share command's answer
           return share.change === "bring"
             ? { data: { state: "bringing in", note: SAY.bringing } }
             : { data: { state: "publishing", note: SAY.running } };
