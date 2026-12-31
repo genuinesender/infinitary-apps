@@ -358,7 +358,7 @@ describe("a task for a computer that runs work", () => {
       h.events.flatMap((event) => (event.type === "firstmate_note" ? [event.text] : [])),
     ).toEqual([`"Fix the ledger footer" waits for ${NAME}: ${waits}`]);
     expect(await h.supervisor.starts.startQueuedNow(h.taskId, { audience: "captain" })).toBe(
-      `${h.tasks.get(h.taskId)?.key} waits for ${NAME}: ${waits} It never runs on this computer instead.`,
+      `LEDG-1 "Fix the ledger footer" waits for ${NAME}: ${waits} It never runs on this computer instead.`,
     );
   });
 
