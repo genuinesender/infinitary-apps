@@ -34,7 +34,7 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { createKeyIdentity } from "../devices/identity";
 import { PACK_BYTES, packBytes, sha256Of } from "../homeMove/packs";
-import { listRecord } from "../homeMove/record";
+import { HOME_ARRIVING_DIR, listRecord } from "../homeMove/record";
 import { openDatabase } from "../storage/db";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
@@ -1546,7 +1546,7 @@ describe("taking over from a copy", () => {
 
   it("a takeover a restart cut short is settled or undone at start and answered, so the next ask is taken up", async () => {
     const one = computer("one");
-    const filesDir = scratchDir("infinitary-standby-cut-short-");
+    const filesDir = join(one.workDir, HOME_ARRIVING_DIR);
     const started: { addresses: string[]; homeNumber: number }[] = [];
     const recovered: string[] = [];
     let recovers: { addresses: string[]; homeNumber: number } | null = null;
@@ -1581,13 +1581,31 @@ describe("taking over from a copy", () => {
       `${JSON.stringify({ version: 1, id: cut, state: "running", text: TAKE_OVER_WORDS.running })}\n`,
     );
     mkdirSync(join(filesDir, cut, "files"), { recursive: true });
-    const first = takeOverHere();
+    let first = takeOverHere();
     first.start();
     await until(() => readTakeOverAnswer(one.workDir)?.state === "refused", "undone");
     expect(readTakeOverAnswer(one.workDir)?.text).toBe(TAKE_OVER_WORDS.cutShort);
     expect(recovered).toEqual([cut]);
     expect(existsSync(join(filesDir, cut))).toBe(false);
     expect(started).toEqual([]);
+
+    // One whose undo is not done keeps its folder, where alone it says how far it went (outside
+    // issue #2774), and is answered all the same.
+    const stuck = "0b9a8c7d-6e5f-4a3b-8c1d-3c2b1a098f7e";
+    writeTakeOverAsk(one.workDir, { version: 1, id: stuck, at: Date.now() });
+    writeFileSync(
+      join(one.workDir, TAKE_OVER_ANSWER),
+      `${JSON.stringify({ version: 1, id: stuck, state: "running", text: TAKE_OVER_WORDS.running })}\n`,
+    );
+    const undoing = join(filesDir, stuck, "arriving.json");
+    mkdirSync(join(filesDir, stuck, "files"), { recursive: true });
+    writeFileSync(undoing, "{}\n");
+    first.dispose();
+    first = takeOverHere();
+    first.start();
+    await until(() => readTakeOverAnswer(one.workDir)?.state === "refused", "not undone yet");
+    expect(readTakeOverAnswer(one.workDir)?.id).toBe(stuck);
+    expect(existsSync(undoing)).toBe(true);
 
     // The captain asks again: the new ask is taken up, not held behind the old one.
     const again = "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928";

@@ -226,6 +226,7 @@ export const DESKTOP_SUITES = [
   "mic-access.spec.ts",
   "model-menu.spec.ts",
   "model-switch.spec.ts",
+  "move-undo-refusal.spec.ts",
   "no-checks-project.spec.ts",
   "not-typing-keys.spec.ts",
   "now-changes.spec.ts",

@@ -1,0 +1,149 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { HOME_ABANDON_ORDER, HOME_ARRIVE_ORDER, type HomeMoveOrderChannel } from "@shared/homeMove";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  destination,
+  finished,
+  move,
+  oldHome,
+  ownRecord,
+} from "../../../tests/helpers/homeMoveHarness";
+import { arrivingHere, openArriving } from "./arrivingState";
+import { HOME_ARRIVING_DIR } from "./record";
+
+/**
+ * Outside issue #2774: an undo that could not finish waited for the old
+ * home, which may be off or gone, and the old home then said nothing was
+ * lost whatever a first mate had written on the other computer. An undo now
+ * tries again by itself, and says where it kept what was written there
+ * (docs/devices.md, "The app while a move is placed").
+ */
+
+vi.mock("../utilityQos", async (importOriginal) =>
+  (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
+);
+
+const TIMEOUT_MS = 15_000;
+const TAKEOVER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+
+describe("an undo on the computer a move was going to", () => {
+  it(
+    "tries again by itself while the old home is gone, then lets its own first mate start, and tells the old home once it is back",
+    async () => {
+      const to = destination();
+      ownRecord(to);
+      const arrivals = join(to.homeData, "work", HOME_ARRIVING_DIR);
+      const held = join(to.homeData, "crewmates", "task-1");
+      // The first mate does not start, and the system will not let go of a task's folder.
+      to.incoming = to.incomingAt(
+        async () => {
+          chmodSync(held, 0o500);
+          onTestFinished(() => {
+            if (existsSync(held)) chmodSync(held, 0o700);
+          });
+          return false;
+        },
+        undefined,
+        undefined,
+        50,
+      );
+      onTestFinished(() => to.incoming.drain());
+      let order: unknown;
+      const { outgoing } = move(oldHome(), to, {
+        ask: async (_id, channel, args) => {
+          const sent = JSON.parse(JSON.stringify(args));
+          if (channel !== HOME_ARRIVE_ORDER)
+            return JSON.parse(
+              JSON.stringify(await to.incoming.answer(channel as HomeMoveOrderChannel, sent)),
+            );
+          order = sent;
+          // The old home is off before the refusal reaches it, and asks nothing more.
+          await to.incoming.answer(channel, sent).catch(() => {});
+          return new Promise(() => {});
+        },
+      });
+      await outgoing.start("mini");
+      await vi.waitFor(async () =>
+        expect(await arrivingHere(to.homeData)).toMatchObject({
+          doing: "undoing",
+          held: expect.stringContaining(join(to.homeData, "crewmates")),
+        }),
+      );
+      expect(readFileSync(join(to.homeData, "firstmate.db"), "utf8")).not.toBe(
+        "the mini's own record",
+      );
+
+      chmodSync(held, 0o700);
+      await vi.waitFor(async () => expect(await openArriving(to.homeData)).toBeNull());
+      expect(readFileSync(join(to.homeData, "firstmate.db"), "utf8")).toBe("the mini's own record");
+
+      // Back on, the old home asks its arrive again: it is placed no second time, and let go.
+      await expect(to.incoming.answer(HOME_ARRIVE_ORDER, order)).rejects.toThrow(
+        "The move was cut short here and is undone.",
+      );
+      const [{ move: id }] = order as [{ move: string }];
+      expect(await to.incoming.answer(HOME_ABANDON_ORDER, [{ move: id }])).toEqual({
+        dropped: true,
+        kept: null,
+      });
+      expect(existsSync(join(arrivals, id))).toBe(false);
+    },
+    TIMEOUT_MS,
+  );
+
+  it("removes a takeover's folder itself, which no old home asks after, and leaves a move that may have started its first mate to its old home", async () => {
+    const to = destination();
+    const arrivals = join(to.homeData, "work", HOME_ARRIVING_DIR);
+    const mark = { aside: false, homeNumber: null, clones: [], guarded: true };
+    const started = "7c0f4b52-3f0e-4e0f-9d53-1f8f5a4f2f10";
+    for (const [id, went] of [
+      [TAKEOVER, { takeover: true }],
+      [started, { starting: true }],
+    ] as const) {
+      mkdirSync(join(arrivals, id), { recursive: true });
+      writeFileSync(join(arrivals, id, "arriving.json"), JSON.stringify({ ...mark, ...went }));
+    }
+    const incoming = to.incomingAt(undefined, undefined, undefined, 20);
+    onTestFinished(() => incoming.drain());
+    incoming.watchUndos();
+    await vi.waitFor(() => expect(existsSync(join(arrivals, TAKEOVER))).toBe(false));
+    expect(existsSync(join(arrivals, started, "arriving.json"))).toBe(true);
+  });
+
+  it(
+    "says on the old home where it kept what a first mate wrote there, never that nothing was lost",
+    async () => {
+      const note = join("crewmates", "made-here", "note.txt");
+      const to = destination(async () => {
+        // The app opens on the record the move placed, is asked something, and does not last.
+        expect(await openArriving(to.homeData)).toBeNull();
+        mkdirSync(join(to.homeData, note, ".."), { recursive: true });
+        writeFileSync(join(to.homeData, note), "asked on the new computer\n");
+        return false;
+      });
+      ownRecord(to);
+      const { outgoing, progress } = move(oldHome(), to);
+      await outgoing.start("mini");
+      const { stage, text } = await finished(progress);
+      expect(stage).toBe("failed");
+      const [id] = readdirSync(join(to.homeData, "moved-away"));
+      const kept = join(to.homeData, "moved-away", id as string);
+      expect(text).toBe(
+        `Your first mate could not move to Mac mini, and starts again where it was. What was written on Mac mini before the move was taken back is kept there, in ${kept}. This computer could not start the first mate.`,
+      );
+      expect(readFileSync(join(kept, "made-since", note), "utf8")).toBe(
+        "asked on the new computer\n",
+      );
+      expect(readFileSync(join(to.homeData, "firstmate.db"), "utf8")).toBe("the mini's own record");
+    },
+    TIMEOUT_MS,
+  );
+});

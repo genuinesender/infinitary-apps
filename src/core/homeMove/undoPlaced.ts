@@ -1,6 +1,5 @@
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
-import { cp, mkdir, pathExists, rename } from "../plainFs";
-import { removeAll } from "../removeWhole";
+import { cp, mkdir, pathExists, rename, rm } from "../plainFs";
 import { unused } from "./handOverJournal";
 import { MADE_SINCE_DIR, MOVED_AWAY_DIR } from "./record";
 
@@ -15,10 +14,10 @@ async function moveWhole(from: string, to: string): Promise<void> {
   } catch (caught) {
     if ((caught as NodeJS.ErrnoException).code !== "EXDEV") throw caught;
     const partial = `${to}.partial`;
-    await removeAll(partial);
+    await rm(partial, { recursive: true, force: true });
     await cp(from, partial, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
     await rename(partial, to);
-    await removeAll(from);
+    await rm(from, { recursive: true, force: true });
   }
 }
 

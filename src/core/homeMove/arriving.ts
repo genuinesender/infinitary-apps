@@ -94,7 +94,6 @@ import {
   ARRIVING_FILES,
   DATABASE_ROOT,
   firstMateLivesIn,
-  HOME_ARRIVING_DIR,
   hashFile,
   landingOf,
   MOVED_AWAY_DIR,
