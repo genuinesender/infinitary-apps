@@ -1281,7 +1281,7 @@ describe("a line its computer's link refused as longer than one frame", () => {
       laneTurnText(
         rowsWithStanding(
           h.inbox.allFor(h.taskId).filter((row) => row.facts?.kind === "conversation-restart"),
-          restartStanding(h.tasks, h.tasks.get(h.taskId)),
+          restartStanding(h.tasks, h.tasks.get(h.taskId), h.supervisor.cards.threads.consents),
         ),
       ),
     );
