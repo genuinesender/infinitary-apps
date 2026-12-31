@@ -17,6 +17,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { HOME_ABANDON_ORDER, type HomeMoveOrderChannel } from "@shared/homeMove";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { deferred } from "../../../tests/helpers/deferred";
+import type { FileStep, FileWatch } from "../../../tests/helpers/fileSteps";
 import { destination, move, oldHome, ownRecord, sh } from "../../../tests/helpers/homeMoveHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
@@ -346,10 +347,16 @@ function keyOf(root: string): string {
 
 /**
  * Undoes the move from `start`, the work service ending before every change
- * the undo makes and starting again, up to `RESTARTS` times over: each state
+ * the undo makes and starting again, up to `restarts` times over: each state
  * an end leaves is a copy of the folders between two changes, taken once.
+ * `refuses` stands in for what the system answers a change.
  */
-async function undoneFromEverywhere(at: Moved, start: string, wrote: boolean) {
+async function undoneFromEverywhere(
+  at: Moved,
+  start: string,
+  wrote: boolean,
+  { restarts = RESTARTS, refuses }: { restarts?: number; refuses?: FileWatch["change"] } = {},
+) {
   const broken: string[] = [];
   const seen = new Set<string>();
   const copies = scratchDir("infinitary-undo-move-states-");
@@ -368,8 +375,10 @@ async function undoneFromEverywhere(at: Moved, start: string, wrote: boolean) {
     const service = at.service();
     const answer = await files.watching(
       {
-        change: ({ call, path }) => {
-          if (ended.length === RESTARTS || !path.startsWith(at.root)) return;
+        change: (step) => {
+          refuses?.(step);
+          const { call, path } = step;
+          if (ended.length === restarts || !path.startsWith(at.root)) return;
           files.unseen(() => {
             const key = keyOf(at.root);
             if (seen.has(key)) return;
@@ -427,6 +436,31 @@ describe("a move taken back on the computer it was going to (#2774)", () => {
       const { broken, undone } = await undoneFromEverywhere(at, start, wrote);
       expect(broken).toEqual([]);
       expect(undone).toBeGreaterThan(30);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "loses nothing of a project on another disk, ended before any change of its undo",
+    async () => {
+      const shop = join(at.root, "home", "code", "shop");
+      expect(
+        at.opened.files.has(relative(at.root, join(shop, "notes.txt")).split(sep).join("/")),
+      ).toBe(true);
+      // As every system answers a rename from one disk to another.
+      const refuses = ({ call, path, to }: FileStep) => {
+        if (call === "rename" && path === shop && to?.includes(MOVED_AWAY_DIR))
+          throw Object.assign(new Error(`EXDEV: cross-device link not permitted, ${path}`), {
+            code: "EXDEV",
+            path,
+          });
+      };
+      const { broken, undone } = await undoneFromEverywhere(at, at.opened.copy, true, {
+        restarts: 1,
+        refuses,
+      });
+      expect(broken).toEqual([]);
+      expect(undone).toBeGreaterThan(10);
     },
     TIMEOUT_MS,
   );
