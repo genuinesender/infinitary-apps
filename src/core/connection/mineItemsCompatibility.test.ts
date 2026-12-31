@@ -52,7 +52,10 @@ it("answers an older view Mine without the fields it cannot read, and a current 
   const current = await connectClient(grant, {
     changes: ["community-adds", "linked-copies", "bring-shared-changes"],
   });
+  // The phone apps read the answer loosely and list none of these changes (tests/phone-settings-pages.test.ts).
+  const phone = await connectClient(grant, { changes: [], system: { system: "ios" } });
   try {
+    expect(await phone.invoke("inf:settings:listings:mine", [])).toEqual([item]);
     expect(firstMine.parse(await beforeAdds.invoke("inf:settings:listings:mine", []))).toEqual([
       first,
     ]);
@@ -68,6 +71,7 @@ it("answers an older view Mine without the fields it cannot read, and a current 
     expect(await current.invoke("inf:settings:listings:mine", [])).toEqual([item]);
     expect(await current.invoke("inf:settings:listings:copies", [true])).toEqual(copies);
   } finally {
-    for (const client of [beforeAdds, beforeLinks, beforeBringing, current]) await client.close();
+    for (const client of [beforeAdds, beforeLinks, beforeBringing, current, phone])
+      await client.close();
   }
 });

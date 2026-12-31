@@ -1,12 +1,14 @@
 import type { MineItem } from "@shared/listingShare";
 import type { CopiesView } from "@shared/sharedCopies";
+import type { Client } from "./connectionState";
 import { contractChange, listsChange } from "./contractChanges";
 
 /**
  * What Mine's items gained after its answers were first published
  * (`community-adds.md`, `linked-copies.md`, `bring-shared-changes.md`). A view
  * from before one of these changes reads its answer strictly, so one field it
- * does not know would leave its whole Mine unread.
+ * does not know would leave its whole Mine unread. A phone reads the answer
+ * loosely and lists none of them, so it gets every field.
  */
 const COMMUNITY_ADDS = contractChange("community-adds");
 const LINKED_COPIES = contractChange("linked-copies");
@@ -26,8 +28,9 @@ function itemFor<T extends MineItem>(item: T, changes: readonly string[] | null 
 export function mineItemsFor(
   channel: string,
   value: unknown,
-  changes: readonly string[] | null | undefined,
+  { phone, changes }: Pick<Client, "phone" | "changes">,
 ): unknown {
+  if (phone) return value;
   if (channel === "inf:settings:listings:mine")
     return (value as MineItem[]).map((item) => itemFor(item, changes));
   if (channel !== "inf:settings:listings:copies") return value;

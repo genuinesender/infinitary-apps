@@ -295,7 +295,7 @@ export async function answerRequest(
                                   channel,
                                   keptFilesSavedFor(
                                     channel,
-                                    mineItemsFor(channel, answered, client.changes),
+                                    mineItemsFor(channel, answered, client),
                                     client.changes,
                                   ),
                                   client.changes,

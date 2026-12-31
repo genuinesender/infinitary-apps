@@ -6,4 +6,4 @@ A row's `adds` is how often the item was added, as the public registry rounds it
 A shared item of the person's own in `inf:settings:listings:mine` has the same `adds`.
 An older home sends none of these, and the window then draws no order menu, no counts and no contents, and asks for no order.
 An older window ignores the find answer's new fields and goes on asking for the newest.
-It reads its Mine strictly, so a view that does not list this change gets each item there without `adds`.
+It reads its Mine strictly, so a desktop view that does not list this change gets each item there without `adds`; a phone reads it loosely and always gets it.
