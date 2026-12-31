@@ -184,7 +184,8 @@ export class HandOverJournal {
  * nothing is written over or left where the undo removes the placed record.
  * A step that could not be taken back keeps every older one that meets it
  * waiting (`meets`): taken back past it, a sign-in would land in the folder
- * the newer step still has to put there, and go aside with it.
+ * the newer step still has to put there, and go aside with it. A `folder`
+ * step needs no wait, since it only ever removes an empty folder.
  * `first` is the number of the first of `steps` in its journal. Answers the
  * steps it could not take back, in journal order, for the next undo to try:
  * while any is left, what the record holds may be all that is left of it.
@@ -208,7 +209,7 @@ export function undoHandOver(
 ): HandOverStep[] {
   const left: HandOverStep[] = [];
   for (const [index, step] of [...steps.entries()].reverse()) {
-    if (left.some((newer) => meets(step, newer))) {
+    if (step.kind !== "folder" && left.some((newer) => meets(step, newer))) {
       left.unshift(step);
       continue;
     }
