@@ -66,6 +66,7 @@ export async function writeBrought(
   for (const path of changing) if (at(to, path) === undefined) await takeAway(root, fileAt(path));
   for (const path of changing) {
     if (at(to, path) === undefined) continue;
+    await new Promise((done) => setTimeout(done, 3000));
     const blob = await git(workspaceDir, ["rev-parse", "--verify", `${to.tree}:${path}`]);
     await replace(temp, fileAt(path), await blobBytes(workspaceDir, blob, scratchDir));
   }
