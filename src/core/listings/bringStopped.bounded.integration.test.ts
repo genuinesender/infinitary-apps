@@ -206,4 +206,19 @@ describe("a yes to bring changes in, cut off by a quit", () => {
     expect(readFileSync(own(again, "panel.tsx"), "utf8")).toBe(mine);
     expect(again.hub.git(HOME, "log", "-1", "--format=%s", "main")).toBe("Say more of the clock");
   });
+
+  it("goes on past work the person did once the changes were in", async () => {
+    const card = await carded();
+    const again = await quitAt(card, "only", { at: STEPS.indexOf("commit"), when: "after" });
+    const mine = `${readFileSync(own(again, "panel.tsx"), "utf8")}// A line of today.\n`;
+    writeFileSync(own(again, "panel.tsx"), mine);
+    await commitWorkspace(again.workspace, "The clock has a line of today.");
+    const finished = await again.share.finish();
+    expect(finished.refused, finished.text).toBeUndefined();
+    expect(readFileSync(own(again, "panel.tsx"), "utf8")).toBe(mine);
+    const log = await git(again.workspace, ["log", "--format=%s"]);
+    expect(log.match(/Brings in what changed on GitHub/g)).toHaveLength(1);
+    const copy = (await again.copies.view(true)).items[0]?.copy;
+    expect(copy?.stands).toBe("yours");
+  });
 });
