@@ -271,8 +271,12 @@ const END: Record<
   "its client's death": { dies: true, go: (w) => w.live().failPrompt(DIED) },
 };
 
-/** The record keeps each report of the end and what its turn used, and the first mate reads it once. */
-const keepsReports = (w: World, reports: readonly string[] = []) => {
+/**
+ * The record keeps each report of the end and what its turn used, and the first
+ * mate reads it once. A report saved late is sorted as things stand then: when a
+ * message or a retry `goesOn` in line, its crewmate moves next and nobody is woken.
+ */
+const keepsReports = (w: World, reports: readonly string[] = [], goesOn = false) => {
   if (reports.includes(REPORT))
     expect(
       w.db.prepare("SELECT input, output, cost FROM usage_events WHERE task_id = ?").all(w.id),
@@ -283,7 +287,10 @@ const keepsReports = (w: World, reports: readonly string[] = []) => {
     .join("\n");
   for (const report of reports) {
     expect(line).toContain(report);
-    expect(w.ops.filter((op) => op.includes(report))).toHaveLength(1);
+    const told = w.ops.filter((op) => op.includes(report)).length;
+    const sorted = w.sorts.filter((_, n) => w.ledger[n]?.includes(report)).map(({ rule }) => rule);
+    if (goesOn && told === 0) expect(sorted).toEqual(["still-moving"]);
+    else expect(told).toBe(1);
   }
 };
 
@@ -384,10 +391,12 @@ const pressed = async (press: () => unknown) => {
 };
 const drops = (w: World) => pressed(() => w.supervisor.hostOps.runTaskOp(w.id, "stop-task"));
 
+const TAB_STOP = "the Crewmate tab's Stop";
+
 /** The ways above, and the window's own Stop and Drop. */
 const LEFT_WAYS: typeof WAYS = {
   ...WAYS,
-  "the Crewmate tab's Stop": {
+  [TAB_STOP]: {
     go: (w) =>
       pressed(async () => {
         const answer = await w.supervisor.steer.interruptFromCrewmateTab(w.id);
@@ -491,7 +500,7 @@ describe("a write of a crewmate's record the disk refuses", () => {
           await recovers(w);
           expect(stuck(w)).toBeUndefined();
           const record = w.record();
-          keepsReports(w, end.reports);
+          keepsReports(w, end.reports, end.fails);
           // Finished work is neither done again nor closed as failed.
           if (end.reports) expect(record.closedReason ?? null).toBeNull();
           if (end.reports && !end.fails) expect(w.prompts().length - asked).toBe(0);
@@ -584,15 +593,19 @@ describe("a write of a crewmate's record the disk refuses", () => {
           async (w) => {
             await recovers(w);
             expect(stuck(w)).toBeUndefined();
-            if (found.includes("report")) keepsReports(w, [REPORT]);
-            // With space again, whatever the refusal left takes the same press.
-            if (!w.tasks.isClosed(w.record())) {
+            if (found.includes("report")) keepsReports(w, [REPORT], way === "a message");
+            // With space again, whatever the refusal left takes the same press; a tab
+            // offers Stop only while a turn runs.
+            const offered = way !== TAB_STOP || w.record().activity === "running";
+            if (!w.tasks.isClosed(w.record()) && offered) {
               expect(await said(() => go(w))).toBeUndefined();
               await w.settle();
               await w.minutes(2);
             }
             expect(stuck(w)).toBeUndefined();
             holds(w);
+            if (way !== "a message")
+              expect(w.aborts() > 0 || w.record().activity !== "running").toBe(true);
           },
         );
       });

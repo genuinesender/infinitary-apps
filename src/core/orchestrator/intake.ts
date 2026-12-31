@@ -584,6 +584,8 @@ export class TaskIntake {
     // the claimed row instead of asking the first mate for the go again, and
     // the start reads the record once the attempt is closed.
     const superseded = escalation ? this.applyEscalation(escalation, taskId) : undefined;
+    // A start refused at once throws past the await below, and a rejection nobody hears is unhandled.
+    superseded?.catch(() => {});
     const started = this.host.startBehind(taskId, {
       requested: { by: "firstmate", spawned: true },
       message: { attachments: input.attachments ?? [], files: input.messageFiles ?? [] },
