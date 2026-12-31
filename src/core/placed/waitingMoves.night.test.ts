@@ -58,10 +58,15 @@ describe("a night with 26 runs waiting while another computer opens at 2:00 AM",
   /**
    * INF-23736's plan, part 2 ("Start now: work waits less overnight, and your MacBook takes
    * more of it"): the other computer already runs work at 2:00 AM, as it did on every night
-   * the app moved nothing.
+   * the app moved nothing. That run ends at 7:40 AM, so the last half hour has room for the
+   * runs of 2 processors and 3 or 6 GiB that still wait.
    */
   it("moves work beside a run already going there, never past the room left, and none in the last half hour", async () => {
-    const already = { cpu: 4, memoryBytes: 6 * 1024 ** 3 };
+    const already = {
+      cpu: 4,
+      memoryBytes: 6 * 1024 ** 3,
+      ends: TWO_AM + (5 * 60 + 40) * 60_000,
+    };
     const night = await replayNight({
       openAt: TWO_AM,
       hours: TWO_TO_EIGHT,
@@ -79,7 +84,6 @@ describe("a night with 26 runs waiting while another computer opens at 2:00 AM",
     expect(night.mostHeld.cpu).toBeLessThanOrEqual(14 * 0.8 * 0.8 - already.cpu);
     expect(night.mostHeld.memoryBytes).toBeLessThanOrEqual(13.6 * 1024 ** 3 - already.memoryBytes);
     expect(night.stopped).toEqual([]);
-    // Runs of 2 processors and 3 or 6 GiB still wait at 7:30 AM, when the hours have half an hour left.
     expect(Math.max(...times)).toBeLessThan(TWO_AM + 5.5 * 60 * 60_000);
     expect(night.waiting.some((run) => (RUNS[run]?.memoryMib ?? 0) <= 6_144)).toBe(true);
   });

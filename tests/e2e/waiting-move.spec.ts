@@ -513,6 +513,11 @@ test("a heavy run that waited half an hour moves its task beside a run already g
       await expect.poll(() => lineHere(page, task.id), { timeout: 60_000 }).toEqual(["waiting"]);
     });
 
+    await test.step("nothing moves beside it before half an hour", async () => {
+      await clockAhead(app, 25 * MINUTE);
+      await staysHere();
+    });
+
     await test.step("with the Mac mini's scheduler off its running run keeps the task here", async () => {
       await scheduler(false);
       await clockAhead(app, 31 * MINUTE);
@@ -525,8 +530,8 @@ test("a heavy run that waited half an hour moves its task beside a run already g
       await staysHere();
     });
 
-    await test.step("once the hours last, the task moves and its run starts beside the first", async () => {
-      await hours(null);
+    await test.step("once the hours end two hours later, the task moves and its run starts beside the first", async () => {
+      await hours(endingIn(new Date(Date.now() + 31 * MINUTE), 140));
       await expect
         .poll(async () => (await view(page, task.id))?.executionDeviceId, { timeout: 120_000 })
         .toBe(deviceId);

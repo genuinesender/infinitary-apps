@@ -242,8 +242,9 @@ export const loadSnapshotSchema = z.object({
   scheduler: z.literal("off").optional(),
   /**
    * What the line would give one more run now, beside its running runs and by the
-   * arithmetic it admits with (`load-room.md`). Absent while it would start none
-   * whatever its size: its scheduler is off, it has no fresh reading, memory
+   * arithmetic it admits with (`load-room.md`). Absent while its scheduler is
+   * off, when it starts every run and measures none against a room, and while it
+   * would start none whatever its size: it has no fresh reading, or memory
    * pressure or a low disk holds new runs. Absent too from an older computer.
    */
   room: z

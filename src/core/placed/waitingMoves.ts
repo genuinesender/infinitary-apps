@@ -121,7 +121,7 @@ export type WaitingMovesFeed = {
   /**
    * The app moves this task for a wait by itself, has yet to try, or was
    * plainly told to leave it, so no card offers it. One it tried and could
-   * not move is offered.
+   * not move is offered only when a computer the card may offer was tried.
    */
   movesItself(taskId: string): boolean;
 };
@@ -140,7 +140,8 @@ export class WaitingMoves implements WaitingMovesFeed {
   private readonly firstSeen = new Map<string, number>();
   /** When each task last had a run in a computer's line, by computer and task. */
   private readonly lastIn = new Map<string, number>();
-  private readonly checked = new Map<string, { to: ReadonlySet<string>; at: number }>();
+  /** When each task was last checked for each computer, by task and then computer. */
+  private readonly checked = new Map<string, Map<string, number>>();
   /**
    * Tasks whose last try settled nothing, no move check passed, the answer was unsure or
    * the ask was refused, where a computer the line's card may offer was among those tried.
@@ -283,16 +284,17 @@ export class WaitingMoves implements WaitingMovesFeed {
   }
 
   /**
-   * Its last check covers every computer in `to`. One that runs something gains and
-   * loses its room by the minute, and fewer choices than last time ask nothing new.
+   * Every computer in `to` was checked for it lately, together or one by one. One that
+   * runs something gains and loses its room by the minute, and choices already checked
+   * ask nothing new.
    */
   private held({ record }: Due, to: readonly LineDestination[]): boolean {
     const last = this.checked.get(record.id);
-    return (
-      last !== undefined &&
-      this.host.now() - last.at < RECHECK_MS &&
-      to.every(({ computerId }) => last.to.has(lineId(computerId)))
-    );
+    const now = this.host.now();
+    return to.every(({ computerId }) => {
+      const at = last?.get(lineId(computerId));
+      return at !== undefined && now - at < RECHECK_MS;
+    });
   }
 
   private due(view: ComputerResourcesView): Due[] {
@@ -396,10 +398,9 @@ export class WaitingMoves implements WaitingMovesFeed {
     const unmoved = () => {
       if (onCard) this.unmoved.add(record.id);
     };
-    this.checked.set(record.id, {
-      to: new Set(to.map(({ computerId }) => lineId(computerId))),
-      at: this.host.now(),
-    });
+    const checked = this.checked.get(record.id) ?? new Map<string, number>();
+    for (const { computerId } of to) checked.set(lineId(computerId), this.host.now());
+    this.checked.set(record.id, checked);
     const passed = await this.host.moveDestinations(
       record.id,
       to.map(({ computerId, label }) => ({ computerId, label })),

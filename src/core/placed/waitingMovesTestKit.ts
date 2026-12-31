@@ -19,6 +19,14 @@ export const GIB = 1024 ** 3;
 export const MINUTE = 60_000;
 /** The full computer is the first mate's own, the other a computer that runs work. */
 export const OTHER = "875ece86-3e09-4c54-a108-15fafad9b31b";
+/** One more computer that runs work, there once a test gives it a line in `lines`. */
+export const THIRD = "3b1f6c52-0d8e-4a7b-9c35-e61d2f84a907";
+// i18n-exempt: test computers' names
+const LABELS = new Map<string | null, string>([
+  [null, "Mac mini"],
+  [OTHER, "MacBook Pro"],
+  [THIRD, "Mac Studio"],
+]);
 
 /** Exactly the room `ROOM` gives: 14 processors at 0.8 idle, 0.8 of it given out; 24 GiB less 8 used and 2.4 kept. */
 export const ALL: LoadDemand = { cpu: 14 * 0.8 * 0.8, memoryBytes: Math.floor(13.6 * GIB) };
@@ -113,12 +121,12 @@ export function waitingWorld(options: {
     ),
   });
   const view = (): ComputerResourcesView => ({
-    computers: [
-      // i18n-exempt: a test computer's name
-      { computerId: null, label: "Mac mini", reading: ROOM, load: load(null) },
-      // i18n-exempt: a test computer's name
-      { computerId: OTHER, label: "MacBook Pro", reading: ROOM, load: load(OTHER) },
-    ],
+    computers: [...lines.keys()].map((computerId) => ({
+      computerId,
+      label: LABELS.get(computerId) ?? "",
+      reading: ROOM,
+      load: load(computerId),
+    })),
   });
   const host: WaitingMovesHost = {
     now: () => clock.now,
@@ -217,8 +225,8 @@ export function waitingWorld(options: {
  * A night on the full computer's line while the other opens at `openAt`,
  * looked at every 15 seconds from half an hour before. A move asked lands
  * after four minutes and its run joins the other line two minutes later, runs
- * there for 40 minutes and ends. `already` runs there from before the night to
- * past its end. `mostHeld` is the most the moved runs ever declared together on
+ * there for 40 minutes and ends. `already` runs there from before the night until
+ * its `ends`. `mostHeld` is the most the moved runs ever declared together on
  * the other computer, on their way there included; `stopped` is each landing the sweep would not let through.
  */
 export async function replayNight(input: {
@@ -232,7 +240,7 @@ export async function replayNight(input: {
   }[];
   named: readonly number[];
   kept: readonly number[];
-  already?: LoadDemand;
+  already?: LoadDemand & { ends: number };
   until: number;
 }) {
   const start = input.openAt - 30 * MINUTE;
@@ -240,8 +248,10 @@ export async function replayNight(input: {
     start,
     hoursOf: (computerId) => (computerId === OTHER ? input.hours : undefined),
   });
-  if (input.already)
-    w.waits({ taskId: "already", demand: input.already, joined: start, running: true }, OTHER);
+  if (input.already) {
+    const { ends: _, ...demand } = input.already;
+    w.waits({ taskId: "already", demand, joined: start, running: true }, OTHER);
+  }
   const idOf = (index: number) => `night-${index}`;
   const demands = input.runs.map(({ cpu, memoryMib }) => ({
     cpu,
@@ -265,6 +275,7 @@ export async function replayNight(input: {
       (w.lines.get(on) ?? []).filter((row) => row.taskId !== taskId),
     );
   for (; w.clock.now <= input.until; w.clock.now += 15_000) {
+    if (w.clock.now === input.already?.ends) leave(OTHER, "already");
     for (const move of w.asked) {
       const since = w.clock.now - move.at;
       if (since === 4 * MINUTE) {
