@@ -20,7 +20,9 @@ fakeCrewTimersEachTest();
  * one field"): a choice is saved only when the opening it was pressed on is
  * the one that stands now, whichever version of it was pressed. Any other
  * press is refused and changes nothing: no card, no record and nothing told
- * to the card's author.
+ * to the card's author. The one press of a closed card that is not refused is
+ * the choice it closed on, made again and carrying nothing of its own: that
+ * answer was used, so it changes nothing and says nothing.
  *
  * A bounded check: every kind of button, pressed by a click and by a call's
  * voice, against everything that can have happened to its card since the
@@ -45,10 +47,12 @@ const SINCE = {
   "withdrawn before anyone saw it": { stands: false },
   "withdrawn after it was seen": { stands: false },
   "answered on another screen": { stands: false },
+  "given this same answer already": { stands: false },
   "withdrawn, then asked anew under its id": { stands: false },
 } as const;
 type Since = keyof typeof SINCE;
 const ANEW = "withdrawn, then asked anew under its id" satisfies Since;
+const SAME = "given this same answer already" satisfies Since;
 
 const HANDS = ["chrome", "voice"] as const;
 
@@ -95,6 +99,7 @@ async function pressLate(
     cards.seen(cardId, pressed.offerId as string);
   if (since.startsWith("withdrawn")) cards.close(cardId, { kind: "crewmate", taskId });
   if (since === "answered on another screen") cards.resolve(pressed, "other", "other");
+  if (since === SAME) cards.resolve(pressed, "take", "take");
   if (since === ANEW) {
     ask("Pick a paint");
     cards.closeOut({ kind: "crewmate", taskId }, "report");
@@ -105,10 +110,12 @@ async function pressLate(
     JSON.stringify([cards.ended.stack(), h.tasks.timeline(taskId), h.tasks.get(taskId), told()]);
   const before = state();
   const on = { id: "gesture-late-1", lifecycleId: pressed.lifecycleId, offerId: pressed.offerId };
-  const press = () =>
-    button === NOTES_OWN
-      ? h.supervisor.pressNote(cardId, on, { answers: withAnythingElse([], "Bring a coat") })
-      : h.supervisor.cardActions.act(cardId, "take", hand, { answers: [] }, on);
+  const press = (words = "") => {
+    const value = { answers: withAnythingElse([], words) };
+    return button === NOTES_OWN
+      ? h.supervisor.pressNote(cardId, on, value)
+      : h.supervisor.cardActions.act(cardId, "take", hand, value, on);
+  };
   return { h, cardId, taskId, pressed, before, state, press };
 }
 
@@ -130,16 +137,18 @@ it("saves a choice only for the opening it was pressed on, for every button and 
         const stands = h.supervisor.cards.shown(cardId);
         expect(stands !== undefined, where).toBe(since === ANEW);
         expect(stands?.lifecycleId, where).not.toBe(pressed.lifecycleId);
-        expect(press, where).toThrow(CardChoiceUnavailableError);
+        if (since === SAME) expect(press(), where).toEqual({});
+        else expect(() => press(), where).toThrow(CardChoiceUnavailableError);
+        expect(() => press("Bring a coat"), where).toThrow(CardChoiceUnavailableError);
         await tick();
         expect(state(), where).toBe(before);
       }
-  expect(count).toBe(4 * 6 * 2);
+  expect(count).toBe(4 * 7 * 2);
 });
 
 it("sends a note's words only from the opening they were written on, whichever version its button was pressed on", async () => {
   const revised = await pressLate(NOTES_OWN, "a revision of the same question", "chrome");
-  revised.press();
+  revised.press("Bring a coat");
   await tick();
   expect(revised.h.supervisor.cards.thread(revised.cardId).messages.at(-1)?.text).toBe(
     "Bring a coat",
@@ -149,7 +158,7 @@ it("sends a note's words only from the opening they were written on, whichever v
     [ANEW, m.cardPressedSinceNew()],
   ] as const) {
     const late = await pressLate(NOTES_OWN, since, "chrome");
-    expect(late.press, since).toThrow(words);
+    expect(() => late.press("Bring a coat"), since).toThrow(words);
     await tick();
     expect(late.state(), since).toBe(late.before);
   }

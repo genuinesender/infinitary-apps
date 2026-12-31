@@ -6,7 +6,7 @@ import Testing
 /// the words saying why. The computer sends its newest cards before the refusal, so the list that retires the press
 /// reaches the phone first. Android's `PhoneRefusedPressTest` holds the same.
 @MainActor @Suite struct PhoneRefusedPressTests {
-    private static let refusal = "This card closed before your answer arrived, so the answer was not used."
+    private nonisolated static let refusal = "This card closed before your answer arrived, so the answer was not used."
 
     /// A first mate's computer that answers a choice with its newest cards and then a refusal; the sample home answers
     /// every read.

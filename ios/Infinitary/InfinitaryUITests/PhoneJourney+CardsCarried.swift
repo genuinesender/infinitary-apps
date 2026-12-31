@@ -12,7 +12,7 @@ extension PhoneJourney {
     /// keeps the note and the photo by name, and the card opened again as a past card shows both above its buttons, the
     /// photo small and read from its kept copy (INF-7521's approved plan, part 3). A
     /// computer whose welcome leaves `choice-attachments` out holds every choice while a photo waits, with the Mac's words.
-    /// Outside issue #2901: a choice on a card withdrawn before the press arrives leaves its words and photo in the message
+    /// Outside issue #2901: a choice on a card answered elsewhere before the press arrives leaves its words and photo in the message
     /// box, in front of what is typed there, unsent and without the keyboard, and the notice says why.
     func testCardChoiceCarries() async throws {
         try await launchJoined()

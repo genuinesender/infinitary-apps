@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
  * queued on a card's paragraph with a comment, and a library photo in the card's field, go with whichever choice is
  * pressed, which the footer names in the Mac's words; one tap on a choice takes the card away; the first mate's turn
  * reads the choice with the note's comment and the photo, carried as an image; the card's record keeps both; the card
- * opened again as a past card shows the note and the photo above its buttons; a choice on a card withdrawn before the
+ * opened again as a past card shows the note and the photo above its buttons; a choice on a card answered elsewhere before the
  * press arrives leaves its words and photo in the message box, unsent, under the Mac's words saying why (outside issue
  * #2901); and a computer whose welcome leaves `choice-attachments` out holds every choice while a photo waits, in the
  * Mac's words.
@@ -89,14 +89,14 @@ class CardsCarriedJourney : TalkJourney() {
         requireVisible(By.res("card-title"), "the card on the emptied stage", 20_000)
         showCard(title)
         requireWordsOnPage(part, "the card's paragraph", 20_000)
-        fact("A choice on a card withdrawn meanwhile leaves its words and photo in the message box, saying why") {
+        fact("A choice on a card answered elsewhere meanwhile leaves its words and photo in the message box, saying why") {
             val words = "Print it on the heavy paper."
             type(By.res("card-reply"), words)
             choosePhoto(By.res("reply-photos"), "reply-photo-chip")
             waitUntilEnabled(By.res("card-action-hold"), "The hold choice")
             reveal(By.res("card-action-hold"), "the hold choice").tapWhenStill()
             requireWords(By.res("change-notice"), late.getString("refused"), "The words saying why")
-            requireThat(waitForGone(By.res("card-title").text(title)), "The withdrawn card came back")
+            requireThat(waitForGone(By.res("card-title").text(title)), "The answered card came back")
             requireWords(By.res("message-input"), words, "The message box")
             requireVisible(By.res("photo-chip"), "the photo in the message box")
             requireThat(!device.findObject(By.res("message-input")).isFocused, "What came back took the keyboard's focus")

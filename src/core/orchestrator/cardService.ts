@@ -48,6 +48,7 @@ import { CardResolutions } from "./cardResolutions";
 import type { CardAuthorRef, CardServiceHost, CardStack, CloseOut } from "./cardStackTypes";
 import { CardStage } from "./cardStage";
 import { CardStageView } from "./cardStageView";
+import type { CardActionObservation } from "./cardSubmissionValue";
 import { CardThreadLines } from "./cardThreadLines";
 import {
   type CardCaller,
@@ -456,6 +457,22 @@ export class CardService {
   /** The action that resolved a card, while it stays resolved (`CardStore.chosenAction`). */
   chosenAction(id: string): string | undefined {
     return this.host.cardStore.chosenAction(id);
+  }
+
+  /** The choice a closed card closed on, as its record keeps it; undefined for one that ended another way. */
+  closingChoice(id: string): CardActionObservation | undefined {
+    const { cardStore } = this.host;
+    const closed = cardStore.resolutionOf(id);
+    if (!closed) return undefined;
+    return cardStore
+      .observations(id)
+      .findLast(
+        (entry): entry is CardActionObservation =>
+          entry.kind === "action" &&
+          entry.payload.closes &&
+          entry.payload.actionId === closed.action &&
+          entry.recordedAt >= closed.resolvedAt,
+      );
   }
 
   /** A task's newest card, open or resolved. */

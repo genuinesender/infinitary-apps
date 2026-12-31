@@ -18,7 +18,7 @@ import { card, DECIDE, picture, resetShell, settle, throughDoor } from "./storeT
  */
 
 const state = () => useShellStore.getState();
-const REFUSAL = "This card closed before your press arrived, so nothing was saved.";
+const REFUSAL = "This card closed before your answer arrived, so the answer was not used.";
 const VENUE: Card = card({
   id: "venue",
   status: "ready",
@@ -45,30 +45,31 @@ const PASTE = { id: "paste-1", text: "Guest list", name: "guests.txt" };
 const FILE = { id: "file-1", name: "map.pdf", bytes: 3, data: "bWFw" };
 const PICTURE = picture("cGljdHVyZQ==");
 
-const question = (name: string, prompt: string | null) =>
-  ({
-    name,
-    kind: "single",
-    control: "radio",
-    prompt,
-    promptBasis: prompt === null ? null : "legend",
-    options: [],
-    defaultBasis: "authored",
-    required: false,
-    gaps: [],
-    complete: true,
-  }) as const;
+const question = (name: string, prompt: string | null): CardQuestion => ({
+  name,
+  kind: "single",
+  control: "radio",
+  prompt,
+  promptBasis: prompt === null ? null : "legend",
+  options: [],
+  defaultBasis: "authored",
+  required: false,
+  gaps: [],
+  complete: true,
+});
 /** What the card's body answers: a pick of the person's own, one written in, and one left as proposed. */
 const READING: FrameAnswers = {
   answered: 3,
   of: 3,
+  changed: 2,
+  picked: 3,
   answers: [
     { name: "where", values: ["harbour"], labels: ["The harbour"], changed: true },
     { name: "when", values: ["fri"], labels: ["Friday"], changed: true, written: "After six" },
     { name: "music", values: ["none"], labels: ["None"], changed: false },
   ],
   questions: [question("where", "Where shall we meet?"), question("when", null)],
-} as FrameAnswers;
+};
 
 /** A window whose card holds words, a note, a paste, a file and a picture, with its presses unanswered. */
 function shown(first: Card = VENUE) {
@@ -184,7 +185,7 @@ describe("a choice refused in a window that was behind", () => {
     expect(messageBox().pictures).toEqual([PICTURE]);
   });
 
-  it.each([
+  it.each<{ now: string; card: Card }>([
     { now: "still stands", card: VENUE },
     {
       now: "was revised",
