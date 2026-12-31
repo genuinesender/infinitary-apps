@@ -95,7 +95,7 @@ describe("the room a line says it has left", () => {
     expect(await f.claim(asked)).toBe(c.more === "exact" ? "running" : "waiting");
   });
 
-  it("leaves out what a running run declares, though its programs use nothing yet", async () => {
+  it("leaves out what a running run declares, though its programs use far less yet", async () => {
     const f = setup();
     f.observe();
     expect(f.line.snapshot().room?.memoryBytes).toBe(Math.floor(13.6 * GIB));
@@ -103,7 +103,8 @@ describe("the room a line says it has left", () => {
     f.observe();
     const room = f.line.snapshot().room;
     expect(room?.cpu).toBeCloseTo(14 * 0.9 * 0.8 - 4);
-    expect(room?.memoryBytes).toBeCloseTo(7.6 * GIB, -6);
+    // The reading already leaves out the 45,040 KiB its recorded process holds.
+    expect(room?.memoryBytes).toBe(Math.floor(13.6 * GIB) - 6 * GIB + 45_040 * 1024);
   });
 
   it("is not said while the line would start nothing for it", async () => {
