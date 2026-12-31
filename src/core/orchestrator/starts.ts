@@ -383,11 +383,26 @@ export class CrewStarts {
       return await start;
     } catch (caught) {
       if (!refusedWrite(caught) || this.core.disposed()) throw caught;
+      const made = this.core.tasks.get(taskId);
+      if (made && made !== before && this.cancelled(made))
+        return { taskId, crewmate: made.crewmate };
       await this.startRefused(taskId, before, caught);
       throw new StartFailure(startFailureReason(caught), { cause: caught });
     } finally {
       if (first) this.starting.delete(taskId);
     }
+  }
+
+  /** A cancel asked while a start still opened ends the task as cancelled, whatever failed that start. */
+  private cancelled(task: TaskRuntime): boolean {
+    if (task.turn.end !== "cancel") return false;
+    const { workspace } = task;
+    this.core.sessions.finish(task, "cancelled");
+    // The close removes the copy the record names; one made and never recorded, with no branch
+    // on the record either (`starts.dispatch`), goes here.
+    if (workspace && !this.core.options.tasks.get(task.id)?.branch)
+      void this.core.options.workspace.removeTaskWorktree(workspace).catch(() => {});
+    return true;
   }
 
   /** Lets go of the crewmate a refused start made, then puts its task back as Could not start. */
@@ -894,6 +909,7 @@ export class CrewStarts {
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);
       const current = this.core.tasks.get(taskId) === task;
+      if (current && this.cancelled(task)) return { taskId, crewmate };
       // The computer it runs on refused the start until it is updated: it
       // goes back in line with its computer and waits for that update, as a
       // turn it refused does (`CrewUpdates.waitForUpdate`); no loss is counted.

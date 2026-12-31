@@ -180,6 +180,8 @@ export type SettleServiceHost = {
   announceReach?: (taskId: string) => void;
   /** Runs one step that writes; one the disk refuses is tried again later (`UnsavedWrites.attempt`). */
   attempt?: (taskId: string, what: string, write: () => void) => boolean;
+  /** Saves a finished turn that waits, before its crewmate is let go; throws while the disk refuses it (`UnsavedWrites`). */
+  saveTurnEnd?: (taskId: string) => void;
   killJobs?: (taskId: string) => void;
   hasRunningJobs?: (taskId: string) => boolean;
   /**

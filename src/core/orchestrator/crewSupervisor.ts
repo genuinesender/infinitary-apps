@@ -611,6 +611,7 @@ export class CrewSupervisor {
         this.starts.clientJobStart(taskId) !== undefined,
       announceReach: (taskId) => this.steer.announceReach(taskId),
       attempt: (taskId, what, write) => this.unsaved.attempt(taskId, what, write),
+      saveTurnEnd: (taskId) => this.unsaved.saveTurnEnd(taskId),
       ...(options.killJobs ? { killJobs: options.killJobs } : {}),
       ...(options.leftovers ? { leftovers: options.leftovers } : {}),
       ...(options.step ? { step: options.step } : {}),
@@ -718,6 +719,7 @@ export class CrewSupervisor {
         tasks: options.tasks,
         workspace: options.workspace,
         stopRuntime: (taskId) => this.sessions.stopRuntime(taskId),
+        saveTurnEnd: (taskId) => this.unsaved.saveTurnEnd(taskId),
         ...(options.killJobs ? { killJobs: options.killJobs } : {}),
         endLiveTask: (taskId) => options.personal?.endLiveTask(taskId),
         ...(machines ? { placedStatus: (taskId: string) => machines.workStatus(taskId) } : {}),
@@ -880,6 +882,7 @@ export class CrewSupervisor {
       forgetRuntime: (taskId) => {
         this.tasks.delete(taskId);
       },
+      saveTurnEnd: (taskId) => this.unsaved.saveTurnEnd(taskId),
       recordInterrupt: (taskId, mode, source, effect) =>
         this.sessions.recordInterrupt(taskId, mode, source, effect),
       personalFacts: () => this.facts.personalFacts(),

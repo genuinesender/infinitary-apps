@@ -94,6 +94,8 @@ export type TaskIntakeHost = {
   /** Let go of a crewmate's session (`CrewSessions.releaseSession`); `ended` when its task stops here. */
   releaseSession(runtime: TaskRuntime, ended?: boolean): void;
   forgetRuntime(taskId: string): void;
+  /** Saves a finished turn that waits; throws while the disk refuses it (`UnsavedWrites.saveTurnEnd`). */
+  saveTurnEnd(taskId: string): void;
   /** The interrupt request or outcome's timeline event. */
   recordInterrupt(
     taskId: string,
@@ -500,6 +502,8 @@ export class TaskIntake {
       },
       intent,
     );
+    // Before the fresh row exists: the attempt it replaces is let go with its last turn saved.
+    if (escalation) this.host.saveTurnEnd(escalation.previous.id);
     const graph = {
       ...(placement.parentId ? { parentId: placement.parentId } : {}),
       ...(input.priority !== undefined ? { priority: input.priority } : {}),

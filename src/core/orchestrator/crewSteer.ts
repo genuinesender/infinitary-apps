@@ -872,7 +872,7 @@ export class CrewSteer {
   /** What a refused write left waiting is tried first; a task that waits to close takes nothing. */
   private settleRecord(taskId: string): void {
     const { unsaved } = this.core;
-    unsaved.settle(taskId);
+    unsaved.retry(taskId);
     if (unsaved.waits(taskId, "close"))
       throw new Error(`Task ${taskId} is closing. Spawn a follow-up crewmate instead.`);
   }

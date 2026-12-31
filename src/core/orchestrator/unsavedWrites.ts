@@ -22,6 +22,10 @@ type Waiting = {
   what: string;
   task?: TaskRuntime;
   write: () => void;
+  /** What the disk said to a finished turn, for whoever asked for what must come after it (`saveTurnEnd`). */
+  refusal?: unknown;
+  /** Its place in the order; a write refused again keeps it, whenever its answer comes. */
+  place?: number;
 };
 
 /**
@@ -34,8 +38,13 @@ type Waiting = {
  */
 export class UnsavedWrites {
   private readonly waiting = new Map<string, Waiting[]>();
+  private places = 0;
+  /** The place of the write being tried again, which what it holds in turn takes too. */
+  private trying: number | undefined;
   /** Records the pass before saw running with nothing behind them. */
   private unbacked = new Set<string>();
+  /** What came for a crewmate after a finished turn that still waits, in order (`afterEnd`). */
+  private readonly later = new WeakMap<TaskRuntime, Array<() => void>>();
 
   constructor(private readonly core: CrewCore) {}
 
@@ -61,25 +70,54 @@ export class UnsavedWrites {
     }
   }
 
+  /** `attempt` for what someone asked for: a failure that is no refusal is theirs to hear. */
+  saveOrHold(taskId: string, what: string, write: () => void): void {
+    try {
+      write();
+    } catch (caught) {
+      if (!refusedWrite(caught)) throw caught;
+      console.warn(`[crew] ${taskId}: ${what} waits to be saved: ${wordsOf(caught)}`);
+      this.hold(taskId, { what, write });
+    }
+  }
+
   /** `attempt` for a step that settles later. */
   async attemptLater(taskId: string, what: string, write: () => Promise<void>): Promise<void> {
+    const place = this.nextPlace();
     try {
       await write();
     } catch (caught) {
       console.warn(`[crew] ${taskId}: ${what} was not saved: ${wordsOf(caught)}`);
       if (refusedWrite(caught))
-        this.hold(taskId, { what, write: () => void this.attemptLater(taskId, what, write) });
+        this.hold(taskId, {
+          what,
+          write: () => void this.attemptLater(taskId, what, write),
+          place,
+        });
     }
   }
 
-  /** Keeps a refused write for the next try. */
+  private nextPlace(): number {
+    if (this.trying !== undefined) return this.trying;
+    this.places += 1;
+    return this.places;
+  }
+
+  /** Keeps a refused write for the next try, in its place. */
   hold(taskId: string, entry: Waiting): void {
     const held = this.waiting.get(taskId) ?? [];
-    const at = held.findIndex(({ what }) => what === entry.what);
+    const place = entry.place ?? this.nextPlace();
     // The same turn or close asked again replaces itself; two other steps are two writes.
-    if (at >= 0 && (entry.what === "end" || entry.what === "close")) held[at] = entry;
-    else held.push(entry);
-    this.waiting.set(taskId, held);
+    const same = held.findIndex(({ what }) => what === entry.what);
+    if (same >= 0 && (entry.what === "end" || entry.what === "close")) {
+      this.waiting.set(taskId, held.with(same, { ...entry, place: held[same]?.place ?? place }));
+      return;
+    }
+    const after = held.findIndex((other) => (other.place ?? 0) > place);
+    this.waiting.set(
+      taskId,
+      held.toSpliced(after < 0 ? held.length : after, 0, { ...entry, place }),
+    );
   }
 
   /**
@@ -96,7 +134,12 @@ export class UnsavedWrites {
       putBack();
       if (refusedWrite(caught)) {
         console.warn(`[crew] ${task.id}: its finished turn waits to be saved: ${wordsOf(caught)}`);
-        this.hold(task.id, { what: "end", task, write: () => this.saveEnd(task, end, lost) });
+        this.hold(task.id, {
+          what: "end",
+          task,
+          write: () => this.saveEnd(task, end, lost),
+          refusal: caught,
+        });
       } else if (lost) {
         // Not even the plain end can be written: the crewmate goes, and the pass ends its record.
         console.error(`[crew] ${task.id}: its turn could not be ended:`, caught);
@@ -105,41 +148,109 @@ export class UnsavedWrites {
       } else this.turnLost(task, caught);
       return;
     }
-    then();
+    try {
+      then();
+    } finally {
+      this.hearLater(task);
+    }
   }
 
   /**
-   * Tries what waits for a task again, in order; what is refused again keeps
-   * what stands behind it waiting too.
+   * Hears what a crewmate's session says. A client can go on by itself while
+   * its finished turn still waits to be saved: what it says then belongs to
+   * the next turn, so it waits behind that end, in order, and neither turn's
+   * report, failure or rows stand in for the other's.
+   */
+  afterEnd(task: TaskRuntime, hear: () => void): void {
+    const later = this.later.get(task);
+    if (later) later.push(hear);
+    else if (!this.waits(task.id, "end")) {
+      try {
+        hear();
+      } catch (caught) {
+        // Thrown into a session, a refused write would end the client's stream and its turn with it.
+        if (!refusedWrite(caught)) throw caught;
+        console.warn(`[crew] ${task.id}: a session event was not saved: ${wordsOf(caught)}`);
+      }
+    } else {
+      this.later.set(task, [hear]);
+      this.retry(task.id);
+    }
+  }
+
+  /** Asks the running turn to stop, in its place behind a finished one that waits; answers the undo. */
+  requestStop(task: TaskRuntime): () => void {
+    let undo: (() => void) | undefined;
+    let undone = false;
+    this.afterEnd(task, () => {
+      if (!undone) undo = task.turn.request("stop");
+    });
+    return () => {
+      undone = true;
+      undo?.();
+    };
+  }
+
+  /** Hears what waited behind a finished turn, now saved, up to the next one that has to wait. */
+  hearLater(task: TaskRuntime): void {
+    for (;;) {
+      const later = this.later.get(task);
+      if (!later) return;
+      if (later.length === 0 || this.core.tasks.get(task.id) !== task) {
+        this.later.delete(task);
+        return;
+      }
+      if (this.waits(task.id, "end")) return;
+      try {
+        later.shift()?.();
+      } catch (caught) {
+        console.warn(`[crew] ${task.id}: a session event was not heard: ${wordsOf(caught)}`);
+      }
+    }
+  }
+
+  /**
+   * Saves a finished turn before something lets its crewmate go or takes its
+   * place; still refused, it throws what the disk said and nothing changed.
+   */
+  saveTurnEnd(taskId: string): void {
+    if (!this.waits(taskId, "end")) return;
+    this.retry(taskId);
+    const end = this.waiting.get(taskId)?.find(({ what }) => what === "end");
+    if (end) throw end.refusal;
+  }
+
+  /**
+   * Tries what waits for a task again, in order, on each pass and before a
+   * message or a stop reads where it stands; what is refused again keeps what
+   * stands behind it waiting too.
    */
   retry(taskId: string): void {
     const held = this.waiting.get(taskId);
     if (!held) return;
-    for (const [at, entry] of held.entries()) {
-      const behind = held.slice(at + 1);
-      if (behind.length > 0) this.waiting.set(taskId, behind);
+    for (const entry of held) {
+      const now = this.waiting.get(taskId) ?? [];
+      // One try can set off another, which has taken this one already.
+      if (!now.includes(entry)) continue;
+      const others = now.filter((other) => other !== entry);
+      if (others.length > 0) this.waiting.set(taskId, others);
       else this.waiting.delete(taskId);
       // A crewmate let go meanwhile took its unsaved turn with it.
       if (entry.task && this.core.tasks.get(taskId) !== entry.task) continue;
-      this.attempt(taskId, entry.what, entry.write);
-      const now = this.waiting.get(taskId) ?? [];
-      const again = now.slice(behind.length);
-      if (again.length === 0) continue;
-      this.waiting.set(taskId, [...again, ...now.slice(0, behind.length)]);
-      return;
+      const outer = this.trying;
+      this.trying = entry.place;
+      try {
+        this.attempt(taskId, entry.what, entry.write);
+      } finally {
+        this.trying = outer;
+      }
+      if (this.waiting.get(taskId)?.some((other) => !others.includes(other))) return;
     }
-  }
-
-  /** Tries a task's refused writes again before a message, a stop or the pass reads where it stands. */
-  settle(taskId: string): void {
-    // Its client goes on by itself: what it says joins the unsaved turn, whose end saves both.
-    if (this.waits(taskId, "end") && this.core.tasks.get(taskId)?.session?.isStreaming()) return;
-    this.retry(taskId);
   }
 
   /** The regular pass: every refused write again, then the records with no crewmate behind them. */
   pass(): void {
-    for (const taskId of [...this.waiting.keys()]) this.settle(taskId);
+    for (const taskId of [...this.waiting.keys()]) this.retry(taskId);
     const seen = new Set<string>();
     for (const record of this.core.options.tasks.listActive()) {
       if (!this.leftRunning(record)) continue;

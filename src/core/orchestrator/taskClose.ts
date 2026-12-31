@@ -462,6 +462,9 @@ export class TaskClosing {
    * (`readAhead`) before it changes anything else. One that must record
    * before anything yields (`recordBeforeStop`) does not: its caller awaits
    * the read ahead before its own last checks.
+   *
+   * A finished turn the disk refused is saved first; still refused, the close
+   * throws before it changes anything, so the crewmate stays with its report.
    */
   async closeTask(
     taskId: string,
@@ -498,6 +501,7 @@ export class TaskClosing {
     const ahead = options.recordBeforeStop ? undefined : this.host.tasks.readAheadOfClose(taskId);
     // Nothing left to read costs no turn of the event loop.
     if (ahead) await ahead;
+    this.host.saveTurnEnd?.(taskId);
     const step = this.host.step ?? (<T>(_name: string, run: () => T): T => run());
     // A promise this close awaits comes back wrapped, so its step times only
     // the synchronous start and leaves a rejection to this close.

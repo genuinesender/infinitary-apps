@@ -9,6 +9,7 @@ import {
 } from "../../../tests/helpers/crewHarness";
 import { refuseWrites } from "../../../tests/helpers/refusedWrites";
 import type { PiModelRef } from "../routing/routingEngine";
+import { UsageStore } from "../storage/usageStore";
 import { Ticker } from "./ticker";
 
 /**
@@ -21,6 +22,9 @@ import { Ticker } from "./ticker";
 const MINUTE = 60_000;
 const CLAUDE: PiModelRef = { provider: "anthropic-claude", id: "claude-fable-5" };
 const REPORT = "The fix is in and the checks pass.";
+const NEXT = "The background build passed too.";
+/** What the reported turn's last model response used, as a session says it. */
+const SPENT = { input: 90_000, output: 3_000, cost: 0.6 };
 const DIED = "Claude Code process exited with code 1";
 
 fakeCrewTimersEachTest();
@@ -36,8 +40,10 @@ function world() {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const sessions: FakeCrewmate[] = [];
   let id = "";
+  const opening: { press?: () => void; pressed?: true } = {};
   const crew = setup(fakeCrewmate(), {
     routedModel: CLAUDE,
+    recordUsage: (input) => new UsageStore(crew.db).record({ ...input, at: Date.now() }),
     open: async (spec) => {
       const crewmate = fakeCrewmate({
         sessionId: `s${sessions.length + 1}`,
@@ -47,14 +53,28 @@ function world() {
         },
         model: spec.model ?? CLAUDE,
       });
-      // A real session's abort ends the prompt it runs, and does nothing when it runs none.
+      // A turn its client began streams until that turn ends.
+      const { emit, isStreaming } = crewmate;
+      let goingOn = false;
+      crewmate.isStreaming = () => goingOn || isStreaming();
+      crewmate.emit = (event) => {
+        if (event.type === "continuation_started") goingOn = true;
+        if (event.type === "continuation_ended") goingOn = false;
+        emit(event);
+      };
+      // A real session's abort ends the turn it runs, and does nothing when it runs none.
       crewmate.abort = async (failure?: string) => {
         crewmate.aborts.push(failure);
         if (!crewmate.isStreaming()) return;
         crewmate.emit({ type: "turn_end", taskId: id });
-        crewmate.settle();
+        if (goingOn) crewmate.emit({ type: "continuation_ended" });
+        else crewmate.settle();
       };
       sessions.push(crewmate);
+      if (opening.press) {
+        opening.pressed = true;
+        opening.press();
+      }
       return crewmate;
     },
   });
@@ -72,11 +92,13 @@ function world() {
     ...crew,
     disk,
     settle,
+    opening,
     live: () => {
       const last = sessions.at(-1);
       if (!last) throw new Error("no session opened");
       return last;
     },
+    aborts: () => sessions.flatMap((session) => session.aborts).length,
     record: () => {
       const record = crew.tasks.get(id);
       if (!record) throw new Error("the task is gone");
@@ -161,42 +183,106 @@ const started = async (w: World) => {
   await w.settle();
 };
 
-/** How a turn ends; `reports` says it finished its work. */
+/** A turn its client began by itself is running. */
+const goesOn = async (w: World) => {
+  w.live().emit({ type: "turn_end", taskId: w.id });
+  w.live().finishPrompt();
+  await w.settle();
+  w.live().emit({ type: "continuation_started" });
+  await w.settle(1);
+};
+
+const reported = (w: World) => {
+  w.live().emit({ type: "assistant_delta", taskId: w.id, text: REPORT });
+  w.live().emit({ type: "turn_end", taskId: w.id, usage: SPENT });
+  w.live().finishPrompt();
+};
+
+/** The client goes on by itself once its reported turn is over, saved or not. */
+const reportedAndGoesOn = async (w: World) => {
+  reported(w);
+  await w.settle(1);
+  w.live().emit({ type: "continuation_started" });
+  w.live().emit({ type: "assistant_delta", taskId: w.id, text: NEXT });
+};
+
+const FAILED = "API Error: 529 overloaded";
+const providerFails = (w: World) => {
+  w.live().emit({ type: "turn_failed", taskId: w.id, error: FAILED });
+  w.live().emit({ type: "turn_end", taskId: w.id });
+};
+
+/** How a turn ends; `reports` is the finished work it leaves, `fails` a provider's failure the lane retries. */
 const END: Record<
   string,
-  { before?: (w: World) => Promise<void>; go: (w: World) => void; reports?: true; dies?: true }
+  {
+    before?: (w: World) => Promise<void>;
+    go: (w: World) => unknown;
+    reports?: readonly string[];
+    fails?: true;
+    dies?: true;
+  }
 > = {
-  "a report": {
-    reports: true,
+  "a report": { reports: [REPORT], go: reported },
+  "a report of a turn its client began": {
+    reports: [REPORT],
+    before: goesOn,
     go: (w) => {
       w.live().emit({ type: "assistant_delta", taskId: w.id, text: REPORT });
-      w.live().emit({ type: "turn_end", taskId: w.id });
-      w.live().finishPrompt();
+      w.live().emit({ type: "turn_end", taskId: w.id, usage: SPENT });
+      w.live().emit({ type: "continuation_ended" });
     },
   },
-  "a report of a turn its client began": {
-    reports: true,
-    before: async (w) => {
-      w.live().emit({ type: "turn_end", taskId: w.id });
-      w.live().finishPrompt();
-      await w.settle();
-      w.live().emit({ type: "continuation_started" });
-      await w.settle(1);
-    },
-    go: (w) => {
-      w.live().emit({ type: "assistant_delta", taskId: w.id, text: REPORT });
+  "a report its client still goes on after": { reports: [REPORT], go: reportedAndGoesOn },
+  "a report and another of the turn its client began next": {
+    reports: [REPORT, NEXT],
+    go: async (w) => {
+      await reportedAndGoesOn(w);
       w.live().emit({ type: "turn_end", taskId: w.id });
       w.live().emit({ type: "continuation_ended" });
     },
   },
+  "a report and a provider's failure of the turn its client began next": {
+    reports: [REPORT],
+    fails: true,
+    go: async (w) => {
+      await reportedAndGoesOn(w);
+      providerFails(w);
+      w.live().emit({ type: "continuation_ended", error: FAILED });
+    },
+  },
   "a provider's failure": {
+    fails: true,
     go: (w) => {
-      w.live().emit({ type: "turn_failed", taskId: w.id, error: "API Error: 529 overloaded" });
-      w.live().emit({ type: "turn_end", taskId: w.id });
+      providerFails(w);
       w.live().finishPrompt();
     },
   },
+  "a provider's failure of a turn its client began": {
+    fails: true,
+    before: goesOn,
+    go: (w) => {
+      providerFails(w);
+      w.live().emit({ type: "continuation_ended", error: FAILED });
+    },
+  },
   "its client's death": { dies: true, go: (w) => w.live().failPrompt(DIED) },
+};
+
+/** The record keeps each report of the end and what its turn used, and the first mate reads it once. */
+const keepsReports = (w: World, reports: readonly string[] = []) => {
+  if (reports.includes(REPORT))
+    expect(
+      w.db.prepare("SELECT input, output, cost FROM usage_events WHERE task_id = ?").all(w.id),
+    ).toEqual([SPENT]);
+  const line = w.tasks
+    .timeline(w.id)
+    .map((event) => event.text)
+    .join("\n");
+  for (const report of reports) {
+    expect(line).toContain(report);
+    expect(w.ops.filter((op) => op.includes(report))).toHaveLength(1);
+  }
 };
 
 const attempt = async (go: () => unknown) => {
@@ -260,7 +346,11 @@ const recovers = async (w: World) => {
 const WAYS: Record<string, { go: (w: World) => unknown; holds: (w: World) => void }> = {
   "a stop": {
     go: (w) => w.supervisor.sessions.interruptCrewmate(w.id, "interrupt"),
-    holds: () => {},
+    holds: (w) => {
+      // A turn it reached ends as stopped, so its words so far are no report to act on.
+      const told = w.ops.find((op) => op.includes(NEXT));
+      if (told && w.aborts() > 0) throw new Error(`the stopped turn was told as finished: ${told}`);
+    },
   },
   "a cancel": {
     go: (w) => w.supervisor.sessions.interruptCrewmate(w.id, "cancel"),
@@ -277,6 +367,28 @@ const WAYS: Record<string, { go: (w: World) => unknown; holds: (w: World) => voi
         throw new Error(`the message was lost (${record.status})`);
     },
   },
+};
+
+/** How a person or the first mate ends a task whose crewmate is there. */
+const CLOSES: Record<string, (w: World) => Promise<unknown>> = {
+  "close as done": (w) =>
+    w.supervisor.settling.closing.closeTask(w.id, {
+      status: "done",
+      reason: "finished",
+      actor: "captain",
+    }),
+  "a drop": (w) =>
+    w.supervisor.settling.closing.closeTask(w.id, {
+      status: "dropped",
+      reason: "discarded",
+      actor: "captain",
+    }),
+  "a fresh attempt that replaces it": (w) =>
+    w.supervisor.intake.commission({
+      title: "Fix the test again",
+      intent: intentOf("fix it"),
+      shape: { escalate_from: w.record().key || w.id },
+    }),
 };
 
 describe("a write of a crewmate's record the disk refuses", () => {
@@ -313,17 +425,15 @@ describe("a write of a crewmate's record the disk refuses", () => {
           await recovers(w);
           expect(stuck(w)).toBeUndefined();
           const record = w.record();
-          if (end.reports) {
-            // Finished work is neither done again nor closed as failed, and its report is read.
-            expect(record.closedReason ?? null).toBeNull();
-            expect(
-              w.tasks
-                .timeline(w.id)
-                .map((e) => e.text)
-                .join("\n"),
-            ).toContain(REPORT);
-            expect(w.prompts().length - asked).toBe(0);
-            expect(w.ops.filter((op) => op.includes(REPORT))).toHaveLength(1);
+          keepsReports(w, end.reports);
+          // Finished work is neither done again nor closed as failed.
+          if (end.reports) expect(record.closedReason ?? null).toBeNull();
+          if (end.reports && !end.fails) expect(w.prompts().length - asked).toBe(0);
+          // The lane carries on what the provider failed.
+          if (end.fails) {
+            const carried = w.inbox.allFor(w.id).length + w.prompts().length - asked;
+            expect(carried).toBeGreaterThan(0);
+            expect(w.tasks.turns.lastFailure(w.id)?.error).toContain("529");
           }
           if (end.dies) {
             expect(record.closedReason).toBe("failed");
@@ -388,7 +498,7 @@ describe("a write of a crewmate's record the disk refuses", () => {
       await started(w);
       await end.before?.(w);
       w.disk.arm(1, Number.POSITIVE_INFINITY);
-      end.go(w);
+      await end.go(w);
       await w.settle();
       const held = () =>
         [...w.supervisor["unsaved"]["waiting"].values()].reduce((sum, one) => sum + one.length, 0);
@@ -405,14 +515,104 @@ describe("a write of a crewmate's record the disk refuses", () => {
       expect(await triedIn(10)).toBeLessThanOrEqual(early.tried);
       await recovers(w);
       expect(stuck(w)).toBeUndefined();
-      if (end.reports) expect(w.ops.filter((op) => op.includes(REPORT))).toHaveLength(1);
+      keepsReports(w, end.reports);
     });
+
+  for (const [name, close] of Object.entries(CLOSES))
+    it(`never lets ${name} lose a report that waits to be saved`, async () => {
+      for (const during of [true, false])
+        await eachRefusal(started, reported, async (w) => {
+          if (!during) w.disk.clear();
+          const refused = await said(() => close(w));
+          await w.settle();
+          await recovers(w);
+          expect(stuck(w)).toBeUndefined();
+          expect(
+            w.tasks
+              .timeline(w.id)
+              .map((event) => event.text)
+              .join("\n"),
+          ).toContain(REPORT);
+          if (refused === undefined) expect(w.tasks.isClosed(w.record())).toBe(true);
+          else if (!during) throw refused;
+        });
+    });
+
+  it("closes a task cancelled while its start still opened, whatever the disk refuses then", async () => {
+    await eachRefusal(
+      async (w) => {
+        await queued(w);
+        w.opening.press = () => void attempt(() => WAYS["a cancel"]?.go(w));
+      },
+      START["a pressed Start"].go,
+      async (w) => {
+        await recovers(w);
+        expect(stuck(w)).toBeUndefined();
+        if (w.opening.pressed) expect(w.record().closedReason).toBe("cancelled");
+      },
+    );
+  });
+
+  it("keeps the report of a finished turn when an update pauses the crew before it is saved", async () => {
+    const w = world();
+    await started(w);
+    w.disk.arm(1, Number.POSITIVE_INFINITY);
+    reported(w);
+    await w.settle();
+    w.supervisor["tasks"].get(w.id)?.turn.hold({});
+    await recovers(w);
+    expect(stuck(w)).toBeUndefined();
+    keepsReports(w, [REPORT]);
+  });
+
+  it("refuses a report of the next turn while a finished one waits, and keeps both", async () => {
+    const w = world();
+    await started(w);
+    w.disk.arm(1, Number.POSITIVE_INFINITY);
+    await reportedAndGoesOn(w);
+    const report = () => {
+      const runtime = w.supervisor["tasks"].get(w.id);
+      if (!runtime) throw new Error("the crewmate is gone");
+      return w.supervisor.turns.recordReportFromSession(runtime, NEXT);
+    };
+    expect(await said(report)).toMatchObject({ code: "SQLITE_FULL" });
+    w.disk.clear();
+    expect(await said(report)).toBeUndefined();
+    w.live().emit({ type: "turn_end", taskId: w.id });
+    w.live().emit({ type: "continuation_ended" });
+    await recovers(w);
+    expect(stuck(w)).toBeUndefined();
+    keepsReports(w, [REPORT, NEXT]);
+  });
+
+  it("tells whoever cancels when the close fails for a reason that is no refusal", async () => {
+    const w = world();
+    await started(w);
+    await w.supervisor.sessions.stopRuntime(w.id);
+    const broken = new Error("the close is broken");
+    vi.spyOn(w.supervisor.settling.closing, "closeRecord").mockImplementation(() => {
+      throw broken;
+    });
+    expect(await said(() => WAYS["a cancel"]?.go(w))).toBe(broken);
+  });
+
+  it("tells whoever stops a task when its merge approval fails to end for a reason that is no refusal", async () => {
+    const w = world();
+    await started(w);
+    const broken = new Error("the approval is broken");
+    vi.spyOn(w.supervisor.settling.approvals, "revokeMergeAuthorization").mockImplementation(() => {
+      throw broken;
+    });
+    expect(await said(() => WAYS["a stop"]?.go(w))).toBe(broken);
+  });
 
   it("ends a task left running with no crewmate on the regular pass", async () => {
     const w = world();
     await started(w);
     // A turn with no message of ours leaves nothing that would start the next one.
     await END["a report of a turn its client began"]?.before?.(w);
+    // Its client is gone without a word, so no abort ends the turn it had begun.
+    w.live().abort = async () => {};
     await w.supervisor.sessions.stopRuntime(w.id);
     await w.minutes(2);
     expect(stuck(w)).toBeUndefined();

@@ -280,7 +280,10 @@ export class CrewTurn {
       };
     const kept = { ...phase };
     const { batch } = phase;
-    const { ids, steers, prompt } = batch;
+    // Copies: what ends the turn adds to the rows it took (`takeRows`).
+    const ids = batch.ids.slice();
+    const steers = batch.steers.slice();
+    const prompt = batch.prompt.slice();
     return () => {
       // The same batch object: a steer whose rejection comes late still leaves it (`carrySteer`).
       Object.assign(batch, { ids, steers, prompt });

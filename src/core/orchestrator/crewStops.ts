@@ -87,7 +87,7 @@ export class CrewStops {
     const behind = this.core.starts.startingBehind(id);
     if (behind && !this.core.tasks.get(taskId)) await behind.catch(() => undefined);
     const { unsaved } = this.core;
-    unsaved.settle(id);
+    unsaved.retry(id);
     // A stop of a start that has no crewmate yet reaches the one it makes; a cancel closes the
     // record, and the start ends by itself when it finds that.
     if (mode === "interrupt" && !this.core.tasks.has(id)) {
@@ -128,7 +128,7 @@ export class CrewStops {
             // active task's wait (FI3-250), is waiting on.
             void this.core.watch.sweepGates(this.core.now());
           };
-          unsaved.attempt(record.id, "close", () =>
+          unsaved.saveOrHold(record.id, "close", () =>
             this.core.settling.closing.closeRecord(
               record.id,
               "cancelled",
@@ -191,7 +191,7 @@ export class CrewStops {
         return;
       }
       note("requested");
-      const undo = task.turn.request("stop");
+      const undo = unsaved.requestStop(task);
       // Read before the abort: the turn it ends may hand its next one in at once.
       const quiet = task.quietLevel > 0;
       try {
@@ -226,7 +226,7 @@ export class CrewStops {
     // back to the backlog (INF-2114: a merge needs no turn) and Switch now, whose work carries on.
     let revoked = false;
     if (!source.backlog && !source.switching)
-      this.core.unsaved.attempt(taskId, "merge-approval", () => {
+      this.core.unsaved.saveOrHold(taskId, "merge-approval", () => {
         revoked = this.core.settling.approvals.revokeMergeAuthorization(
           taskId,
           source.actor === "captain"

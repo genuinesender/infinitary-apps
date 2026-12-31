@@ -1683,10 +1683,18 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
 `src/core/orchestrator/unsavedWrites.ts` owns what was refused, so no task goes on saying it runs or starts with no crewmate behind it:
 
 - **The record comes first.**
-  A turn's end is one commit, and what announces it or acts on it runs once that commit is in; a close is written before its crewmate is let go.
+  A turn's end is one commit, and what announces it or acts on it runs once that commit is in.
+  A cancel or a failure closes the record before its crewmate is let go.
+  Every other close, a fresh attempt that replaces a task and a move to another repository first save a finished turn that still waits,
+  and are refused, with the crewmate kept, while the disk refuses it.
+  They then stop the crewmate and write their own record; when the disk refuses that one, whoever asked is told, and the pass ends what is left.
 - **A refused write waits whole.**
   The turn is put back as it stood, report and rows included, and each pass of the watch tries the waiting writes again in their order, as does a message, a stop or a cancel for that task.
   Trying again never runs the prompt again, and a finished turn never closes its task as failed because its end could not be saved.
+  What a client says when it goes on by itself meanwhile waits behind that end, in order, so each turn keeps its own report, failure and rows.
+  A refused write never reaches the client as an error: it would end the client's stream, and the turn with it.
+- **A cancel during a start stands.**
+  Whatever fails that start, the disk included, the task closes as cancelled.
 - **The pass ends what is left.**
   A record that reads running or starting on two passes in a row,
   with no crewmate,
@@ -1699,8 +1707,8 @@ A full or failing disk can refuse any one commit of a crewmate's start, of its t
   The `record-refused` wake says what happened, and the idle ladder counts the task as stalled.
 
 What waits is held in memory, and a quit tries it one last time: when the disk still refuses, the restart reads the turn as cut and runs it again.
-A failure that is no refusal of the disk is never tried again as it stands: the turn ends without it.
-`src/core/orchestrator/refusedWrites.bounded.test.ts` refuses each commit of a start, an end and a close in turn.
+A failure that is no refusal of the disk is never tried again as it stands: the turn ends without it, and a stop or a cancel that met it tells whoever asked.
+`src/core/orchestrator/refusedWrites.bounded.test.ts` refuses each commit of a start and of a turn's end in turn, and stops, cancels, messages and closes the task meanwhile.
 
 ## Notes moved from AGENTS.md
 
