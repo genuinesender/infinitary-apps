@@ -15,9 +15,9 @@ import { Ticker } from "./ticker";
 /**
  * Outside issue #2718: with a full disk, a task went on saying it ran or was
  * starting with no crewmate behind it, and neither a stop nor a message ended
- * that. Whichever write of a start or of a turn's end the disk refuses - each
- * one alone, and that one with every later one until there is space - the task
- * ends at rest, in line, working or closed, and a finished turn keeps its report.
+ * that. Whichever writes of a start or of a turn's end the disk refuses - from
+ * each one on, for every number in a row until there is space - the task ends
+ * at rest, in line, working or closed, and a finished turn keeps its report.
  */
 const MINUTE = 60_000;
 const CLAUDE: PiModelRef = { provider: "anthropic-claude", id: "claude-fable-5" };
@@ -303,7 +303,12 @@ const said = async (go: () => unknown): Promise<unknown> => {
   }
 };
 
-/** Runs `check` for each commit `act` makes: refused alone, and refused with every later one. */
+/**
+ * Runs `check` for each commit `act` makes, refused with every number of those
+ * after it: none, one more, and so on, until the disk refuses all that come
+ * before `check` gives it space. The lengths between matter: a stop can have
+ * its first write refused and its next one taken.
+ */
 async function eachRefusal(
   before: (w: World) => Promise<void>,
   act: (w: World) => unknown,
@@ -319,11 +324,11 @@ async function eachRefusal(
   expect(commits).toBeGreaterThan(0);
   const wrong: string[] = [];
   for (let n = 1; n <= commits; n += 1)
-    for (const to of [n, Number.POSITIVE_INFINITY]) {
+    for (let row = 1, all = false; !all; row += 1) {
       const w = world();
-      const at = `write ${n} of ${commits}${to === n ? " alone" : " and all after it"}`;
+      const at = `${row} in a row from write ${n} of ${commits}`;
       await before(w);
-      w.disk.arm(n, to);
+      w.disk.arm(n, n + row - 1);
       await attempt(() => act(w));
       await w.settle();
       expect(w.disk.seen.refused, at).toBeGreaterThan(0);
@@ -332,6 +337,7 @@ async function eachRefusal(
       } catch (caught) {
         wrong.push(`${at}: ${caught instanceof Error ? caught.message.split("\n")[0] : caught}`);
       }
+      all = w.disk.seen.refused < row;
       w.disk.restore();
     }
   expect(wrong).toEqual([]);
