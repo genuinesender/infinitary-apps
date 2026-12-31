@@ -314,16 +314,20 @@ const said = async (go: () => unknown): Promise<unknown> => {
   }
 };
 
+const PARTS = 4;
+
 /**
  * Runs `check` for each commit `act` makes, refused with every number of those
  * after it: none, one more, and so on, until the disk refuses all that come
  * before `check` gives it space. The lengths between matter: a stop can have
- * its first write refused and its next one taken.
+ * its first write refused and its next one taken. `part` runs every
+ * `PARTS`th first write, for a case too long for one test's time limit.
  */
 async function eachRefusal(
   before: (w: World) => Promise<void>,
   act: (w: World) => unknown,
   check: (w: World, at: string) => Promise<void>,
+  part?: number,
 ) {
   const counted = world();
   await before(counted);
@@ -332,9 +336,9 @@ async function eachRefusal(
   await counted.settle();
   const commits = counted.disk.seen.commits;
   counted.disk.restore();
-  expect(commits).toBeGreaterThan(0);
+  expect(commits).toBeGreaterThan(part ?? 0);
   const wrong: string[] = [];
-  for (let n = 1; n <= commits; n += 1)
+  for (let n = 1 + (part ?? 0); n <= commits; n += part === undefined ? 1 : PARTS)
     for (let row = 1, all = false; !all; row += 1) {
       const w = world();
       const at = `${row} in a row from write ${n} of ${commits}`;
@@ -414,6 +418,8 @@ const LEFT_WAYS: typeof WAYS = {
   },
 };
 
+const FRESH = "a fresh attempt that replaces it";
+
 /** How a person or the first mate ends a task whose crewmate is there. */
 const CLOSES: Record<string, (w: World) => Promise<unknown>> = {
   "close as done": (w) =>
@@ -429,7 +435,7 @@ const CLOSES: Record<string, (w: World) => Promise<unknown>> = {
       actor: "captain",
     }),
   "the record's Drop": drops,
-  "a fresh attempt that replaces it": (w) =>
+  [FRESH]: (w) =>
     w.supervisor.intake.commission({
       title: "Fix the test again",
       intent: intentOf("fix it"),
@@ -584,8 +590,8 @@ describe("a write of a crewmate's record the disk refuses", () => {
     });
 
   for (const [way, { go, holds }] of Object.entries(PRESSES))
-    for (const [found, find] of Object.entries(FOUND))
-      it(`ends ${way} on a task ${found}, whichever of its own writes the disk refuses`, async () => {
+    for (const [found, find] of Object.entries(FOUND)) {
+      const press = async (part?: number) => {
         await eachRefusal(
           async (w) => {
             await started(w);
@@ -609,8 +615,16 @@ describe("a write of a crewmate's record the disk refuses", () => {
             if (way !== "a message")
               expect(w.aborts() > 0 || w.record().activity !== "running").toBe(true);
           },
+          part,
         );
-      });
+      };
+      const name = `ends ${way} on a task ${found}, whichever of its own writes the disk refuses`;
+      // A fresh attempt's writes hold a whole start too.
+      if (way !== FRESH) it(name, () => press());
+      else
+        for (let part = 0; part < PARTS; part += 1)
+          it(`${name} (part ${part + 1} of ${PARTS})`, () => press(part));
+    }
 
   for (const found of ["at work", "left running with no crewmate"])
     it(`drops a task ${found} on a disk that stays full for some passes, and never tells it as interrupted`, async () => {
