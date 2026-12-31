@@ -4,18 +4,20 @@ import { contractChange, listsChange } from "./contractChanges";
 
 /**
  * What Mine's items gained after its answers were first published
- * (`linked-copies.md`, `bring-shared-changes.md`). A view from before either
- * change reads its answer strictly, so one field it does not know would leave
- * its whole Mine unread.
+ * (`community-adds.md`, `linked-copies.md`, `bring-shared-changes.md`). A view
+ * from before one of these changes reads its answer strictly, so one field it
+ * does not know would leave its whole Mine unread.
  */
+const COMMUNITY_ADDS = contractChange("community-adds");
 const LINKED_COPIES = contractChange("linked-copies");
 const BRINGS_SHARED = contractChange("bring-shared-changes");
 
-/** An item as such a view reads it: without its listing's id, and one that brings changes in as being shared. */
+/** An item as such a view reads it: without its add count or its listing's id, and one that brings changes in as being shared. */
 function itemFor<T extends MineItem>(item: T, changes: readonly string[] | null | undefined): T {
-  const { listing, bringing, ...known } = item;
+  const { adds, listing, bringing, ...known } = item;
   return {
     ...known,
+    ...(adds && listsChange(changes, COMMUNITY_ADDS) ? { adds } : {}),
     ...(listing !== undefined && listsChange(changes, LINKED_COPIES) ? { listing } : {}),
     ...(bringing && listsChange(changes, BRINGS_SHARED) ? { bringing } : {}),
   } as T;

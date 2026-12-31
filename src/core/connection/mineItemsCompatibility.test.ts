@@ -16,16 +16,20 @@ const item: MineItem = {
   name: "Tokyo",
   stands: "shared",
   version: "1.0.0",
+  adds: { total: 40, month: 10 },
   listing: "octo-clock",
   open: "share",
   bringing: true,
 };
 const copies: CopiesView = { items: [item], unmatched: [] };
-const { listing: _listing, bringing: _bringing, ...first } = item;
+const { adds, listing: _listing, bringing: _bringing, ...first } = item;
 const { bringing: _alsoBringing, ...linked } = item;
 
 /** Each answer as a view from before a change reads it: the same shape, strict, without what came later. */
 const firstMine = z.array(
+  z.strictObject(mineItemSchema.omit({ adds: true, listing: true, bringing: true }).shape),
+);
+const countedMine = z.array(
   z.strictObject(mineItemSchema.omit({ listing: true, bringing: true }).shape),
 );
 const linkedMine = z.array(z.strictObject(mineItemSchema.omit({ bringing: true }).shape));
@@ -40,14 +44,20 @@ it("answers an older view Mine without the fields it cannot read, and a current 
       channel === "inf:settings:listings:mine" ? [item] : copies) as unknown as CoreDispatch,
   });
   const grant = await at.join();
-  const beforeLinks = await connectClient(grant, { changes: [] });
-  const beforeBringing = await connectClient(grant, { changes: ["linked-copies"] });
+  const beforeAdds = await connectClient(grant, { changes: [] });
+  const beforeLinks = await connectClient(grant, { changes: ["community-adds"] });
+  const beforeBringing = await connectClient(grant, {
+    changes: ["community-adds", "linked-copies"],
+  });
   const current = await connectClient(grant, {
-    changes: ["linked-copies", "bring-shared-changes"],
+    changes: ["community-adds", "linked-copies", "bring-shared-changes"],
   });
   try {
-    expect(firstMine.parse(await beforeLinks.invoke("inf:settings:listings:mine", []))).toEqual([
+    expect(firstMine.parse(await beforeAdds.invoke("inf:settings:listings:mine", []))).toEqual([
       first,
+    ]);
+    expect(countedMine.parse(await beforeLinks.invoke("inf:settings:listings:mine", []))).toEqual([
+      { ...first, adds },
     ]);
     expect(linkedMine.parse(await beforeBringing.invoke("inf:settings:listings:mine", []))).toEqual(
       [linked],
@@ -58,6 +68,6 @@ it("answers an older view Mine without the fields it cannot read, and a current 
     expect(await current.invoke("inf:settings:listings:mine", [])).toEqual([item]);
     expect(await current.invoke("inf:settings:listings:copies", [true])).toEqual(copies);
   } finally {
-    for (const client of [beforeLinks, beforeBringing, current]) await client.close();
+    for (const client of [beforeAdds, beforeLinks, beforeBringing, current]) await client.close();
   }
 });
