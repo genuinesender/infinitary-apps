@@ -237,7 +237,7 @@ function* lineWords(command: string, within = false): Generator<LineWord> {
     const text = unquoted(word);
     const index = match.index ?? 0;
     const gap = command.slice(end, index).replace(/&>>?|>>?&|<&/g, "");
-    const starts = sets || (end === 0 ? /^\s*$/.test(gap) : /[;&|(\n]/.test(gap));
+    const starts: boolean = sets || (end === 0 ? /^\s*$/.test(gap) : /[;&|(\n]/.test(gap));
     sets = within && starts && SETS_VARIABLE.test(word);
     const program = starts && !sets;
     if (starts) read = argumentReader(program ? programName(text) : "");
