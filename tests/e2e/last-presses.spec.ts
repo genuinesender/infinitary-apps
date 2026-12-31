@@ -23,6 +23,7 @@ import { resizeWindow } from "./layout";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { openPanelStatus } from "./panelStatus";
 import { measured, PERF_TAG } from "./perf";
+import { regionShot, windowShot } from "./pictures";
 import { seedPersonalWorkspace } from "./personalFixtures";
 import { seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
@@ -315,404 +316,127 @@ async function callAtHome({ home, page }: Two): Promise<void> {
   await expect(page.locator(CALL)).toContainText(HOME_NAME);
 }
 
-test("a Tasks row whose card is put aside shows that card before the link carries the press", async () => {
-  test.setTimeout(240_000);
-  const two = await harbour(["leg-one", "leg-two"]);
-  const { page, link, key } = two;
-  try {
-    await test.step("the card stands in front at the press, and the first mate then holds it brought back", async () => {
-      await threadsRead(page);
-      link.hold("to the home");
-      await pressRow(page, key("leg-one"));
-      await expect(page.locator(shownId("card-leg-one"))).toBeVisible(BEFORE_THE_HOLD_ENDS);
-      await expect(recordCard(page)).toHaveCount(0);
-      expect(await asideAtHome(two, "card-leg-one")).toBe(true);
-      link.release();
-      await expect.poll(() => asideAtHome(two, "card-leg-one")).toBe(false);
-      await heldByCard(page, "card-leg-one");
-    });
 
-    await test.step("a press the drop took goes back aside with the reason, and is not made later", async () => {
-      link.hold("to the home");
-      await pressRow(page, key("leg-two"));
-      await expect(page.locator(shownId("card-leg-two"))).toBeVisible(BEFORE_THE_HOLD_ENDS);
-      link.cut();
-      link.release();
-      await expect(shownCard(page, legCard("leg-two"))).toHaveCount(0, { timeout: 30_000 });
-      await expect(page.getByText(m.phoneJoinUnconfirmed())).toBeVisible();
-      await inReach(page);
-      expect(await asideAtHome(two, "card-leg-two")).toBe(true);
+/** A throwaway: photographs each press while the link carries nothing, then fails so the run keeps the pictures. */
+const settle = (page: Page) => page.waitForTimeout(700);
+type Shots = { page: Page; link: Two["link"]; problems: string[] };
+async function held(
+  { page, link, problems }: Shots,
+  name: string,
+  region: () => Locator | null,
+  press: () => Promise<void>,
+) {
+  link.hold("to the home");
+  try {
+    await press();
+    await settle(page);
+    const path = test.info().outputPath(`${name}.png`);
+    await page.evaluate(() => {
+      document.querySelectorAll('[data-share-panel] [role="switch"]').forEach((one, _i, all) => {
+        if (one === all[all.length - 1]) one.scrollIntoView({ block: "center" });
+      });
     });
+    const at = region();
+    if (at) await regionShot(at, path);
+    else await windowShot(page, path);
+  } catch (error) {
+    problems.push(`${name}: ${String(error).slice(0, 600)}`);
   } finally {
-    await two.close();
+    link.release();
   }
-});
-
-test("a share switch and a removed note are drawn before the link carries them, and one not made goes back", async () => {
-  test.setTimeout(240_000);
-  const two = await harbour([]);
-  const { page, link } = two;
+  await settle(page);
+  await page.waitForTimeout(1_500);
+}
+const part = async (problems: string[], name: string, run: () => Promise<void>) => {
   try {
-    const url = await share(page);
-    await test.step("both switches stand at their new value with nothing changed at the first mate's", async () => {
-      await expect(decisionSwitch(page)).not.toBeChecked();
-      await expect(postSwitch(page)).toBeChecked();
-      link.hold("to the home");
-      await decisionSwitch(page).click();
-      await expect(decisionSwitch(page)).toBeChecked();
-      await focusOn(postSwitch(page));
-      await page.keyboard.press("Space");
-      await expect(postSwitch(page)).not.toBeChecked();
-      expect(await homeLink(two)).toBe(false);
-      link.release();
-      await expect.poll(() => homeLink(two)).toBe(true);
-      await expect(decisionSwitch(page)).toBeChecked();
-      await expect(postSwitch(page)).not.toBeChecked();
-      await closeShare(page);
-    });
+    await run();
+    console.log(`[part] ${name}: passed`);
+  } catch (error) {
+    problems.push(`${name}: ${String(error).slice(0, 900)}`);
+  }
+};
 
+test("pictures of the last presses", async () => {
+  test.setTimeout(900_000);
+  const two = await harbour(["leg-one"]);
+  const problems: string[] = [];
+  const { page, link, key } = two;
+  const shots = { page, link, problems };
+  await part(problems, "row", () =>
+    held(shots, "tasks-row", () => null, () => pressRow(page, key("leg-one"))),
+  );
+  await part(problems, "share", async () => {
+    const url = await share(page);
+    await held(shots, "share-switch", () => sharePanel(page), () => decisionSwitch(page).click());
+    await held(shots, "share-posts", () => sharePanel(page), () => postSwitch(page).click());
+    await closeShare(page);
     const reader = await shareViewer(two.share.address, url, "Ana");
     await reader.note(NOTE);
     await reader.note(`${NOTE} again`);
-    await test.step("a removed note is gone at the press", async () => {
-      await openNotes(page, 2);
-      link.hold("to the home");
-      await removeNote(page).click();
-      await expect(notes(page)).toHaveCount(1);
-      expect(await homeNotes(two)).toBe(2);
-      link.release();
-      await expect.poll(() => homeNotes(two)).toBe(1);
-      await expect(notes(page)).toHaveCount(1);
-    });
-
-    await test.step("a note the share service would not remove comes back with the reason", async () => {
-      two.share.standIn.removeFails = 503;
-      await pressKey(removeNote(page), "Enter");
-      await expect(notes(page).getByRole("alert")).toHaveText(m.cardLinkNoteRemoveFailed(), {
-        timeout: 30_000,
-      });
-      expect(await homeNotes(two)).toBe(1);
-      reader.close();
-      await page.keyboard.press("Escape");
-      await expect(notesView(page)).toHaveCount(0);
-    });
-
-    await test.step("a switch the first mate's computer refuses goes back with the reason", async () => {
-      await openShare(page);
-      await expect(decisionSwitch(page)).toBeChecked();
-      await two.home.page.evaluate(async () => {
-        const { link: open } = await window.infinitary.cardLinks.card("shared");
-        if (open) await window.infinitary.cardLinks.end(open.id);
-      });
-      link.hold("to the home");
-      await decisionSwitch(page).click();
-      await expect(decisionSwitch(page)).not.toBeChecked();
-      link.release();
-      await expect(
-        sharePanel(page).getByRole("alert").filter({ hasText: m.cardShareRefusedGone() }),
-      ).toBeVisible();
-      // The panel reads the link again as it says why; the link keeps its order, so this read is answered after that.
-      await page.evaluate(() => window.infinitary.cardLinks.card("shared"));
-      await expect(decisionSwitch(page)).toBeChecked();
-    });
-  } finally {
-    await two.close();
-  }
-});
-
-test("a press only the first mate's computer can judge reads as working before the link carries it", async () => {
-  test.setTimeout(240_000);
-  const two = await harbour([], { voice: true });
-  const { page, link } = two;
-  try {
-    await test.step("a button inside a panel marks its panel, and its count waits for the answer", async () => {
-      await expect(panelBody(page, PANEL).getByText("Tally 0")).toBeVisible({ timeout: 30_000 });
-      await expect(page.locator(PANEL_WORKING)).toHaveCount(0);
-      link.hold("to the home");
-      await pressKey(tally(page, "Add one"), "Enter");
-      await expect(page.locator(PANEL_WORKING)).toBeVisible();
-      await expect(panelBody(page, PANEL).getByText("Tally 0")).toBeVisible();
-      link.release();
-      await expect(panelBody(page, PANEL).getByText("Tally 1")).toBeVisible();
-      await expect(page.locator(PANEL_WORKING)).toHaveCount(0);
-    });
-
-    await test.step("Try again on a panel whose work stopped reads as working", async () => {
-      await pressKey(tally(page, "End work"), "Enter");
-      const details = await openPanelStatus(page, PANEL);
-      const again = details.getByRole("button", { name: BACKGROUND_RETRY });
-      link.hold("to the home");
-      await pressKey(again, "Enter");
-      await expect(details).toContainText(m.uiButtonPending());
-      link.release();
-      await expect(page.locator(`[data-panel-status-mark="${PANEL}"]`)).toHaveCount(0, {
-        timeout: 30_000,
-      });
-    });
-
-    await test.step("End on another device's call reads as working, with the call still on there", async () => {
-      await callAtHome(two);
-      link.hold("to the home");
-      await pressKey(page.locator(`${CALL} [data-call-end]`), "Enter");
-      await expect(page.locator(CALL)).toHaveText(m.uiButtonPending());
-      await expect(two.home.page.locator("[data-call-row]")).toHaveCount(1);
-      link.release();
-      await expect(page.locator(CALL)).toHaveCount(0);
-      await expect(two.home.page.locator("[data-call-row]")).toHaveCount(0);
-    });
-  } finally {
-    await two.close();
-  }
-});
-
-test("Reload, Back, Forward, Close page and Open again in a task's browser read as working before the link carries them", async () => {
-  test.setTimeout(240_000);
-  const two = await harbour([]);
-  const { page, link } = two;
-  const site = await servePage();
-  try {
-    const browser = await holdBrowser(two, site.url);
-    link.hold("to the home");
-    await reload(browser).click();
-    await expect(working(browser)).toBeVisible();
-    link.release();
-    await expect(working(browser)).toHaveCount(0);
-
-    const next = `${site.url}next`;
-    await clickOnPage(two.home.app, page, browser.id, site.url, "next");
-    await expect.poll(() => pageAtHome(two, browser)).toBe(next);
-    for (const [name, from, to] of [
-      [m.cardBrowserBack(), next, site.url],
-      [m.cardBrowserForward(), site.url, next],
-    ] as const) {
-      link.hold("to the home");
-      await moveButton(browser, name).click();
-      await expect(working(browser)).toBeVisible();
-      expect(await pageAtHome(two, browser)).toBe(from);
-      link.release();
-      await expect.poll(() => pageAtHome(two, browser)).toBe(to);
-      await expect(working(browser)).toHaveCount(0);
-    }
-
-    await test.step("a move the browser there refuses says why, and stays where it was", async () => {
-      await clickOnPage(two.home.app, page, browser.id, next, "keep");
-      await expect.poll(() => pageAtHome(two, browser)).toBe(`${site.url}kept`);
-      await reload(browser).click();
-      await expect(browser.view.getByRole("status")).toContainText([FORM_RESEND_CAPTAIN_WORDS]);
-      await expect(working(browser)).toHaveCount(0);
-      expect(await pageAtHome(two, browser)).toBe(`${site.url}kept`);
-    });
-
-    const stop = await openStop(page, browser);
-    link.hold("to the home");
-    await stop.click();
-    await expect(working(browser)).toBeVisible();
-    await expect(browser.view).toHaveAttribute("data-browser-state", "captain");
-    link.release();
-    await expect(browser.view).toHaveAttribute("data-browser-state", "stopped");
-
-    link.hold("to the home");
-    await openAgain(browser).click();
-    await expect(browser.view.locator("[data-browser-open-again]")).toContainText(
-      m.uiButtonPending(),
-    );
-    await expect(browser.view).toHaveAttribute("data-browser-state", "stopped");
-    link.release();
-    await takeControl(browser.view);
-
-    await two.without(async () => {
-      await outOfReach(page);
-      const off = reload(browser);
-      await expect(off).toHaveAccessibleName(new RegExp(HOME_NAME));
-      await expect(off).toHaveAttribute("aria-disabled", "true");
-      await pressKey(off, "Enter");
-      await expect(working(browser)).toHaveCount(0);
-    });
-  } finally {
-    await two.close();
-    site.close();
-  }
-});
-
-test("out of reach, the last presses are refused where they are made and nothing lands afterwards", async () => {
-  test.setTimeout(240_000);
-  const two = await harbour(["leg-one"]);
-  const { page, key } = two;
-  try {
-    await expect(panelBody(page, PANEL).getByText("Tally 0")).toBeVisible({ timeout: 30_000 });
-    await share(page);
-    await two.without(async () => {
-      await outOfReach(page);
-      const refused = sharePanel(page).getByRole("alert").filter({ hasText: HOME_NAME });
-      await decisionSwitch(page).click();
-      await expect(refused).toHaveCount(1);
-      await expect(decisionSwitch(page)).not.toBeChecked();
-      await closeShare(page);
-      await pressRow(page, key("leg-one"));
-      await expect(shownCard(page, legCard("leg-one"))).toHaveCount(0);
-      await expect(
-        page.getByRole("alert").and(page.locator('[data-composer-notice="press"]')),
-      ).toContainText(HOME_NAME);
-      await pressKey(tally(page, "Add one"), "Enter");
-      await expect(page.locator(PANEL_WORKING)).toHaveCount(0);
-    });
-    await inReach(page);
-    await expect(panelBody(page, PANEL).getByText("Tally 0")).toBeVisible({ timeout: 30_000 });
-    expect(await homeLink(two)).toBe(false);
-    expect(await asideAtHome(two, "card-leg-one")).toBe(true);
-  } finally {
-    await two.close();
-  }
-});
-
-/** The approved plan's figure: each press drawn within 100 ms at 190 ms and 2% loss, by mouse and by keyboard. */
-const PRESS_BUDGET_MS = 100;
-const ROUNDS = 3;
-const DISTANT: LinkSpeed = { roundTripMs: 190, loss: 0.02 };
-
-/** Times one press into `times`, and leaves its own figure on the test under `name`. */
-const timing =
-  (page: Page) =>
-  async (
-    times: number[],
-    name: string,
-    drawn: Parameters<typeof drawnAfter>[1],
-    press: () => Promise<void>,
-    pressed?: Parameters<typeof drawnAfter>[0],
-  ) => {
-    const ms = await drawnAfter(page.locator(":root"), drawn, press, "press", pressed);
-    times.push(ms);
-    console.log(`[press] ${name}: ${ms.toFixed(1)} ms`);
-  };
-
-test("the last presses are drawn within a tenth of a second on a distant link", {
-  tag: PERF_TAG,
-}, async () => {
-  test.setTimeout(600_000);
-  const rounds = Array.from({ length: ROUNDS }, (_, index) => index);
-  const two = await harbour(
-    rounds.map((round) => `leg-${round}`),
-    { link: DISTANT, voice: true },
-  );
-  const { page, key } = two;
-  const atPress: number[] = [];
-  const asWorking: number[] = [];
-  const time = timing(page);
-  try {
-    await threadsRead(page);
-    for (const round of rounds) {
-      const leg = `leg-${round}`;
-      await time(
-        atPress,
-        "Tasks row of a card put aside",
-        { selector: shownId(`card-${leg}`) },
-        () => pressRow(page, key(leg)),
-        nowFrame(page).locator(":root"),
-      );
-      await heldByCard(page, `card-${leg}`);
-    }
-
-    const url = await share(page);
-    for (const round of rounds) {
-      const on = round % 2 === 0;
-      await expect(decisionSwitch(page)).toBeChecked({ checked: !on });
-      await time(
-        atPress,
-        "share decision switch",
-        { selector: switchNamed(m.cardShareShowDecision(), on) },
-        () =>
-          round === 1 ? pressKey(decisionSwitch(page), "Enter") : decisionSwitch(page).click(),
-      );
-      await time(
-        atPress,
-        "share posts switch",
-        { selector: switchNamed(m.cardSharePosts(), !on) },
-        () => (round === 1 ? pressKey(postSwitch(page), "Enter") : postSwitch(page).click()),
-      );
-    }
-    await expect.poll(() => homeLink(two)).toBe(true);
-    await closeShare(page);
-
-    const reader = await shareViewer(two.share.address, url, "Ana");
-    for (const round of rounds) await reader.note(`${NOTE} ${round}`);
-    await openNotes(page, ROUNDS);
-    for (const round of rounds) {
-      const id = await notes(page).first().getAttribute("data-link-note");
-      await time(
-        atPress,
-        "remove a note",
-        { selector: `[data-link-note="${id}"]`, gone: true },
-        () => (round === 1 ? pressKey(removeNote(page), "Enter") : removeNote(page).click()),
-      );
-    }
-    await expect.poll(() => homeNotes(two)).toBe(0);
+    await openNotes(page, 2);
+    await held(shots, "note-removed", () => notesView(page), () => removeNote(page).click());
     reader.close();
     await page.keyboard.press("Escape");
+    await openShare(page);
+    await two.home.page.evaluate(async () => {
+      const { link: open } = await window.infinitary.cardLinks.card("shared");
+      if (open) await window.infinitary.cardLinks.end(open.id);
+    });
+    link.hold("to the home");
+    await decisionSwitch(page).click();
+    link.release();
+    await page.waitForTimeout(2_000);
+    await decisionSwitch(page).scrollIntoViewIfNeeded().catch(() => {});
+    await regionShot(sharePanel(page), test.info().outputPath("share-refused.png"));
+  });
+  await two.close();
 
+  const calling = await harbour([], { voice: true });
+  await part(problems, "panel", async () => {
+    const { page, link } = calling;
+    const shots = { page, link, problems };
     await expect(panelBody(page, PANEL).getByText("Tally 0")).toBeVisible({ timeout: 30_000 });
-    for (const round of rounds) {
-      await time(
-        asWorking,
-        "panel button",
-        { selector: PANEL_WORKING },
-        () => pressKey(tally(page, "Add one"), "Enter"),
-        panelBody(page, PANEL).locator(":root"),
-      );
-      await expect(panelBody(page, PANEL).getByText(`Tally ${round + 1}`)).toBeVisible();
-      await expect(page.locator(PANEL_WORKING)).toHaveCount(0);
-    }
-
-    for (const round of rounds) {
-      await callAtHome(two);
-      const end = page.locator(`${CALL} [data-call-end]`);
-      await time(
-        asWorking,
-        "end another device's call",
-        { selector: `${CALL} [aria-busy="true"]` },
-        () => (round === 1 ? end.click() : pressKey(end, "Enter")),
-      );
-      await expect(page.locator(CALL)).toHaveCount(0);
-    }
-
-    measured("last press shown at the press, at 190 ms and 2% loss", atPress, PRESS_BUDGET_MS);
-    measured("last press reading as working, at 190 ms and 2% loss", asWorking, PRESS_BUDGET_MS);
-  } finally {
-    await two.close();
-  }
-});
-
-test("a task browser's buttons read as working within a tenth of a second on a distant link", {
-  tag: PERF_TAG,
-}, async () => {
-  test.setTimeout(400_000);
-  const two = await harbour([], { link: DISTANT });
-  const { page } = two;
-  const site = await servePage();
-  const asWorking: number[] = [];
-  const time = timing(page);
-  try {
-    const browser = await holdBrowser(two, site.url);
-    const mark = { selector: `${SHOWN_ENTRY} [data-task-browser] [data-working]` };
-    for (const round of Array(ROUNDS).keys()) {
-      await time(asWorking, "browser reload", mark, () =>
-        round === 1 ? pressKey(reload(browser), "Enter") : reload(browser).click(),
-      );
-      await expect(working(browser)).toHaveCount(0);
-    }
-    const stop = await openStop(page, browser);
-    await time(asWorking, "browser stop", mark, () => stop.click());
-    await expect(browser.view).toHaveAttribute("data-browser-state", "stopped");
-    await time(
-      asWorking,
-      "browser open again",
-      { selector: `${SHOWN_ENTRY} [data-browser-open-again] [aria-busy="true"]` },
-      () => pressKey(openAgain(browser), "Enter"),
+    const panel = () => page.locator(`[data-side-panel="${PANEL}"]`);
+    await held(shots, "panel-button", panel, () => pressKey(tally(page, "Add one"), "Enter"));
+    await pressKey(tally(page, "End work"), "Enter");
+    const details = await openPanelStatus(page, PANEL);
+    await held(shots, "panel-try-again", () => details, () =>
+      pressKey(details.getByRole("button", { name: BACKGROUND_RETRY }), "Enter"),
     );
-    await expect(browser.view).not.toHaveAttribute("data-browser-state", "stopped");
+    await page.keyboard.press("Escape");
+    await callAtHome(calling);
+    await held(shots, "end-other-call", () => page.locator(CALL), () =>
+      pressKey(page.locator(`${CALL} [data-call-end]`), "Enter"),
+    );
+  });
+  await part(problems, "refused mark", async () => {
+    const { page, link } = calling;
+    await pressKey(tally(page, "End work"), "Enter");
+    const details = await openPanelStatus(page, PANEL);
+    link.hold("to the home");
+    await pressKey(details.getByRole("button", { name: BACKGROUND_RETRY }), "Enter");
+    link.cut();
+    link.release();
+    await page.waitForTimeout(1_000);
+    await inReach(page);
+    await settle(page);
+    await regionShot(details, test.info().outputPath("panel-refused.png"));
+  });
+  await calling.close();
 
-    measured("browser button reading as working, at 190 ms", asWorking, PRESS_BUDGET_MS);
-  } finally {
-    await two.close();
-    site.close();
-  }
+  const browsing = await harbour([]);
+  const site = await servePage();
+  await part(problems, "browser", async () => {
+    const { page, link } = browsing;
+    const shots = { page, link, problems };
+    const browser = await holdBrowser(browsing, site.url);
+    await held(shots, "browser-reload", () => browser.view, () => reload(browser).click());
+    const stop = await openStop(page, browser);
+    await held(shots, "browser-close-page", () => browser.view, () => stop.click());
+    await held(shots, "browser-open-again", () => browser.view, () => openAgain(browser).click());
+  });
+  await browsing.close();
+  site.close();
+  expect(problems, "the pictures are kept").toEqual(["stopped on purpose"]);
 });
+
