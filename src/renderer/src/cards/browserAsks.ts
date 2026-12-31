@@ -52,7 +52,7 @@ export const sayBrowserRefusal = (taskId: string, refusal: string | null): void 
  */
 export function browserShows(taskId: string, fact: TaskBrowserFact): void {
   const asks = useAsks.getState().tasks[taskId];
-  if (asks?.refusal && asks.refusedAt !== shownBy(fact)) sayBrowserRefusal(taskId, null);
+  if (asks?.refusal) sayBrowserRefusal(taskId, null);
 }
 
 const browserThere = async (taskId: string): Promise<TaskBrowserFact | undefined> =>
