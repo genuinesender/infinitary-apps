@@ -61,7 +61,7 @@ A press is `sent`, then `accepted`, `refused` or `lost`:
   Only the two pressed last are kept once they have left (`WAITING_LIMIT`),
   since the app serves few scripted pages at once;
   an older one comes back as a fresh page, with the same words of the refusal.
-  When the question it answered is gone, no card comes back: what the press carried goes to the message box, with the words of the refusal above it (`refusedPress.ts`).
+  When the question it answered is gone, no card comes back: what the press carried goes to the message box, with the words of the refusal under it (`refusedPress.ts`).
 - **Lost**, when the connection went and the press's own answer never came:
   at the drop,
   or once the link is back for a reply, a button or a Got it,
@@ -137,7 +137,7 @@ An older list still on its way when a newer reading overtook it can draw a card 
 Closing the window drops the ledger: the next one draws the lists as they are.
 Why a press in Settings was not made is said once its place is gone too:
 on the project's or the automation's line when only its page was left,
-and otherwise in the window's one line for it, above the message box or at the foot of Settings (`pressNotice`).
+and otherwise in the window's one line for it, under the message box or at the foot of Settings (`pressNotice`).
 A press whose answer was lost, in a part of Settings since left, is said there as not confirmed when the first mate's computer cannot be read.
 
 ## Uses

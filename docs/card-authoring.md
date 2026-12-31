@@ -1512,7 +1512,7 @@ INF-924 made that box and the reply row one field, on the captain's Approve and 
   While that opening still stands, an ended card included, the words, notes, files and pictures go back to the card's own field, and the card says the refusal.
   Otherwise they go to the message box,
   ahead of anything typed there and without taking the caret,
-  and the line above the box says the refusal;
+  and a line says the refusal, under the box on a computer and at the top of the screen on a phone;
   they are never put in the field of the question asked since.
   The picks the person made and the notes go there as text too,
   each under its question's or part's own words (`asMessage` in `src/renderer/src/app/refusedPress.ts`,

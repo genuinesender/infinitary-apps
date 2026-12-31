@@ -37,7 +37,7 @@ export function asMessage({ words, held, answers, questions }: CarriedPress): st
 /**
  * A refused press whose question is gone, or whose card asks another one now (outside issue
  * #2901): what it carried goes in the message box, ahead of what is being written there, and the
- * line above the box says why.
+ * line under the box says why.
  */
 export function backInMessageBox(
   s: Pick<ShellState, "inputText" | "inputCaret" | "pastes" | "attachedFiles" | "attachments">,

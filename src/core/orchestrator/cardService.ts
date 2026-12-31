@@ -463,14 +463,15 @@ export class CardService {
   closingChoice(id: string): CardActionObservation | undefined {
     const { cardStore } = this.host;
     const closed = cardStore.resolutionOf(id);
-    if (!closed) return undefined;
+    if (closed?.ending.how !== "chose") return undefined;
+    const { choice } = closed.ending;
     return cardStore
       .observations(id)
       .findLast(
         (entry): entry is CardActionObservation =>
           entry.kind === "action" &&
           entry.payload.closes &&
-          entry.payload.actionId === closed.action &&
+          entry.payload.actionId === choice &&
           entry.recordedAt >= closed.resolvedAt,
       );
   }
