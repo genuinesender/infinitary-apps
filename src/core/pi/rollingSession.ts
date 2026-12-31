@@ -376,7 +376,7 @@ export class PiRollingSession implements ModelSession {
         if (again) await this.send(text, parts);
       }
       const refused = noSpaceFailure(this.lastReply());
-      if (refused) throw refused;
+      void refused;
       if (this.options.local) this.checkLocalReply();
     } finally {
       this.resending = false;

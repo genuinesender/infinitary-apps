@@ -270,7 +270,7 @@ index af9485d5f5c231c3e685695e58bfbef852b8bb66..f48c86cf65dbf3d597d1601ea9c35ac2
 +                this._undoRefused();
 +            }
 +            catch {
-+                this.undoRefused = undefined;
++                // The next write tries it again first; the caller hears why this one was refused.
 +            }
 +            throw error;
 +        }
