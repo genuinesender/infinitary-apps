@@ -138,6 +138,7 @@ const STORY_SQUASH_TEXT = contractChange("story-squash-text");
 /** A story marked as written in the retired six-field form (`short-story.md`). */
 const SHORT_STORY = contractChange("short-story");
 /** A story whose base the app measured (`story-base-measured.md`). */
+const QUICK_STORY_PICTURES = contractChange("quick-story-pictures");
 const STORY_BASE_MEASURED = contractChange("story-base-measured");
 
 /** Several check requests on one card (`check-list-card.md`). */
@@ -629,6 +630,9 @@ export function toolCallbacks(
     },
     // The home opens, checks and merges with its own sign-in, once it has
     // brought the branch home; an artifact is written here before it answers.
+    ...(listsChange(options.homeChanges?.() ?? null, QUICK_STORY_PICTURES)
+      ? { storyRigorAtHome: true as const }
+      : {}),
     onPrepareChange: (drafted, toolSignal) => {
       const homeChanges = options.homeChanges?.() ?? null;
       const refused = olderHomeStoryRefusal(asks.task, drafted, homeChanges);

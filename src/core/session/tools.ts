@@ -629,6 +629,8 @@ export type CrewmateToolDelegate = {
    * crewmate whose task ships a change: offer the branch as a proposed
    * change, and read its checks, through the app's own sign-in.
    */
+  /** The receiving home validates missing story pictures against current task rigor. */
+  storyRigorAtHome?: true;
   onPrepareChange?: (
     input: import("@shared/changePresentation").StagedChangePresentation,
     signal?: AbortSignal,

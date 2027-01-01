@@ -214,6 +214,11 @@ describe("a change ended with its story", () => {
       expect(await PREPARE_CHANGE_TOOL.bind(delegate)?.run({ story })).toMatchObject({
         text: expect.stringContaining("A story without media needs Before and After pictures"),
       });
+      expect(
+        await SHOW_MERGE_CARD_TOOL.bind(delegate)?.run({ id: "merge-meter", story }),
+      ).toMatchObject({
+        text: expect.stringContaining("A story without media needs Before and After pictures"),
+      });
       expect(ledger(lab)).toBeUndefined();
     },
   );
