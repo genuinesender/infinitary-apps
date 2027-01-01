@@ -187,7 +187,7 @@ export const PREPARE_CHANGE_TOOL = crewmateTool({
           root,
           delegate.cardBodiesDir,
           cardFileRoot(delegate),
-          delegate.storyRigorAtHome,
+          delegate.storyRigorAtHome?.(),
         );
         return { text: await callWithSignal(prepare, [prepared], signal) };
       })
@@ -348,7 +348,7 @@ export const SHOW_MERGE_CARD_TOOL = crewmateTool({
             root,
             delegate.cardBodiesDir,
             cardFileRoot(delegate),
-            delegate.storyRigorAtHome,
+            delegate.storyRigorAtHome?.(),
           );
         }
         const card = {

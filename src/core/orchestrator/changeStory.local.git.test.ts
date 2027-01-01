@@ -205,18 +205,19 @@ describe("a change ended with its story", () => {
     );
   });
 
-  it.each(["standard", "reviewed"] as const)(
-    "still refuses the visible-copy story without screenshots at %s rigor",
-    async (rigor) => {
+  it.each([
+    ["standard", "prepare", PREPARE_CHANGE_TOOL],
+    ["standard", "merge-card", SHOW_MERGE_CARD_TOOL],
+    ["reviewed", "prepare", PREPARE_CHANGE_TOOL],
+    ["reviewed", "merge-card", SHOW_MERGE_CARD_TOOL],
+  ] as const)(
+    "still refuses the visible-copy story at %s rigor through %s",
+    async (rigor, command, tool) => {
       const lab = await localTask(false, rigor);
       const { noPicture: _none, ...story } = STORY;
       const delegate = { ...lab.spec, picturesDir: lab.media };
-      expect(await PREPARE_CHANGE_TOOL.bind(delegate)?.run({ story })).toMatchObject({
-        text: expect.stringContaining("A story without media needs Before and After pictures"),
-      });
-      expect(
-        await SHOW_MERGE_CARD_TOOL.bind(delegate)?.run({ id: "merge-meter", story }),
-      ).toMatchObject({
+      const args = command === "merge-card" ? { id: "merge-meter", story } : { story };
+      expect(await tool.bind(delegate)?.run(args)).toMatchObject({
         text: expect.stringContaining("A story without media needs Before and After pictures"),
       });
       expect(ledger(lab)).toBeUndefined();
